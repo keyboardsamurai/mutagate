@@ -73,11 +73,12 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     (nothing, `context`, `notice`, `confirm`, `block`, `warn`, `survivors`;
     `error` for an `admit` refusal, traced with no output; `deadline` with `warn`).
   - `configFor` merges config in this order: flags, env, project, user, `DEFAULTS`.
-  - `resolveTargets` maps a test file to the production target it covers, and
-    `fingerprint` invalidates stale results.
+  - `resolveTargets` checks a test file and calls `resolve` (`languages.cjs`)
+    for the production target it covers; `fingerprint` invalidates stale results.
+    `language` gives a file its Language profile id, or `undefined` (ADR-0025).
   - Each language has a runner in `scripts/runners.cjs`: `pit` (Java and
-    Kotlin), `stryker`, `python`, `goRunner`, and `dotnetRunner`. The
-    `runners()` accessor loads it lazily and injects the engine helpers it
+    Kotlin), `stryker`, `python`, `goRunner`, and `dotnetRunner`; the profile
+    `runner` field names it for `runTarget`. The `runners()` accessor loads it lazily and injects the engine helpers it
     needs; tests reach runner symbols through `m.runners().x`.
   - `normalize` converts runner output into the shared result shape, and
     `report` turns that result into survivor text.
@@ -125,9 +126,10 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   and field names: the ADR.
 - `mutagate.mjs` loads its CommonJS helpers lazily through `runtimeRequire` to
   keep hook latency low. One line per helper: what it owns, its symbols, its ADR.
-  `languages.cjs` (loaded on every call, no I/O at load): one Language profile
-  per language and Target resolution (`resolve`, disk-free; `PROFILES`, `language`,
-  `profile`, `matches`, `isTest`, `pkg`, `TESTS`, `RUNNER`, `DETECT`, `isModule`). `inputs.cjs`: the repo file list and project inputs for detect, resolution and
+  `languages.cjs`, loaded on every call (no I/O, no `require` at load): one
+  Language profile per language and the disk-free Target resolution (`PROFILES`,
+  `language`, `profile`, `matches`, `isTest`, `resolve`, `pkg`, `TESTS`, `RUNNER`,
+  `DETECT`, `isModule`; ADR-0025). `inputs.cjs`: the repo file list and project inputs for detect, resolution and
   fingerprints (`files`, `inputFiles`, `dirEntries`, `read`, `fileDigest`, `stamp`;
   ADR-0016). `kotlin-source.cjs`: the source-aware part of the Kotlin Tier B
   filter, rules in `references/kotlin-junk.yaml`. `glob.cjs`: globs, compiled

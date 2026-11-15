@@ -24,6 +24,7 @@
 - [ADR-0022](0022-harness-profiles.md) Harness profiles - accepted 2026-11-10
 - [ADR-0023](0023-cache-locks-and-torn-reads.md) Cache locks and torn reads - accepted 2026-11-10
 - [ADR-0024](0024-cache-prune.md) Cache prune - accepted 2026-11-10
+- [ADR-0025](0025-language-profiles.md) Language profiles - accepted 2026-11-15
 
 ## Withdrawn
 
