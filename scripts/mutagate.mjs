@@ -117,34 +117,68 @@ export function state(c) {
 }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 // Holders touch the lock every 10 s; a lock is abandoned when that heartbeat is over 60 s old or its pid is dead.
-const owner = p => { try { return json(p); } catch { return {}; } }, dead = o => !!o.pid && !alive(o.pid);
+// owner: the pid and token of a lock file; {} for a file with none; null for no file, and a read of no file never breaks a lock.
+const owner = p => { try { return Object(JSON.parse(read(p))); } catch (e) { return e.code === 'ENOENT' ? null : {}; } }, dead = o => !!o?.pid && !alive(o.pid);
 const abandoned = (p, o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false })) => !!st && (Date.now() - st.mtimeMs > 60000 || dead(o));
+// A lock file appears with its pid and token in one step, as a hard link to the private file of the lock call: no reader sees it empty.
+// ponytail: with no hard links (FAT, some network shares) it is 'wx', then the write, and the file is empty between the two (ADR-0023).
+const create = (p, mine, body) => { try { fs.linkSync(mine, p); return true; } catch (e) { if (e.code === 'EEXIST') return false; }
+  try { const fd = fs.openSync(p, 'wx', 0o600); try { fs.writeFileSync(fd, body); } finally { fs.closeSync(fd); } return true; } catch (e) { if (e.code !== 'EEXIST') throw e; return false; } };
+// A break lock is abandoned only when its pid is dead, never by its age: its holder can stop for any time and is still the only one
+// that removes p. A break lock with no pid (an empty file, so no hard links) is abandoned when it is over 60 s old.
+const abandonedBreak = (b, o) => dead(o) || !!o && !o.pid && abandoned(b, o);
+const pause = ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }; // a sleep with no await
+// Takes <p>.break with no wait: gives the function that removes it, or null. Only its holder removes p, a breaker and a release
+// alike, so p does not change between the read and the remove of its holder. An abandoned break lock goes the same way, under its own break lock.
+function breakLock(p, mine, body) {
+  const b = p + '.break';
+  while (true) {
+    if (create(b, mine, body)) return () => { try { fs.unlinkSync(b); } catch {} };
+    const o = owner(b), un = abandonedBreak(b, o) && breakLock(b, mine, body);
+    if (!un) return null;
+    try { const n = owner(b); if (n && n.token === o.token && abandonedBreak(b, n)) fs.rmSync(b, { force: true }); } finally { un(); } // the token: the file that was judged before
+  }
+}
 async function lock(p, budget = 5000) {
   mkdir(path.dirname(p));
-  const end = Date.now() + budget, token = crypto.randomUUID();
+  const end = Date.now() + budget, token = crypto.randomUUID(), mine = `${p}.${token}`, body = JSON.stringify({ pid: process.pid, token });
+  const drop = () => { try { fs.unlinkSync(mine); } catch {} };
   let seen = {}, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
-  while (true) {
-    try {
-      const fd = fs.openSync(p, 'wx', 0o600);
-      fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, token }));
-      fs.closeSync(fd);
-      const beat = setInterval(() => { try { fs.utimesSync(p, new Date(), new Date()); } catch {} }, 10000); beat.unref();
-      return () => { clearInterval(beat); try { if (owner(p).token === token) fs.unlinkSync(p); } catch {} };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      // Only the waiter holding <lock>.break removes an abandoned lock, and only while the lock still holds the token it saw.
+  try {
+    for (let first = true; ; first = false) {
+      // The lock file gets the mtime of the private file: write that file, later touch it, right before each try.
+      if (first) fs.writeFileSync(mine, body, { mode: 0o600 }); else fs.utimesSync(mine, new Date(), new Date());
+      if (create(p, mine, body)) {
+        const beat = setInterval(() => { try { fs.utimesSync(p, new Date(), new Date()); } catch {} }, 10000); beat.unref();
+        // Release removes the lock under <p>.break, and only while it holds its own token. A release or a breaker before this one
+        // holds .break for a few syscalls: try for 1 s, then leave the lock file (abandoned when this process ends, else after 60 s).
+        return () => {
+          clearInterval(beat);
+          try {
+            let un; for (let tries = 500; !(un = breakLock(p, mine, body)) && tries--;) pause(2);
+            if (un) try { if (owner(p)?.token === token) fs.unlinkSync(p); } finally { un(); }
+          } catch {}
+          drop();
+        };
+      }
+      // Only the holder of <p>.break removes an abandoned lock, and only while the lock still holds the token this waiter saw.
       // Timers do not count system sleep, so after a wake a live holder heartbeats up to 10 s late: break a live pid's
       // lock only after this waiter saw its mtime unchanged for 15 s of monotonic time (half its budget if shorter).
       const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now();
       if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, at: now };
-      const unbreak = abandoned(p, o, st) && (dead(o) || now - seen.at >= Math.min(15000, budget / 2)) && await lock(p + '.break', 0);
-      if (unbreak) { try { const n = owner(p); if (n.token === o.token && abandoned(p, n)) fs.rmSync(p, { force: true }); } finally { unbreak(); } continue; }
-      if (
-        Date.now() >= end) return null;
+      const unbreak = !!o && abandoned(p, o, st) && (dead(o) || now - seen.at >= Math.min(15000, budget / 2)) && breakLock(p, mine, body);
+      if (unbreak) {
+        try {
+          const n = owner(p);
+          if (n && n.token === o.token && abandoned(p, n)) { fs.rmSync(p, { force: true }); if (dead(n) && /^[\w-]+$/.test(n.token)) fs.rmSync(`${p}.${n.token}`, { force: true }); } // and the private file of a dead holder
+        } finally { unbreak(); }
+        continue;
+      }
+      if (Date.now() >= end) { drop(); return null; }
       await sleep(wait);
       wait = Math.min(25, wait * 2);
     }
-  }
+  } catch (e) { drop(); throw e; }
 }
 export async function updateState(c, fn) {
   const release = await lock(c.stateFile + '.lock');

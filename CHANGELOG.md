@@ -12,6 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Two processes could hold one cache lock at once, and one write of the session state was lost: a test registration was gone, and the gate did not see the target. It needed a system sleep or a process stop of over 60 s inside a window of a few syscalls. Now a lock file holds its pid and token from the first instant (a hard link), only the holder of `<lock>.break` removes a lock file, at a takeover and at a release, and a `.break` file goes only when its pid is dead (ADR-0023). On a filesystem with no hard links, a smaller window stays.
 - A TypeScript or JavaScript test no longer gets files such as `.json`, `.html`, `.scss` or `.md` as target candidates. For example, an Angular component spec next to its `.html` template now resolves to the component. Before, the target was ambiguous.
 
 ## [0.9.5] - 2026-11-15

@@ -124,6 +124,16 @@ Phase 4: `20260916-093649-9c28` and `20260916-093649-9bb1` passed 2/4 runs, both
 | Failed run log overwritten | `runTarget` renames the previous log to `<key>.prev.log` before truncating. `test/core.test.mjs`; repro: after removing `test_red` the passing run leaves `test_red` in both `.prev.log` files. The eval checker maps `<key>.prev.log` kills to their target (`test/eval.test.mjs`). |
 | `recovered-error` gives no per-run signal | `report.md` adds `Recovered errors per run: <run> <n>, ...` after the Warnings table. `test/eval.test.mjs`. No threshold change. |
 
+### Cache lock model check, F1 and F2 (2026-11-15, verify-cache-lock skill)
+
+Each finding needed a system sleep or a process stop of over 60 s inside a window of a few syscalls. Evidence for all rows: `node .claude/skills/verify-cache-lock/check.mjs --mutants` (TLA+ model, 3 processes, and 4 for the kill rows), its replays on the real `lock` and `updateState` one syscall at a time, and `test/core.test.mjs` (the lock tests).
+
+| Finding | Change and evidence |
+|---|---|
+| After a system sleep a waiter removes the new lock of a process that runs: two reads of two lock files (empty, or no file) both gave `{}` and counted as one token (F1, first root) | `create` makes a lock file as a hard link to a private file that already holds the pid and token, so no lock file is empty; `owner` gives `null` for no file, and such a read removes nothing (ADR-0023). Before: process A was killed between `openSync` and `writeFileSync`; B and C waited for the empty file; B removed it and made its own; the system slept; C read `{}` again, found the file of B old and removed it; B and C both wrote the session state, and one test registration was gone. Model: `sleepKill OneHolder` and `NoLostUpdate` hold (before: broken); variant 7 (an empty file) breaks `sleepKill OneHolder` again, and variant 8 (no file) breaks `mixed HealthyHoldersExclude`. The model check found the no-file case in the candidate fix (one kill, one sleep and one freeze together); that configuration is now a row (`mixed`). Ceiling: with no hard links the file is still empty between two syscalls (replay `finding F1 with no hard links`). |
+| After a system sleep a second waiter takes the `.break` of a waiter that runs, and both remove locks (F1, second root) | `breakLock`: a break lock is removed by another process only when its pid is dead (`abandonedBreak`), never because of its age. Before: `lock(p + '.break', 0)` had budget 0, so its wait of `min(15 s, budget / 2)` was 0 and an old `.break` of a live pid went at once. Model: variant 9. Replay `F1 break lock before the fix`. Cost: a process that stops while it holds a break lock stalls that lock (ADR-0023, Consequences). |
+| A holder that was stopped releases while a waiter is between its check and its `rmSync`; a third process makes a new lock and the waiter removes it (F2) | Only the holder of `<lock>.break` removes a lock file: release takes the break lock too, and tries for 1 s when it is taken. So the file that a waiter checked is the file that it removes. Model: `freeze HealthyHoldersExclude` holds (before: broken); variant 10. Replay `F2 before the fix`. The two token checks are now necessary (variants 5 and 6 break a check). |
+
 ### Stop gate model check, F1 and F2 (2026-11-11, verify-stop-gate skill)
 
 | Finding | Change and evidence |
