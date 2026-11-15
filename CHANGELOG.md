@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- A file whose extension no language owns now has no language. Before, mutagate took every unknown extension as TypeScript and started Stryker for it. Now hooks ignore such a file (for example, a test glob match `__tests__/data.json` registers nothing), and `mutagate run` on it is a usage error (exit 2) that names the supported languages. These extensions have a language: `.java`, `.kt`, `.py`, `.go`, `.cs`, `.ts`, `.tsx`, `.js` and `.jsx`, and through a test also `.mjs`, `.cjs`, `.mts`, `.cts`, `.vue` and `.svelte`. As before, a test can register these six and resolve to them, and an edit to one of them alone gives no "not mutation-tested" hint (ADR-0025). Existing cached results run again once after the upgrade.
+
+### Fixed
+
+- A TypeScript or JavaScript test no longer gets files such as `.json`, `.html`, `.scss` or `.md` as target candidates. For example, an Angular component spec next to its `.html` template now resolves to the component. Before, the target was ambiguous.
+
 ## [0.9.5] - 2026-11-15
 
 The first version after 0.9.2 with a GitHub Release. It has the changes of [0.9.3 and 0.9.4](https://github.com/keyboardsamurai/mutagate/blob/main/CHANGELOG.md); the code of the package is the code of 0.9.4.

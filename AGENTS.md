@@ -74,12 +74,13 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     `error` for an `admit` refusal, traced with no output; `deadline` with `warn`).
   - `configFor` merges config in this order: flags, env, project, user, `DEFAULTS`.
   - `resolveTargets` checks a test file and calls `resolve` (`languages.cjs`)
-    for the production target it covers; `fingerprint` invalidates stale results.
+    for the Target it covers; `fingerprint` invalidates stale results.
     `language` gives a file its Language profile id, or `undefined` (ADR-0025).
   - Each language has a runner in `scripts/runners.cjs`: `pit` (Java and
     Kotlin), `stryker`, `python`, `goRunner`, and `dotnetRunner`; the profile
-    `runner` field names it for `runTarget`. The `runners()` accessor loads it lazily and injects the engine helpers it
-    needs; tests reach runner symbols through `m.runners().x`.
+    `runner` field names it for `runTarget`. The `runners()` accessor loads it
+    lazily and injects the engine helpers it needs; tests reach runner symbols
+    through `m.runners().x`.
   - `normalize` converts runner output into the shared result shape, and
     `report` turns that result into survivor text.
   - `verdict` gives the Target verdict (pending, retry or the final Result
@@ -128,10 +129,11 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   keep hook latency low. One line per helper: what it owns, its symbols, its ADR.
   `languages.cjs`, loaded on every call (no I/O, no `require` at load): one
   Language profile per language and the disk-free Target resolution (`PROFILES`,
-  `language`, `watched`, `profile`, `matches`, `isTest`, `resolve`, `pkg`, `RUNNER`,
-  `DETECT`, `isModule`; ADR-0025). `inputs.cjs`: the repo file list and project inputs for detect, resolution and
-  fingerprints (`files`, `inputFiles`, `dirEntries`, `read`, `fileDigest`, `stamp`;
-  ADR-0016). `kotlin-source.cjs`: the source-aware part of the Kotlin Tier B
+  `language`, `watched`, `profile`, `matches`, `isTest`, `resolve`, `pkg`,
+  `RUNNER`, `DETECT`, `isModule`; ADR-0025). `inputs.cjs`: the repo file list
+  and project inputs for detect, resolution and fingerprints (`files`,
+  `inputFiles`, `dirEntries`, `read`, `fileDigest`, `stamp`; ADR-0016).
+  `kotlin-source.cjs`: the source-aware part of the Kotlin Tier B
   filter, rules in `references/kotlin-junk.yaml`. `glob.cjs`: globs, compiled
   once per process. `mutmut-bridge.cjs`: the mutmut config and result bridge per
   mutmut version (2, 3.0 to 3.5, 3.6+). `errors.cjs`: `agentCause` and

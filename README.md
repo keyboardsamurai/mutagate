@@ -250,7 +250,7 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `runBudgetSec` | `300` | Time limit for one mutation run. Use `600` for C# cold builds. |
 | `gateBudgetSec` | `120` | Time limit for the check when the agent tries to finish. |
 | `gateWaitSec` | `60` | How long that check waits for a run already in progress. |
-| `testGlobs` | `[]` | Globs that mark test files. A nonempty list replaces the built-in naming rules. |
+| `testGlobs` | `[]` | Globs that mark test files. A nonempty list replaces the built-in naming rules. A match is a test only if its extension has a language (`.java .kt .py .go .cs .ts .tsx .js .jsx .mjs .cjs .mts .cts .vue .svelte`); mutagate ignores other matches, for example `__tests__/data.json`. |
 | `mainRoots` | `[]` | Extra Java/Kotlin source roots besides `src/main/`. |
 | `exclude` | `["**/generated/**", "**/build/**"]` | Files mutagate ignores completely. |
 | `languages` | all six | Languages mutagate acts on: `java`, `kotlin`, `python`, `typescript`, `go`, `csharp`. |
