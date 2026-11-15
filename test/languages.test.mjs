@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as m from '../scripts/mutagate.mjs';
 import languages from '../scripts/languages.cjs';
+import errors from '../scripts/errors.cjs';
 import {glob} from '../scripts/glob.cjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -111,10 +112,48 @@ test('PostToolUse ignores a written file with no language: no Edited file, no Re
   assert.deepEqual(s.edited ?? [], []);
 });
 
-test('the engine and errors.cjs read file extensions from the Language profiles', () => {
+test('the engine and errors.cjs read file extensions from the Language profiles', async t => {
   const engine = fs.readFileSync(path.join(root, 'scripts/mutagate.mjs'), 'utf8');
   assert.doesNotMatch(engine, /java\|kt\|py/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'scripts/errors.cjs'), 'utf8'), /java\|kt\|py/);
+  const {c, put} = fixture(t), written = [];
+  for (const [id, p] of Object.entries(languages.PROFILES)) {
+    for (const e of p.extensions) {
+      const f = 'src/zz' + e;
+      put(f, 'x');
+      await m.handleHook(c, {tool_use_id: f, tool_name: 'Write', tool_input: {file_path: path.join(c.repo, f)}}, 'PostToolUse');
+      written.push(f);
+      // A failing Runner line that names a test path with this extension is agent-caused.
+      const line = `x failed (1): /tmp/r/test/zz${e}:3: error`;
+      assert.equal(errors.agentCause(line, [], undefined, f => f === '/tmp/r/test/zz' + e), line, e);
+    }
+    const one = fixture(t);
+    one.put('src/zz' + p.extensions[0], 'x');
+    assert.equal(m.detect(one.c).language, id);
+  }
+  assert.deepEqual(m.state(c).edited, written);
+});
+
+test('runTarget on a Target whose language has no Language profile stores an error Result and runs no Runner', async t => {
+  const {c, put} = fixture(t);
+  put('pom.xml', '<project/>');
+  put('src/main/java/acme/Foo.java', 'package acme; public class Foo {}');
+  put('src/test/java/acme/FooTest.java', 'package acme; class FooTest {}');
+  await m.register(c, 'src/test/java/acme/FooTest.java');
+  const key = Object.keys(m.state(c).targets)[0];
+  await m.updateState(c, s => { s.targets[key].language = 'rust'; });
+  const r = m.runners(), calls = [];
+  for (const name of new Set(Object.values(languages.PROFILES).map(p => p.runner))) {
+    const real = r[name];
+    r[name] = async () => { calls.push(name); return {raw: []}; };
+    t.after(() => { r[name] = real; });
+  }
+  const result = await m.runTarget(c, key);
+  assert.equal(result.status, 'error');
+  assert.match(result.error, /no Language profile for rust/);
+  const stored = m.loadResult(c, key, m.state(c).targets[key]);
+  assert.deepEqual([stored.status, stored.error], [result.status, result.error]);
+  assert.deepEqual(calls, []);
 });
 
 // Target resolution without a disk: a Repo file list and a reader over a plain object.
