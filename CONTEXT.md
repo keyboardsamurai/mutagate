@@ -68,6 +68,10 @@ _Avoid_: target state, decision
 The per-language adapter that drives a mutation engine (PIT, Stryker, mutmut, gomutants, Stryker.NET) and returns raw mutants.
 _Avoid_: engine, backend, driver
 
+**Language profile**:
+What mutagate knows about one language: the file extensions it owns, its default test globs, its Runner and its file rules. A file whose extension no profile owns has no language, and mutagate ignores it.
+_Avoid_: language adapter, language plugin, language config
+
 **Worker**:
 The detached process that runs one target under its lock and publishes the result.
 _Avoid_: background job, runner process, daemon

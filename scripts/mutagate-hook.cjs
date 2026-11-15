@@ -10,12 +10,13 @@ const { spawn, spawnSync } = require('node:child_process');
 const { fileURLToPath } = require('node:url');
 const { createRequire } = require('node:module');
 const runtimeRequire = createRequire(__filename);
+const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O
 const HERE = path.dirname(__filename),
   ROOT = path.dirname(HERE);
 const VERSION = '0.9.5';
 const DEFAULTS = {
   schema: 1, mode: 'gate', threshold: .8, maxSurvivors: 10, maxRounds: 2, runBudgetSec: 300, gateBudgetSec: 120, gateWaitSec: 60,
-  countNoCoverage: true, gateSecondaries: false, languages: ['java', 'kotlin', 'python', 'typescript', 'go', 'csharp'], testGlobs: [], mainRoots: [],
+  countNoCoverage: true, gateSecondaries: false, languages: Object.keys(languages.PROFILES), testGlobs: [], mainRoots: [],
   exclude: [ '**/generated/**', '**/build/**' ], javaRunner: 'standalone', kotlinTier: 'auto', goRunner: 'auto', goTags: '', allowAgentWaivers: false, copilotCloud: false
 };
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
@@ -164,21 +165,15 @@ function trace(c, event, fields = {}) {
       '\n'); } catch {}
 }
 
-const TESTS = ['**/src/test/**/*.{java,kt}', '**/*{Test,Tests,Spec,IT}.{java,kt,cs}', '**/*_test.go', '**/test_*.py', '**/*_test.py', '**/tests/**/*.py',
-  '**/*.{test,spec}.{ts,tsx,js,jsx}', '**/__tests__/**'
-];
-function isTest(file, cfg = DEFAULTS) { file = slash(file); return (cfg.testGlobs.length ? cfg.testGlobs : TESTS).some(g => glob(g).test(file)); }
-const SUPPORT = /(^|\/)(conftest|__init__)\.py$/; // never registered as runnable tests
+function isTest(file, cfg = DEFAULTS) { file = slash(file); return (cfg.testGlobs.length ? cfg.testGlobs : languages.TESTS).some(g => glob(g).test(file)); }
 const files = (repo, cfg = DEFAULTS) => runtimeRequire('./inputs.cjs').files(repo, cfg.exclude);
-const language = (p) => p.endsWith('.kt') ? 'kotlin' : p.endsWith('.java') ? 'java' : p.endsWith('.py') ? 'python' : p.endsWith('.go') ? 'go' : p.endsWith('.cs') ? 'csharp' : 'typescript';
-const RUNNER = { java: 'pitest', kotlin: 'pitest', python: 'mutmut', typescript: 'stryker', go: 'gomutants', csharp: 'stryker-net' };
-const CONFIG = /(^|\/)(?:[\w.-]+\.config\.[cm]?[jt]sx?|(?:Global)?Usings\.cs|jest\.setup\.[jt]s)$/;
-const GENERATED = /(?:\.pb\.go|_gen\.go|(?:^|\/)zz_generated[^/]*\.go|(?:^|\/)mock_[^/]*\.go|_mock\.go|\.Designer\.cs|\.g\.cs|\.g\.i\.cs|(?:^|\/)Migrations\/[^/]*\.cs)$/;
+const language = languages.language; // undefined when no Language profile owns the extension
+const RUNNER = languages.RUNNER;
 const pkg = (s) => s.match(/^\s*package\s+([\w.]+)/m)?.[1] || '';
 function moduleRoot(repo, file) {
   let d = path.dirname(path.resolve(repo, file));
   while (d !== repo) {
-    if (['build.gradle', 'build.gradle.kts', 'pom.xml', 'go.mod'].some(f => exists(path.join(d, f))) || fs.readdirSync(d).some(f => f.endsWith('.csproj'))) return d;
+    if (fs.readdirSync(d).some(languages.isModule)) return d;
     const next = path.dirname(d);
     if (next === d) break;
     d = next;
@@ -189,10 +184,11 @@ function resolveTargets(c, test, explicit) {
   const abs = safePath(c.repo, test);
   if (!abs || !fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) throw usageError('test file is missing, not a file or outside repository');
   test = slash(path.relative(c.repo, abs));
-  if (!isTest(test, c.config) || SUPPORT.test(test)) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
+  if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
+  if (!isTest(test, c.config) || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
   const lang = language(test),
     src = read(abs), inTestProject = lang === 'csharp' ? runtimeRequire('./dotnet.cjs').inTestProject(c.repo) : () => false, // never a test project file as the target
-    all = files(c.repo, c.config).filter(f => (language(f) === lang || ['java', 'kotlin'].includes(lang) && /\.(java|kt)$/.test(f)) && !isTest(f, c.config) && !GENERATED.test(f) && !inTestProject(f)), source = runtimeRequire('./inputs.cjs').read; // '' for a file mutagate cannot read
+    all = files(c.repo, c.config).filter(f => (language(f) === lang || ['java', 'kotlin'].includes(lang) && /\.(java|kt)$/.test(f)) && !isTest(f, c.config) && !languages.matches(f, 'generated') && !inTestProject(f)), source = runtimeRequire('./inputs.cjs').read; // '' for a file mutagate cannot read
   const mod = moduleRoot(c.repo, test),
     stem = path.basename(test).replace(/\.(java|kt|py|tsx?|jsx?|go|cs)$/, '').replace(/(?:Integration)?(?:Tests?|Spec|IT)$/, '').replace(/^test_/, '').replace(/_test$/, '').replace(
       /\.(test|spec)$/, '');
@@ -250,7 +246,7 @@ function extractPaths(p) {
     for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
-const implementation = ['mutagate.mjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'].map(f => path.join(HERE, f)), references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f));
+const implementation = ['mutagate.mjs', 'languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'].map(f => path.join(HERE, f)), references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f));
 function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs');
   return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, c.config, files.map(f => [f, fileDigest(path.join(c.repo,f))])])); }
 
@@ -270,7 +266,7 @@ function buildRunning(c) {
 
 const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1]; return !f || exists(path.join(c.repo, f)); });
 
-const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !CONFIG.test(f) && !(f.endsWith('.cs') && runtimeRequire('./dotnet.cjs').inTestProject(c.repo)(f)) && !Object.values(s.targets).some(t => t.file === f) && exists(path.join(c.repo, f)));
+const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f) && exists(path.join(c.repo, f)));
   return l.length ? `mutagate: not mutation-tested, no test targets them: ${l.slice(0, 8).join(', ')}${l.length > 8 ? ` (+${l.length - 8} more)` : ''}. Write tests for them to gate them.` : ''; };
 const gone = (c, t) => !exists(path.join(c.repo, t.file));
 function status(c, json) {
@@ -489,8 +485,10 @@ async function runTarget(c, key, runner) {
           opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
         const tests = t.tests.filter(f => exists(path.join(c.repo, f))); // skip registered tests deleted since; ponytail: JVM class names stay, PIT matches none for them
         if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
+        const run = runner || runners()[languages.PROFILES[t.language]?.runner];
+        if (!run) throw Error(`no Language profile for ${t.language}`);
         const produced =
-          await (runner || runners()[{ java: 'pit', kotlin: 'pit', python: 'python', go: 'goRunner', csharp: 'dotnetRunner' }[t.language] || 'stryker'])({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)) }, dir, opts); // Drop deleted non-JVM test names.
+          await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)) }, dir, opts); // Drop deleted non-JVM test names.
         result = normalize(produced.raw, c, t, {
           started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
         });
@@ -665,7 +663,7 @@ async function handleHook(c, p, event, raw = p) {
     const msgs = await pf.deliveries(c, p);
     const paths = extractPaths(p).map(f => safePath(c.repo, f)).filter(Boolean).map(f => slash(path.relative(c.repo, f)));
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
-    const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && /\.(java|kt|py|tsx?|jsx?|go|cs)$/.test(f) && !GENERATED.test(f) && !CONFIG.test(f) && c.config.languages.includes(language(f)));
+    const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(language(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
     if (src.length) await updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...src])].slice(-200); });
     if (!Object.keys(state(c).targets).length && !paths.some(f => isTest(f, c.config))) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
@@ -685,7 +683,7 @@ async function handleHook(c, p, event, raw = p) {
     });
     let wake = false;
     const keys = [];
-    for (const file of paths.filter(f => isTest(f, c.config) && !SUPPORT.test(f) && exists(path.join(c.repo, f)))) {
+    for (const file of paths.filter(f => isTest(f, c.config) && language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f)))) {
       let r;
       if (!seen) r = await register(c, file);
       else r = resolveTargets(c, file);
@@ -740,8 +738,7 @@ async function handleHook(c, p, event, raw = p) {
 }
 function detect(c) {
   const all = files(c.repo, c.config),
-    languageFound = all.some(f => f.endsWith('.kt')) ? 'kotlin' : all.some(f => f.endsWith('.java')) ? 'java' : all.some(f => f.endsWith('.py')) ? 'python' :
-    all.some(f => f.endsWith('.go')) ? 'go' : all.some(f => f.endsWith('.cs')) ? 'csharp' : all.some(f => /\.[jt]sx?$/.test(f)) ? 'typescript' : null;
+    found = new Set(all.map(language)), languageFound = languages.DETECT.find(l => found.has(l)) ?? null;
   const buildTool = all.some(f => /build\.gradle(?:\.kts)?$/.test(f)) ? 'gradle' : all.some(f => f.endsWith('pom.xml')) ? 'maven' : exists(path.join(c.repo, 'uv.lock')) ? 'uv' : all.some(f => /(?:^|\/)go\.mod$/.test(f)) ? 'go' : all.some(f => /\.(csproj|sln)$/.test(f)) ? 'dotnet' : exists(path.join(c.repo, 'package.json')) ? 'npm' : languageFound ===
     'python' ? 'pip' : null;
   return {

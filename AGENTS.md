@@ -125,7 +125,9 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   and field names: the ADR.
 - `mutagate.mjs` loads its CommonJS helpers lazily through `runtimeRequire` to
   keep hook latency low. One line per helper: what it owns, its symbols, its ADR.
-  `inputs.cjs`: the repo file list and project inputs for detect, resolution and
+  `languages.cjs` (loaded on every call, no I/O at load): one Language profile
+  per language (`PROFILES`, `language`, `profile`, `matches`, `TESTS`, `RUNNER`,
+  `DETECT`, `isModule`). `inputs.cjs`: the repo file list and project inputs for detect, resolution and
   fingerprints (`files`, `inputFiles`, `dirEntries`, `read`, `fileDigest`, `stamp`;
   ADR-0016). `kotlin-source.cjs`: the source-aware part of the Kotlin Tier B
   filter, rules in `references/kotlin-junk.yaml`. `glob.cjs`: globs, compiled
