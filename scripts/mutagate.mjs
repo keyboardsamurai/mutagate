@@ -165,11 +165,10 @@ export function trace(c, event, fields = {}) {
       '\n'); } catch {}
 }
 
-export function isTest(file, cfg = DEFAULTS) { file = slash(file); return (cfg.testGlobs.length ? cfg.testGlobs : languages.TESTS).some(g => glob(g).test(file)); }
+export function isTest(file, cfg = DEFAULTS) { return languages.isTest(slash(file), cfg.testGlobs); }
 export const files = (repo, cfg = DEFAULTS) => runtimeRequire('./inputs.cjs').files(repo, cfg.exclude);
 export const language = languages.language; // undefined when no Language profile owns the extension
 export const RUNNER = languages.RUNNER;
-const pkg = (s) => s.match(/^\s*package\s+([\w.]+)/m)?.[1] || '';
 export function moduleRoot(repo, file) {
   let d = path.dirname(path.resolve(repo, file));
   while (d !== repo) {
@@ -186,57 +185,12 @@ export function resolveTargets(c, test, explicit) {
   test = slash(path.relative(c.repo, abs));
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   if (!isTest(test, c.config) || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const lang = language(test),
-    src = read(abs), inTestProject = lang === 'csharp' ? runtimeRequire('./dotnet.cjs').inTestProject(c.repo) : () => false, // never a test project file as the target
-    all = files(c.repo, c.config).filter(f => (language(f) === lang || ['java', 'kotlin'].includes(lang) && /\.(java|kt)$/.test(f)) && !isTest(f, c.config) && !languages.matches(f, 'generated') && !inTestProject(f)), source = runtimeRequire('./inputs.cjs').read; // '' for a file mutagate cannot read
-  const mod = moduleRoot(c.repo, test),
-    stem = path.basename(test).replace(/\.(java|kt|py|tsx?|jsx?|go|cs)$/, '').replace(/(?:Integration)?(?:Tests?|Spec|IT)$/, '').replace(/^test_/, '').replace(/_test$/, '').replace(
-      /\.(test|spec)$/, '');
-  const candidates = all.flatMap(file => {
-    if (!['java', 'kotlin'].includes(lang)) return [{ file, target: file }];
-    const body = source(path.join(c.repo, file)),
-      names = [...body.matchAll(/\b(?:class|interface|object)\s+([A-Za-z_$][\w$]*)/g)].map(m => m[1]);
-    return [...new Set(names.length ? names : [path.basename(file).replace(/\.(java|kt)$/, '')])].map(name => ({
-      file, target: [pkg(body), name].filter( Boolean).join('.')
-    }));
-  });
-  const imports = [...src.matchAll(/(?:^\s*import\s+([\w.]+)|^\s*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
-    .flatMap(m => m[2] ? [m[2], ...(m[3] ?? m[4]).split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n)] : [m[1] || m[5]]); // ponytail: relative from . import x stays unresolved
-  const main = candidates.filter(x => ['java', 'kotlin'].includes(lang) ? /(^|\/)src\/main\//.test(x.file) || c.config.mainRoots.some(r => x.file.startsWith(r +
-    '/')) : true);
-  const jvm = ['java', 'kotlin'].includes(lang), simple = x => jvm ? x.target.split('.').at(-1) : path.basename(x.file).replace(/\.\w+$/, ''), near = x => pkg(source(path.join(c.repo, x.file))) === pkg(src) && path.resolve(c.repo, x.file).startsWith(mod + path.sep),
-    pre = main.filter(x => jvm ? stem.startsWith(simple(x)) : ['_', '.'].some(b => stem.startsWith(simple(x) + b))); // non-JVM: test_api_unit.py -> api.py at a word boundary
-  let primary = main.filter(x => simple(x) === stem);
-  if (!primary.length && jvm && stem) primary = main.filter(x => simple(x).startsWith(stem)); // ponytail: prefix guess; exact match still wins
-  // FooSmokeTest -> Foo: longest local prefix.
-  if (!primary.length && pre.length) { const set = [x => !jvm && path.dirname(x.file) === path.dirname(test), near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => simple(x).length)); primary = set.filter(x => simple(x).length === max); }
-  if (jvm) {
-    const local = primary.filter(near);
-    if (local.length) primary = local;
-  } else {
-    const alongside = primary.filter(x => path.dirname(x.file) === path.dirname(test));
-    if (alongside.length) primary = alongside;
-  }
-  const siblings = main.filter(x => path.dirname(x.file) === path.dirname(test) && /\.(py|tsx?|jsx?|go|cs)$/.test(x.file));
-  if (!primary.length && lang === 'go' && siblings.length === 1) primary = siblings; // Go tests are package-scoped: a lone source file is the target.
-  const chosen = explicit || state(c).choices[test];
-  if (chosen) primary = main.filter(x => x.target === chosen || x.file === chosen);
-  if (chosen && !primary.length) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
-  if (primary.length !== 1) {
-    const candidates = (primary.length ? primary : (jvm ? main.filter(x => x.target.split('.').slice(0, -1).join('.') === pkg(src)) : lang === 'csharp' ? main : siblings).slice(0, 10)).map(x => x.target);
-    return { test, ambiguous: true, candidates,
-      message: `mutagate: target unresolved for ${test}. Candidates: ${candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
-  }
-  const secondary = ['go', 'csharp'].includes(lang) ? [] : main.filter(x => x.file !== primary[0].file && imports.some(i => i === x.target || (i.startsWith('.') ? path.resolve(path.dirname(abs), i).replace(/\.(tsx?|jsx?)$/, '') === path.resolve(c.repo, x.file).replace(/\.(tsx?|jsx?)$/, '') : x.file.replace(/\.py$/, '').replaceAll('/', '.') === i
-  )));
-  return {
-    test,
-    targets: [primary[0], ...secondary].map((x, i) => ({
-      ...x, language: language(x.file), module: slash(path.relative(c.repo, mod)), tests: [ test ],
-      testNames: [ ['java', 'kotlin'].includes(lang) ? [pkg(src), path.basename(test).replace(/\.(java|kt)$/, '')].filter(Boolean).join('.') : test ],
-      secondary: i > 0
-    }))
-  };
+  const src = read(abs), chosen = explicit || state(c).choices[test], r = languages.resolve({ test, files: files(c.repo, c.config), config: c.config, chosen,
+    read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) });
+  if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
+  if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
+    message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
+  return { test, targets: r.targets };
 }
 export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
 export function extractPaths(p) {
@@ -448,7 +402,7 @@ export function report(r, cfg = DEFAULTS) {
 }
 // Runners live in runners.cjs, loaded on first use.
 let loaded, copilotLoaded, harnessLoaded;
-export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint, targetKey });
+export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
 export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
 export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };

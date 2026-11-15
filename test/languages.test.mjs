@@ -72,8 +72,50 @@ test('PostToolUse ignores a written file with no language: no Edited file, no Re
 
 test('the engine and errors.cjs read file extensions from the Language profiles', () => {
   const engine = fs.readFileSync(path.join(root, 'scripts/mutagate.mjs'), 'utf8');
-  const start = engine.indexOf('export function resolveTargets('), end = engine.indexOf('\n}\n', start);
-  assert.ok(start > 0 && end > start);
-  assert.doesNotMatch(engine.slice(0, start) + engine.slice(end), /java\|kt\|py/); // stage 2 removes the rest from resolveTargets
+  assert.doesNotMatch(engine, /java\|kt\|py/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'scripts/errors.cjs'), 'utf8'), /java\|kt\|py/);
+});
+
+// Target resolution without a disk: a Repo file list and a reader over a plain object.
+const resolve = (repo, test, more = {}) => languages.resolve({test, files: Object.keys(repo), read: f => repo[f] ?? '', config: {testGlobs: [], mainRoots: []}, ...more});
+
+test('resolve: a JVM test targets the class of its stem, and an imported class of the other JVM language is Secondary', () => {
+  const repo = {'build.gradle': '', 'src/main/java/acme/Foo.java': 'package acme; public class Foo {}', 'src/main/kotlin/acme/Bar.kt': 'package acme\nclass Bar',
+    'src/main/java/other/Baz.java': 'package other; class Baz {}', 'src/test/java/acme/FooTest.java': 'package acme;\nimport acme.Bar;\nclass FooTest {}'};
+  const r = resolve(repo, 'src/test/java/acme/FooTest.java');
+  assert.deepEqual(r.targets.map(x => [x.file, x.target, x.language, x.testNames[0], x.secondary]), [
+    ['src/main/java/acme/Foo.java', 'acme.Foo', 'java', 'acme.FooTest', false], ['src/main/kotlin/acme/Bar.kt', 'acme.Bar', 'kotlin', 'acme.FooTest', true]]);
+  const app = {'app/acme/Foo.java': 'package acme; class Foo {}', 'src/test/java/acme/FooTest.java': 'package acme; class FooTest {}'};
+  assert.deepEqual(resolve(app, 'src/test/java/acme/FooTest.java'), {candidates: []}); // only src/main and mainRoots hold production classes
+  assert.deepEqual(resolve(app, 'src/test/java/acme/FooTest.java', {config: {testGlobs: [], mainRoots: ['app']}}).targets.map(x => x.target), ['acme.Foo']);
+});
+
+test('resolve: a Python test targets the module of its stem; a dotted import names a Secondary target', () => {
+  const repo = {'matrix/api.py': '', 'matrix/core.py': '', 'matrix/__init__.py': '', 'tests/test_api.py': 'from matrix.api import get\nimport matrix.core\n'};
+  const r = resolve(repo, 'tests/test_api.py');
+  assert.deepEqual(r.targets.map(x => [x.file, x.target, x.language, x.tests, x.testNames, x.secondary]), [
+    ['matrix/api.py', 'matrix/api.py', 'python', ['tests/test_api.py'], ['tests/test_api.py'], false], ['matrix/core.py', 'matrix/core.py', 'python', ['tests/test_api.py'], ['tests/test_api.py'], true]]);
+});
+
+test('resolve: a TypeScript test targets its sibling; a relative import names a Secondary target; a file with no language is no candidate', () => {
+  const repo = {'src/foo.ts': '', 'src/foo.json': '', 'lib/bar.ts': '', 'src/foo.test.ts': "import {foo} from './foo';\nimport {bar} from '../lib/bar.js';"};
+  assert.deepEqual(resolve(repo, 'src/foo.test.ts', {module: ''}).targets.map(x => [x.file, x.secondary]), [['src/foo.ts', false], ['lib/bar.ts', true]]);
+});
+
+test('resolve: a Go test targets the lone source file of its package and has no Secondary targets; the module is passed through', () => {
+  const repo = {'mod/go.mod': '', 'mod/only.go': 'package foo', 'mod/zz_generated.go': 'package foo', 'lib/other.go': '', 'mod/thing_test.go': "package foo\n// from 'lib/other.go' would name a Secondary target in another language"};
+  assert.deepEqual(resolve(repo, 'mod/thing_test.go', {module: 'mod'}).targets, [
+    {file: 'mod/only.go', target: 'mod/only.go', language: 'go', module: 'mod', tests: ['mod/thing_test.go'], testNames: ['mod/thing_test.go'], secondary: false}]);
+});
+
+test('resolve: an unresolved C# test lists the production files of every project; exclude drops test project files', () => {
+  const repo = {'Acme/Pricing.cs': '', 'Acme/Pricing.Designer.cs': '', 'Other/Thing.cs': '', 'Acme.Tests/Helper.cs': '', 'Acme.Tests/ApiTests.cs': ''};
+  assert.deepEqual(resolve(repo, 'Acme.Tests/ApiTests.cs', {exclude: f => f.startsWith('Acme.Tests/')}), {candidates: ['Acme/Pricing.cs', 'Other/Thing.cs']});
+});
+
+test('resolve: two exact matches away from the test are ambiguous until a choice names one; a choice that matches nothing is unmatched', () => {
+  const repo = {'matrix/api.py': '', 'other/api.py': '', 'tests/test_api.py': ''};
+  assert.deepEqual(resolve(repo, 'tests/test_api.py'), {candidates: ['matrix/api.py', 'other/api.py']});
+  assert.deepEqual(resolve(repo, 'tests/test_api.py', {chosen: 'other/api.py'}).targets.map(x => x.file), ['other/api.py']);
+  assert.deepEqual(resolve(repo, 'tests/test_api.py', {chosen: 'nope'}), {unmatched: true});
 });

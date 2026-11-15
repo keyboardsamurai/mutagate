@@ -69,7 +69,7 @@ The per-language adapter that drives a mutation engine (PIT, Stryker, mutmut, go
 _Avoid_: engine, backend, driver
 
 **Language profile**:
-What mutagate knows about one language: the file extensions it owns, its default test globs, its Runner and its file rules. A file whose extension no profile owns has no language, and mutagate ignores it.
+What mutagate knows about one language: the file extensions it owns, its default test globs, its Runner, its file rules and its Target resolution rules. A file whose extension no profile owns has no language, and mutagate ignores it.
 _Avoid_: language adapter, language plugin, language config
 
 **Worker**:
