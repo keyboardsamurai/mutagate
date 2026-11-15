@@ -11,15 +11,19 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = '0450d88', FILE = 'scripts/mutagate.mjs', COVERED = [[25, 38], [113, 160]]; // json, cacheJson, atomic; state to updateState
-const PROCS = process.env.PROCS || '3'; // PROCS=4: only the kill rows (the other configurations then need over 10 minutes and 12 GB)
+const SYNC = 'b09123c', FILE = 'scripts/mutagate.mjs', COVERED = [[23, 38], [113, 194]]; // read, json, cacheJson, atomic; state to updateState
+const PROCS = process.env.PROCS || '3'; // PROCS=4: only the kill rows, or the configurations in CONFIGS (CONFIGS=sleepKill,freeze)
+const ONLY = process.env.CONFIGS?.split(',');
 // What goes wrong in each configuration, besides every order of the steps of the processes.
 const CONFIGS = {
   kill: 'MaxKills = 2 MaxSleeps = 0 MaxFreezes = 0',      // a signal ends up to 2 processes at any step
   sleep: 'MaxKills = 0 MaxSleeps = 1 MaxFreezes = 0',     // the system sleeps once for over 60 s
   sleepKill: 'MaxKills = 1 MaxSleeps = 1 MaxFreezes = 0',
   freeze: 'MaxKills = 0 MaxSleeps = 0 MaxFreezes = 1',    // one process stops once for over 60 s
+  mixed: 'MaxKills = 1 MaxSleeps = 1 MaxFreezes = 1',     // one of each; about 760,000 states
+  kill4: 'Procs = 4 MaxKills = 2 MaxSleeps = 0 MaxFreezes = 0', // kill with four processes; about 1,700,000 states
 };
+const BIG = ['mixed', 'kill4']; // TLC gets all cores for these
 // [config, invariant, expected]: holds, a finding id (expected broken), goal (expected broken: the model can break a lock),
 // or ceiling (expected broken: ADR-0023 says that a holder that does not touch its lock loses it).
 const CHECKS = [
@@ -29,40 +33,59 @@ const CHECKS = [
   ['kill', 'GoalNoTakeover', 'goal'],
   ['sleep', 'OneHolder', 'holds'],
   ['sleep', 'NoLostUpdate', 'holds'],
-  ['sleepKill', 'OneHolder', 'F1'],
-  ['sleepKill', 'NoLostUpdate', 'F1'],
+  ['sleepKill', 'OneHolder', 'holds'],
+  ['sleepKill', 'NoLostUpdate', 'holds'],
   ['sleepKill', 'DepthIsEnough', 'holds'],
   ['freeze', 'OneHolder', 'ceiling'],
-  ['freeze', 'HealthyHoldersExclude', 'F2'],
+  ['freeze', 'HealthyHoldersExclude', 'holds'],
   ['freeze', 'DepthIsEnough', 'holds'],
+  ['mixed', 'HealthyHoldersExclude', 'holds'],
+  ['kill4', 'OneHolder', 'holds'],
 ];
-// Variants of the code, written into the model (--mutants): [what, model text, its replacement, [config, invariant, expected]...].
+// Variants of the code, written into the model (--mutants): [what, [[model text, its replacement]...], [[config, invariant, expected]...]].
+const NOLINKS = ['HardLinks == TRUE', 'HardLinks == FALSE'], NORECHECK = ['still == Abandoned(k, n[i][k])', 'still == TRUE'];
 const MUTANTS = [
-  ["lock opens the file with no 'wx' (mutagate.mjs:128)",
-    '  /\\ IF file[k].tok = 0\n       THEN /\\ file\' = [file EXCEPT ![k] = [pid |-> i', '  /\\ IF TRUE\n       THEN /\\ file\' = [file EXCEPT ![k] = [pid |-> i',
+  ['create is not exclusive (mutagate.mjs:125, linkSync with no EEXIST)',
+    [['  /\\ IF file[k].pid = 0\n       THEN /\\ file\' = [file EXCEPT ![k] = [pid |-> i', '  /\\ IF TRUE\n       THEN /\\ file\' = [file EXCEPT ![k] = [pid |-> i']],
     [['kill', 'OneHolder', 'broken'], ['kill', 'NoLostUpdate', 'broken']]],
-  ['a waiter removes an abandoned lock without the .break lock (mutagate.mjs:140)',
-    '/\\ lvl\' = [lvl EXCEPT ![i] = k + 1]                        \\* await lock(p + \'.break\', 0)\n                      /\\ pc\' = [pc EXCEPT ![i][k] = "wait", ![i][k + 1] = "open"]',
-    '/\\ lvl\' = lvl\n                      /\\ pc\' = [pc EXCEPT ![i][k] = "reread"]',
+  ['a waiter removes an abandoned lock without the break lock (mutagate.mjs:169)',
+    [['/\\ lvl\' = [lvl EXCEPT ![i] = k + 1]                        \\* breakLock(p), mutagate.mjs:169, 137\n                      /\\ pc\' = [pc EXCEPT ![i][k] = "wait", ![i][k + 1] = "open"]',
+      '/\\ lvl\' = lvl\n                      /\\ pc\' = [pc EXCEPT ![i][k] = "reread"]']],
     [['kill', 'OneHolder', 'broken'], ['kill', 'NoLostUpdate', 'broken']]],
-  ['the breaker does not check abandoned(p, n) again under .break (mutagate.mjs:141)',
-    '      abandoned == f.tok # 0 /\\ (f.old \\/ Dead(n[i][k]))', '      abandoned == TRUE',
-    [['kill', 'OneHolder', 'broken'], ['kill', 'NoLostUpdate', 'broken']]],
-  ['a waiter breaks the old lock of a live pid with no wait (mutagate.mjs:140 drops now - seen.at >= ...)',
-    'window == IF k = 0 THEN ~Runs(f.pid) ELSE TRUE', 'window == TRUE',
+  // With hard links a lock file holds its token from the first instant, so the same token is the same file. The second abandoned check
+  // then keeps only the lock of a frozen holder that touched it again (inside the ceiling). With no hard links it is necessary: variant 11.
+  ['the breaker does not check abandoned again under the break lock (mutagate.mjs:173, 139)', [NORECHECK],
+    [['kill', 'OneHolder', 'holds'], ['sleepKill', 'OneHolder', 'holds']]],
+  ['a waiter breaks the old lock of a live pid with no wait (mutagate.mjs:169 drops now - seen.at >= ...)',
+    [['window == ~Tended(0)', 'window == TRUE']],
     [['sleep', 'OneHolder', 'broken'], ['sleep', 'NoLostUpdate', 'broken']]],
-  // The two token checks guard nothing while only kills happen: a process that runs never loses its lock then.
-  // They matter after a sleep or a freeze, where F1 and F2 break the checks already. When these rows turn broken, a change made them necessary.
-  ['the breaker does not compare n.token with o.token (mutagate.mjs:141)',
-    'same == n[i][k].tok = o[i][k].tok', 'same == TRUE',
-    [['kill', 'OneHolder', 'holds'], ['sleep', 'OneHolder', 'holds']]],
-  ['release removes the lock file without the token check (mutagate.mjs:132)',
-    "match' = [match EXCEPT ![i][0] = (Owner(file[0]).tok = tok[i][0])]", "match' = [match EXCEPT ![i][0] = TRUE]",
-    [['kill', 'OneHolder', 'holds'], ['sleep', 'OneHolder', 'holds']]],
-  // F1 has two roots. With the first one closed in the model, the second still breaks the check.
-  ['F1, second root alone: two empty reads of the lock file never count as the same token (closes the first root, mutagate.mjs:141)',
-    'same == n[i][k].tok = o[i][k].tok', 'same == n[i][k].tok # 0 /\\ n[i][k].tok = o[i][k].tok',
-    [['sleepKill', 'OneHolder', 'broken']]],
+  // The two token checks. While only kills happen a process that runs never loses its lock, so they guard nothing there.
+  // Since the fix of F1 and F2 they are necessary: one after a sleep, one after a freeze.
+  ['the breaker does not compare n.token with o.token (mutagate.mjs:173)',
+    [['same == n[i][k] # Gone /\\ n[i][k] = o[i][k]', 'same == k = 0 \\/ (n[i][k] # Gone /\\ n[i][k] = o[i][k])']],
+    [['kill', 'OneHolder', 'holds'], ['sleepKill', 'OneHolder', 'broken']]],
+  ['release removes the lock file without the token check (mutagate.mjs:159)',
+    [['IF Owner(file[0]) = i THEN "drop"', 'IF TRUE THEN "drop"']],
+    [['kill', 'OneHolder', 'holds'], ['freeze', 'HealthyHoldersExclude', 'broken']]],
+  // The code before the fix of F1 and F2, one root at a time.
+  ["F1 before the fix, empty lock file: create is 'wx', then the write (mutagate.mjs:126; today only with no hard links)", [NOLINKS],
+    [['kill', 'OneHolder', 'holds'], ['kill', 'NoLostUpdate', 'holds'], ['sleepKill', 'OneHolder', 'broken'], ['freeze', 'HealthyHoldersExclude', 'broken']]],
+  ['F1 before the fix, missing lock file: owner reads no file as {} (mutagate.mjs:121)',
+    [['Owner(f) == IF f.pid = 0 THEN Gone ELSE IF f.written THEN f.pid ELSE 0', 'Owner(f) == IF f.pid # 0 /\\ f.written THEN f.pid ELSE 0']],
+    [['mixed', 'HealthyHoldersExclude', 'broken']]],
+  ['F1 before the fix, break lock: a waiter breaks a break lock that is over 60 s old (mutagate.mjs:129)',
+    [['ELSE Dead(ow) \\/ (ow = 0 /\\ file[k].pid # 0 /\\ file[k].old)', 'ELSE file[k].pid # 0 /\\ (file[k].old \\/ Dead(ow))']],
+    [['sleepKill', 'OneHolder', 'broken'], ['sleepKill', 'NoLostUpdate', 'broken']]],
+  ['F2 before the fix: release removes the lock file without the break lock (mutagate.mjs:158)',
+    [['  /\\ pc\' = [pc EXCEPT ![i][0] = "rwait", ![i][1] = "open"]\n  /\\ lvl\' = [lvl EXCEPT ![i] = 1]', '  /\\ pc\' = [pc EXCEPT ![i][0] = "mine"]\n  /\\ lvl\' = lvl']],
+    [['freeze', 'HealthyHoldersExclude', 'broken']]],
+  ['variant 3 with no hard links: an empty lock file has no token, and only the second abandoned check keeps a new, still empty file', [NOLINKS, NORECHECK],
+    [['kill', 'OneHolder', 'broken'], ['kill', 'NoLostUpdate', 'broken']]],
+  // The token compare of a break lock. Three processes cannot fault it. With four, a holder removes its break lock and is killed
+  // later; a breaker that read it before then takes it for the dead holder of the break lock that is there now.
+  ['a breaker removes a break lock without the token compare (mutagate.mjs:139)',
+    [['same == n[i][k] # Gone /\\ n[i][k] = o[i][k]', 'same == k > 0 \\/ (n[i][k] # Gone /\\ n[i][k] = o[i][k])']],
+    [['kill', 'OneHolder', 'holds'], ['kill4', 'OneHolder', 'broken']]],
 ];
 
 if (!fs.existsSync(JAR)) {
@@ -77,9 +100,9 @@ function tlc(spec, config, inv, name) {
   const dir = path.join(OUT, name);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'Lock.tla'), spec);
-  fs.writeFileSync(path.join(dir, 'Lock.cfg'), `SPECIFICATION Spec\nCONSTANTS Procs = ${PROCS} ${CONFIGS[config]}\nINVARIANT ${inv}\n`);
+  fs.writeFileSync(path.join(dir, 'Lock.cfg'), `SPECIFICATION Spec\nCONSTANTS ${CONFIGS[config].includes('Procs') ? '' : `Procs = ${PROCS} `}${CONFIGS[config]}\nINVARIANT ${inv}\n`);
   return new Promise(resolve => {
-    const p = spawn('java', ['-XX:+UseParallelGC', '-cp', JAR, 'tlc2.TLC', '-deadlock', '-workers', PROCS === '3' ? '1' : 'auto', '-metadir', path.join(dir, 'states'), '-config', 'Lock.cfg', 'Lock.tla'], { cwd: dir });
+    const p = spawn('java', ['-XX:+UseParallelGC', '-cp', JAR, 'tlc2.TLC', '-deadlock', '-workers', PROCS === '3' && !BIG.includes(config) ? '1' : 'auto', '-metadir', path.join(dir, 'states'), '-config', 'Lock.cfg', 'Lock.tla'], { cwd: dir });
     let out = '';
     p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
     p.on('close', () => {
@@ -91,15 +114,17 @@ function tlc(spec, config, inv, name) {
 }
 
 const base = fs.readFileSync(path.join(HERE, 'Lock.tla'), 'utf8');
-const jobs = CHECKS.filter(([config]) => PROCS === '3' || config === 'kill').map(([config, inv, expected]) => tlc(base, config, inv, `${config}-${inv}`).then(r => ({ config, inv, expected, ...r })));
-if (process.argv.includes('--mutants') && PROCS === '3') MUTANTS.forEach(([what, from, to, expects], i) => {
-  if (!base.includes(from)) { console.log(`variant ${i + 1} no longer applies (model text changed): ${what}`); process.exitCode = 1; return; }
+const jobs = CHECKS.filter(([config]) => ONLY ? ONLY.includes(config) : PROCS === '3' || config === 'kill').map(([config, inv, expected]) => tlc(base, config, inv, `${config}-${inv}`).then(r => ({ config, inv, expected, ...r })));
+let gone = 0; // variants whose model text is gone
+if (process.argv.includes('--mutants') && PROCS === '3') MUTANTS.forEach(([what, edits, expects], i) => {
+  if (edits.some(([from]) => !base.includes(from))) { console.log(`variant ${i + 1} no longer applies (model text changed): ${what}`); gone++; return; }
+  const spec = edits.reduce((text, [from, to]) => text.replace(from, to), base);
   for (const [config, inv, expected] of expects)
-    jobs.push(tlc(base.replace(from, to), config, inv, `variant${i + 1}-${config}-${inv}`).then(r => ({ config, inv, expected, variant: `${i + 1}. ${what}`, ...r })));
+    jobs.push(tlc(spec, config, inv, `variant${i + 1}-${config}-${inv}`).then(r => ({ config, inv, expected, variant: `${i + 1}. ${what}`, ...r })));
 });
 const results = await Promise.all(jobs);
 
-let bad = 0;
+let bad = gone;
 console.log(results[0].version || 'TLC version unknown', `| Procs = ${PROCS} | outputs ${OUT}`);
 for (const r of results) {
   const want = r.expected === 'holds' ? 'holds' : 'broken';
