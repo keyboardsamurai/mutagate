@@ -1,11 +1,12 @@
 'use strict';
-// Language profiles: what mutagate knows about each language, one profile per language id. The engine asks a file
+// Language profiles (ADR-0025): what mutagate knows about each language, one profile per language id. The engine asks a file
 // for its language once (`language`) and reads the rest from its profile. A file whose extension no profile owns has
 // no language: no Registration, no Edited file, no Runner.
 // The hook loads this file on every call: no I/O and no require at load (a require inside a function is fine).
 //
 // Profile fields:
 //   extensions     the file extensions the language owns
+//   unwatched      optional: more extensions the language owns; their files can be Targets, never Edited files, not detected
 //   tests          default test globs; isTest uses their union over all profiles, config.testGlobs replaces it
 //   runner         the Runner: the name of its function in runners.cjs
 //   resultRunner   the `runner` value of its Results (references/result-schema.json)
@@ -69,6 +70,7 @@ const PROFILES = {
   },
   typescript: {
     extensions: ['.ts', '.tsx', '.js', '.jsx'],
+    unwatched: ['.mjs', '.cjs', '.mts', '.cts', '.vue', '.svelte'], // StrykerJS mutates them; .html is left out (an Angular template)
     tests: ['**/*.{test,spec}.{ts,tsx,js,jsx}', '**/__tests__/**'],
     runner: 'stryker',
     resultRunner: 'stryker',
@@ -109,9 +111,13 @@ const PROFILES = {
 
 const all = Object.values(PROFILES);
 const byExtension = new Map(Object.entries(PROFILES).flatMap(([id, p]) => p.extensions.map(e => [e, id])));
+const byAnyExtension = new Map([...Object.entries(PROFILES).flatMap(([id, p]) => (p.unwatched ?? []).map(e => [e, id])), ...byExtension]);
+const ext = (file) => file.match(/\.\w+$/)?.[0];
 
-// The language id of a path, or undefined when no profile owns its extension.
-const language = (file) => byExtension.get(file.match(/\.\w+$/)?.[0]);
+// The language id of a path, or undefined when no profile owns its extension ('extensions' or 'unwatched').
+const language = (file) => byAnyExtension.get(ext(file));
+// The language id of a file that mutagate watches (Edited files, detect): its extension is in 'extensions'.
+const watched = (file) => byExtension.get(ext(file));
 const profile = (file) => PROFILES[language(file)];
 // True when the profile of the file has the pattern `field` (support, config, generated) and it matches the file.
 const matches = (file, field) => !!profile(file)?.[field]?.test(file);
@@ -145,7 +151,7 @@ const rules = {
 const importsOf = (src) => [...src.matchAll(/(?:^\s*import\s+([\w.]+)|^\s*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
   .flatMap(m => m[2] ? [m[2], ...(m[3] ?? m[4]).split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n)] : [m[1] || m[5]]); // ponytail: relative from . import x stays unresolved
 
-// Target resolution: the production Targets of a test file, from the Repo file list alone. No I/O of its own.
+// Target resolution: the Targets of a test file, from the Repo file list alone. No I/O of its own.
 //   test     repo-relative path of a test file that has a language
 //   files    the Repo file list (repo-relative)      read(file)  source text, '' when unreadable
 //   config   { testGlobs, mainRoots }                 chosen      the explicit or stored Target choice, if any
@@ -185,6 +191,7 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
 module.exports = {
   PROFILES,
   language,
+  watched,
   profile,
   matches,
   isTest,

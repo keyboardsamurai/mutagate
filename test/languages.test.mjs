@@ -8,7 +8,7 @@ import * as m from '../scripts/mutagate.mjs';
 import languages from '../scripts/languages.cjs';
 import {glob} from '../scripts/glob.cjs';
 
-const root = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const root = path.resolve(import.meta.dirname, '..');
 const schema = JSON.parse(fs.readFileSync(path.join(root, 'references/result-schema.json'), 'utf8')).properties;
 
 function fixture(t, config = {}) {
@@ -40,7 +40,41 @@ test('every Language profile meets the contract', () => {
 });
 
 test('an extension that no Language profile owns has no language', () => {
-  for (const f of ['src/lib.rs', 'x.mjs', 'x.cjs', 'x.mts', 'README.md', 'Makefile', 'src/foo.json']) assert.equal(m.language(f), undefined, f);
+  for (const f of ['src/lib.rs', 'src/app.component.html', 'src/app.component.scss', 'README.md', 'Makefile', 'src/foo.json']) assert.equal(m.language(f), undefined, f);
+});
+
+test('files that Stryker mutates (.mjs .cjs .mts .cts .vue .svelte) have the TypeScript profile but are not watched', () => {
+  for (const e of ['.mjs', '.cjs', '.mts', '.cts', '.vue', '.svelte']) {
+    assert.equal(m.language('src/x' + e), 'typescript', e);
+    assert.equal(languages.watched('src/x' + e), undefined, e);
+  }
+  assert.equal(languages.watched('src/x.ts'), 'typescript');
+  assert.equal(languages.watched('src/x.html'), undefined);
+});
+
+test('a test of an unwatched TypeScript file resolves it as its Target', t => {
+  const targets = (files, test, config, explicit) => {
+    const {c, put} = fixture(t, config);
+    for (const f of files) put(f);
+    return m.resolveTargets(c, test, explicit).targets?.map(x => [x.file, x.language]);
+  };
+  const ts = f => [[f, 'typescript']];
+  assert.deepEqual(targets(['src/foo.test.js', 'src/foo.mjs'], 'src/foo.test.js'), ts('src/foo.mjs'));
+  assert.deepEqual(targets(['src/foo.test.js', 'src/foo.mjs'], 'src/foo.test.js', {}, 'src/foo.mjs'), ts('src/foo.mjs'));
+  assert.deepEqual(targets(['src/__tests__/foo.mjs', 'src/foo.mjs'], 'src/__tests__/foo.mjs'), ts('src/foo.mjs'));
+  assert.deepEqual(targets(['test/core.test.mjs', 'scripts/core.mjs'], 'test/core.test.mjs', {testGlobs: ['**/*.test.mjs']}), ts('scripts/core.mjs'));
+  assert.deepEqual(targets(['src/Foo.spec.ts', 'src/Foo.vue'], 'src/Foo.spec.ts'), ts('src/Foo.vue'));
+  assert.deepEqual(targets(['src/Foo.spec.ts', 'src/Foo.svelte'], 'src/Foo.spec.ts'), ts('src/Foo.svelte'));
+  // An Angular template and style beside the component have no language: the spec resolves to the .ts.
+  assert.deepEqual(targets(['src/app.component.spec.ts', 'src/app.component.ts', 'src/app.component.html', 'src/app.component.scss'], 'src/app.component.spec.ts'), ts('src/app.component.ts'));
+});
+
+test('a written unwatched file is no Edited file, and detect does not count it', async t => {
+  const {c, put} = fixture(t);
+  put('src/foo.mjs', 'export const foo = 1;');
+  assert.deepEqual(await m.handleHook(c, {tool_use_id: 'w', tool_name: 'Write', tool_input: {file_path: path.join(c.repo, 'src/foo.mjs')}}, 'PostToolUse'), {});
+  assert.deepEqual(m.state(c).edited ?? [], []);
+  assert.equal(m.detect(c).language, null);
 });
 
 test('a TypeScript test resolves past a same-stem sibling with no language', t => {
@@ -121,17 +155,15 @@ test('resolve: two exact matches away from the test are ambiguous until a choice
 });
 
 test('moduleRoot: a build file marks a module when the file system finds its name; a broken symlink does not; a .csproj suffix does', t => {
-  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-mod-')));
-  t.after(() => fs.rmSync(repo, {recursive: true, force: true}));
-  const put = f => { fs.mkdirSync(path.dirname(path.join(repo, f)), {recursive: true}); fs.writeFileSync(path.join(repo, f), ''); };
-  const root = f => path.relative(repo, m.moduleRoot(repo, f)) || '.';
+  const {c: {repo}, put} = fixture(t);
+  const moduleOf = f => path.relative(repo, m.moduleRoot(repo, f)) || '.';
   put('lib/build.gradle'); put('lib/src/main/java/a/Bar.java'); put('g/go.mod'); put('g/x_test.go'); put('cs/App.csproj'); put('cs/x/FooTests.cs');
-  assert.deepEqual(['lib/src/main/java/a/Bar.java', 'g/x_test.go', 'cs/x/FooTests.cs'].map(root), ['lib', 'g', 'cs']);
+  assert.deepEqual(['lib/src/main/java/a/Bar.java', 'g/x_test.go', 'cs/x/FooTests.cs'].map(moduleOf), ['lib', 'g', 'cs']);
   if (process.platform !== 'win32') {
     fs.symlinkSync(path.join(repo, 'missing'), path.join(repo, 'lib/src/go.mod'));
-    assert.equal(root('lib/src/main/java/a/Bar.java'), 'lib');
+    assert.equal(moduleOf('lib/src/main/java/a/Bar.java'), 'lib');
   }
   put('svc/POM.XML'); put('svc/src/test/java/a/FooTest.java');
   const caseless = fs.existsSync(path.join(repo, 'svc/pom.xml'));
-  assert.equal(root('svc/src/test/java/a/FooTest.java'), caseless ? 'svc' : '.');
+  assert.equal(moduleOf('svc/src/test/java/a/FooTest.java'), caseless ? 'svc' : '.');
 });

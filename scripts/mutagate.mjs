@@ -10,7 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const runtimeRequire = createRequire(import.meta.url);
-const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O
+const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O at load
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
   ROOT = path.dirname(HERE);
 export const VERSION = '0.9.5';
@@ -617,7 +617,7 @@ export async function handleHook(c, p, event, raw = p) {
     const msgs = await pf.deliveries(c, p);
     const paths = extractPaths(p).map(f => safePath(c.repo, f)).filter(Boolean).map(f => slash(path.relative(c.repo, f)));
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
-    const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(language(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
+    const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
     if (src.length) await updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...src])].slice(-200); });
     if (!Object.keys(state(c).targets).length && !paths.some(f => isTest(f, c.config))) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
@@ -692,7 +692,7 @@ export async function handleHook(c, p, event, raw = p) {
 }
 export function detect(c) {
   const all = files(c.repo, c.config),
-    found = new Set(all.map(language)), languageFound = languages.DETECT.find(l => found.has(l)) ?? null;
+    found = new Set(all.map(languages.watched)), languageFound = languages.DETECT.find(l => found.has(l)) ?? null;
   const buildTool = all.some(f => /build\.gradle(?:\.kts)?$/.test(f)) ? 'gradle' : all.some(f => f.endsWith('pom.xml')) ? 'maven' : exists(path.join(c.repo, 'uv.lock')) ? 'uv' : all.some(f => /(?:^|\/)go\.mod$/.test(f)) ? 'go' : all.some(f => /\.(csproj|sln)$/.test(f)) ? 'dotnet' : exists(path.join(c.repo, 'package.json')) ? 'npm' : languageFound ===
     'python' ? 'pip' : null;
   return {
