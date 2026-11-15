@@ -119,3 +119,19 @@ test('resolve: two exact matches away from the test are ambiguous until a choice
   assert.deepEqual(resolve(repo, 'tests/test_api.py', {chosen: 'other/api.py'}).targets.map(x => x.file), ['other/api.py']);
   assert.deepEqual(resolve(repo, 'tests/test_api.py', {chosen: 'nope'}), {unmatched: true});
 });
+
+test('moduleRoot: a build file marks a module when the file system finds its name; a broken symlink does not; a .csproj suffix does', t => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-mod-')));
+  t.after(() => fs.rmSync(repo, {recursive: true, force: true}));
+  const put = f => { fs.mkdirSync(path.dirname(path.join(repo, f)), {recursive: true}); fs.writeFileSync(path.join(repo, f), ''); };
+  const root = f => path.relative(repo, m.moduleRoot(repo, f)) || '.';
+  put('lib/build.gradle'); put('lib/src/main/java/a/Bar.java'); put('g/go.mod'); put('g/x_test.go'); put('cs/App.csproj'); put('cs/x/FooTests.cs');
+  assert.deepEqual(['lib/src/main/java/a/Bar.java', 'g/x_test.go', 'cs/x/FooTests.cs'].map(root), ['lib', 'g', 'cs']);
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(path.join(repo, 'missing'), path.join(repo, 'lib/src/go.mod'));
+    assert.equal(root('lib/src/main/java/a/Bar.java'), 'lib');
+  }
+  put('svc/POM.XML'); put('svc/src/test/java/a/FooTest.java');
+  const caseless = fs.existsSync(path.join(repo, 'svc/pom.xml'));
+  assert.equal(root('svc/src/test/java/a/FooTest.java'), caseless ? 'svc' : '.');
+});

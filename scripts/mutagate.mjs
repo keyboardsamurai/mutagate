@@ -172,7 +172,7 @@ export const RUNNER = languages.RUNNER;
 export function moduleRoot(repo, file) {
   let d = path.dirname(path.resolve(repo, file));
   while (d !== repo) {
-    if (fs.readdirSync(d).some(languages.isModule)) return d;
+    if (languages.isModule(d)) return d;
     const next = path.dirname(d);
     if (next === d) break;
     d = next;

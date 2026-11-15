@@ -10,7 +10,8 @@
 //   runner         the Runner: the name of its function in runners.cjs
 //   resultRunner   the `runner` value of its Results (references/result-schema.json)
 //   baselineRed    Runner output lines that report a red baseline (errors.cjs)
-//   module         optional: matches a file name that marks a module root (moduleRoot)
+//   module         optional: the exact file names that mark a module root (moduleRoot)
+//   moduleSuffix   optional: a file name suffix that marks a module root
 //   support        optional: matches test support files, never registered as runnable tests
 //   config         optional: matches config files, never Edited files
 //   generated      optional: matches generated files, never Targets nor Edited files
@@ -40,7 +41,7 @@ const jvm = {
   runner: 'pit',
   resultRunner: 'pitest',
   baselineRed: [/did not pass without mutation/], // PIT
-  module: /^(?:build\.gradle(?:\.kts)?|pom\.xml)$/,
+  module: ['build.gradle', 'build.gradle.kts', 'pom.xml'],
   targets: (file, read) => {
     const source = read(file), names = [...source.matchAll(/\b(?:class|interface|object)\s+([A-Za-z_$][\w$]*)/g)].map(m => m[1]);
     return [...new Set(names.length ? names : [baseName(file)])].map(name => [pkg(source), name].filter(Boolean).join('.'));
@@ -86,7 +87,7 @@ const PROFILES = {
     resultRunner: 'gomutants',
     // gomutants wraps every failure of its baseline `go test` ("coverage run failed"), so only a failing test or a test file compile error counts
     baselineRed: [/^--- FAIL: |_test\.go:\d+:\d+: /],
-    module: /^go\.mod$/,
+    module: ['go.mod'],
     generated: /(?:\.pb\.go|_gen\.go|(?:^|\/)zz_generated[^/]*\.go|(?:^|\/)mock_[^/]*\.go|_mock\.go)$/,
     packageScoped: true, // Go tests are package-scoped: a lone source file is the target.
     secondary: false
@@ -97,7 +98,7 @@ const PROFILES = {
     runner: 'dotnetRunner',
     resultRunner: 'stryker-net',
     baselineRed: [/Initial testrun has (?:more than 50% )?failing tests/], // Stryker.NET
-    module: /\.csproj$/,
+    moduleSuffix: '.csproj',
     config: /(^|\/)(?:Global)?Usings\.cs$/,
     generated: /(?:\.Designer\.cs|\.g\.cs|\.g\.i\.cs|(?:^|\/)Migrations\/[^/]*\.cs)$/,
     inTestProject: repo => require('./dotnet.cjs').inTestProject(repo),
@@ -119,6 +120,14 @@ const TESTS = [...new Set(all.flatMap(p => p.tests))];
 let glob;
 // True when the repo-relative path matches the test globs (config.testGlobs, else the default globs of all profiles).
 const isTest = (file, testGlobs = []) => (testGlobs.length ? testGlobs : TESTS).some(g => (glob ??= require('./glob.cjs').glob)(g).test(file));
+
+const modules = all.flatMap(p => p.module ?? []), suffixes = all.flatMap(p => p.moduleSuffix ?? []);
+// True when dir is a module root: it holds a build file of a profile (an existence check, so the file system decides on
+// case and a broken symlink does not count) or a file that ends with a module suffix (.csproj).
+const isModule = (dir) => {
+  const fs = require('node:fs'), { join } = require('node:path');
+  return modules.some(f => fs.existsSync(join(dir, f))) || fs.readdirSync(dir).some(f => suffixes.some(s => f.endsWith(s)));
+};
 
 // The rules of a profile that omits them: a Target is a file, local means the same directory.
 const rules = {
@@ -181,9 +190,8 @@ module.exports = {
   isTest,
   resolve,
   pkg,
-  TESTS,
   RUNNER: Object.fromEntries(Object.entries(PROFILES).map(([id, p]) => [id, p.resultRunner])),
   // detect reports the first language of this list that the repo has
   DETECT: ['kotlin', 'java', 'python', 'go', 'csharp', 'typescript'],
-  isModule: (name) => all.some(p => p.module?.test(name))
+  isModule
 };
