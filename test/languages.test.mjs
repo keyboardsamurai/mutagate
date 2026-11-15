@@ -67,6 +67,13 @@ test('a test of an unwatched TypeScript file resolves it as its Target', t => {
   assert.deepEqual(targets(['src/Foo.spec.ts', 'src/Foo.svelte'], 'src/Foo.spec.ts'), ts('src/Foo.svelte'));
   // An Angular template and style beside the component have no language: the spec resolves to the .ts.
   assert.deepEqual(targets(['src/app.component.spec.ts', 'src/app.component.ts', 'src/app.component.html', 'src/app.component.scss'], 'src/app.component.spec.ts'), ts('src/app.component.ts'));
+  // The candidates of an unresolved test name its unwatched siblings too: each is a valid --target.
+  const {c, put} = fixture(t);
+  for (const f of ['src/zzz.test.js', 'src/a.mjs', 'src/b.js', 'src/c.vue', 'src/e.cjs']) put(f);
+  assert.deepEqual(m.resolveTargets(c, 'src/zzz.test.js').candidates, ['src/a.mjs', 'src/b.js', 'src/c.vue', 'src/e.cjs']);
+  // A test with an unwatched extension gets its stem by the same rule as a .js test.
+  assert.deepEqual(targets(['test/FooSpec.mjs', 'lib/Foo.mjs'], 'test/FooSpec.mjs', {testGlobs: ['**/*Spec.mjs']}), ts('lib/Foo.mjs'));
+  assert.deepEqual(targets(['test/a.b.test.mjs', 'test/a.mjs', 'lib/a.b.mjs'], 'test/a.b.test.mjs', {testGlobs: ['**/*.test.mjs']}), ts('lib/a.b.mjs'));
 });
 
 test('a written unwatched file is no Edited file, and detect does not count it', async t => {
