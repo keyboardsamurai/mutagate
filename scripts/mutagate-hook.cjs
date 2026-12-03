@@ -166,7 +166,7 @@ async function lock(p, budget = 5000) {
 
       const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now();
       if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, at: now };
-      const unbreak = !!o && abandoned(p, o, st) && (dead(o) || now - seen.at >= Math.min(15000, budget / 2)) && breakLock(p, mine, body);
+      const unbreak = !!o && abandoned(p, o, st) && (dead(o) || now - seen.at >= 15000) && breakLock(p, mine, body);
       if (unbreak) {
         try {
           const n = owner(p);

@@ -163,10 +163,10 @@ async function lock(p, budget = 5000) {
       }
       // Only the holder of <p>.break removes an abandoned lock, and only while the lock still holds the token this waiter saw.
       // Timers do not count system sleep, so after a wake a live holder heartbeats up to 10 s late: break a live pid's
-      // lock only after this waiter saw its mtime unchanged for 15 s of monotonic time (half its budget if shorter).
+      // lock only after this waiter saw its mtime unchanged for 15 s of monotonic time, whatever its budget. A shorter budget gets no lock.
       const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now();
       if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, at: now };
-      const unbreak = !!o && abandoned(p, o, st) && (dead(o) || now - seen.at >= Math.min(15000, budget / 2)) && breakLock(p, mine, body);
+      const unbreak = !!o && abandoned(p, o, st) && (dead(o) || now - seen.at >= 15000) && breakLock(p, mine, body);
       if (unbreak) {
         try {
           const n = owner(p);
