@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = 'b09123c', FILE = 'scripts/mutagate.mjs', COVERED = [[23, 38], [113, 194]]; // read, json, cacheJson, atomic; state to updateState
+const SYNC = '02555d0', FILE = 'scripts/mutagate.mjs', COVERED = [[23, 38], [113, 194]]; // read, json, cacheJson, atomic; state to updateState
 const PROCS = process.env.PROCS || '3'; // PROCS=4: only the kill rows, or the configurations in CONFIGS (CONFIGS=sleepKill,freeze)
 const ONLY = process.env.CONFIGS?.split(',');
 // What goes wrong in each configuration, besides every order of the steps of the processes.
@@ -22,8 +22,13 @@ const CONFIGS = {
   freeze: 'MaxKills = 0 MaxSleeps = 0 MaxFreezes = 1',    // one process stops once for over 60 s
   mixed: 'MaxKills = 1 MaxSleeps = 1 MaxFreezes = 1',     // one of each; about 760,000 states
   kill4: 'Procs = 4 MaxKills = 2 MaxSleeps = 0 MaxFreezes = 0', // kill with four processes; about 1,700,000 states
+  // Process 1 has a short budget (the prune, waitLock or runTarget near its deadline); the others as above.
+  sleepShort: 'MaxKills = 0 MaxSleeps = 1 MaxFreezes = 0 Short = {1}',
+  sleepKillShort: 'MaxKills = 1 MaxSleeps = 1 MaxFreezes = 0 Short = {1}',
+  freezeShort: 'MaxKills = 0 MaxSleeps = 0 MaxFreezes = 1 Short = {1}',
+  mixedShort: 'MaxKills = 1 MaxSleeps = 1 MaxFreezes = 1 Short = {1}',
 };
-const BIG = ['mixed', 'kill4']; // TLC gets all cores for these
+const BIG = ['mixed', 'kill4', 'mixedShort']; // TLC gets all cores for these
 // [config, invariant, expected]: holds, a finding id (expected broken), goal (expected broken: the model can break a lock),
 // or ceiling (expected broken: ADR-0023 says that a holder that does not touch its lock loses it).
 const CHECKS = [
@@ -41,6 +46,13 @@ const CHECKS = [
   ['freeze', 'DepthIsEnough', 'holds'],
   ['mixed', 'HealthyHoldersExclude', 'holds'],
   ['kill4', 'OneHolder', 'holds'],
+  ['sleepShort', 'OneHolder', 'holds'],
+  ['sleepShort', 'NoLostUpdate', 'holds'],
+  ['sleepKillShort', 'OneHolder', 'holds'],
+  ['sleepKillShort', 'NoLostUpdate', 'holds'],
+  ['sleepKillShort', 'DepthIsEnough', 'holds'],
+  ['freezeShort', 'HealthyHoldersExclude', 'holds'],
+  ['mixedShort', 'HealthyHoldersExclude', 'holds'],
 ];
 // Variants of the code, written into the model (--mutants): [what, [[model text, its replacement]...], [[config, invariant, expected]...]].
 const NOLINKS = ['HardLinks == TRUE', 'HardLinks == FALSE'], NORECHECK = ['still == Abandoned(k, n[i][k])', 'still == TRUE'];
@@ -86,6 +98,9 @@ const MUTANTS = [
   ['a breaker removes a break lock without the token compare (mutagate.mjs:139)',
     [['same == n[i][k] # Gone /\\ n[i][k] = o[i][k]', 'same == k > 0 \\/ (n[i][k] # Gone /\\ n[i][k] = o[i][k])']],
     [['kill', 'OneHolder', 'holds'], ['kill4', 'OneHolder', 'broken']]],
+  ['F3 before the fix: the wait for a live pid is half the budget when that is under 15 s (mutagate.mjs:169)',
+    [['FixedWindow == TRUE', 'FixedWindow == FALSE']],
+    [['sleep', 'OneHolder', 'holds'], ['sleepShort', 'OneHolder', 'broken'], ['sleepShort', 'NoLostUpdate', 'broken'], ['sleepKillShort', 'OneHolder', 'broken'], ['mixedShort', 'HealthyHoldersExclude', 'broken']]],
 ];
 
 if (!fs.existsSync(JAR)) {
@@ -100,7 +115,7 @@ function tlc(spec, config, inv, name) {
   const dir = path.join(OUT, name);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'Lock.tla'), spec);
-  fs.writeFileSync(path.join(dir, 'Lock.cfg'), `SPECIFICATION Spec\nCONSTANTS ${CONFIGS[config].includes('Procs') ? '' : `Procs = ${PROCS} `}${CONFIGS[config]}\nINVARIANT ${inv}\n`);
+  fs.writeFileSync(path.join(dir, 'Lock.cfg'), `SPECIFICATION Spec\nCONSTANTS ${CONFIGS[config].includes('Procs') ? '' : `Procs = ${PROCS} `}${CONFIGS[config]}${CONFIGS[config].includes('Short') ? '' : ' Short = {}'}\nINVARIANT ${inv}\n`);
   return new Promise(resolve => {
     const p = spawn('java', ['-XX:+UseParallelGC', '-cp', JAR, 'tlc2.TLC', '-deadlock', '-workers', PROCS === '3' && !BIG.includes(config) ? '1' : 'auto', '-metadir', path.join(dir, 'states'), '-config', 'Lock.cfg', 'Lock.tla'], { cwd: dir });
     let out = '';
@@ -132,7 +147,7 @@ for (const r of results) {
   const verdict = r.got === 'error' ? 'MODEL ERROR: read tlc.out' : r.got === want ? ok
     : r.got === 'broken' ? 'NEW COUNTEREXAMPLE: real bug or model error, see SKILL.md' : r.variant ? 'VARIANT NOT BROKEN: the check no longer guards this code' : `NOT BROKEN: ${r.expected} looks fixed, update SKILL.md`;
   if (!verdict.startsWith('ok')) { bad++; console.log(`  spec, config and tlc.out: ${r.dir}`); }
-  console.log(`${r.variant ? `[variant ${r.variant}] ` : ''}${r.config.padEnd(9)} ${r.inv.padEnd(21)} ${r.got.padEnd(6)} ${String(r.states).padStart(9)} states  ${verdict}`);
+  console.log(`${r.variant ? `[variant ${r.variant}] ` : ''}${r.config.padEnd(14)} ${r.inv.padEnd(21)} ${r.got.padEnd(6)} ${String(r.states).padStart(9)} states  ${verdict}`);
 }
 
 // Hunks of the covered lines that changed since the sync commit.

@@ -7,7 +7,8 @@ EXTENDS Integers, FiniteSets
 CONSTANTS Procs,       \* processes that call updateState on one session state file at once
           MaxKills,    \* processes that a signal ends at any step (a hook timeout kill)
           MaxSleeps,   \* system sleeps: the wall clock jumps over 60 s, every process continues
-          MaxFreezes   \* times that one process stops for over 60 s while the others run (SIGSTOP, a paused VM)
+          MaxFreezes,  \* times that one process stops for over 60 s while the others run (SIGSTOP, a paused VM)
+          Short        \* waiters with a short budget (the prune: 0; waitLock and runTarget near their deadline)
 
 Proc == 1..Procs
 Top == 3
@@ -15,6 +16,10 @@ Level == 0..Top        \* 0: the lock file p; k: p with k times ".break" (breakL
 \* The filesystem of the cache root has hard links: create makes a lock file with its pid and token in one step
 \* (mutagate.mjs:125). FALSE (check.mjs --mutants): 'wx', then the write (126), the code before the fix.
 HardLinks == TRUE
+\* The wait for a live pid is 15 s for every budget (mutagate.mjs:169), longer than the late heartbeat after a wake.
+\* FALSE (check.mjs --mutants): Math.min(15000, budget / 2), the code before the fix: a waiter in Short waits less
+\* than the 10 s that a heartbeat can be late after a system sleep.
+FixedWindow == TRUE
 
 VARIABLES
   file,     \* file[k]: the lock file of level k; pid 0: no file, else the process that created it. A lock call has
@@ -119,10 +124,13 @@ Null(i) == \E next \in (IF pc[i][0] = "rwait" THEN {"rwait", "done"} ELSE {"open
 
 \* Level 0: st = fs.statSync(p) and the decision to break, mutagate.mjs:167-169. A break lock: abandonedBreak, 137.
 Stat(i) == \E k \in Level :
-  LET \* now - seen.at >= Math.min(15000, budget / 2), mutagate.mjs:168-169: a process that runs touches or
-      \* releases its lock inside that window (SKILL.md, assumptions), so the window ends only for a file
-      \* that no process tends. A break lock has no window: only abandonedBreak counts.
-      window == ~Tended(0)
+  LET \* now - seen.at >= 15000, mutagate.mjs:168-169: a process that runs touches or releases its lock inside
+      \* that window (SKILL.md, assumptions), so the window ends only for a file that no process tends. A waiter
+      \* with less budget gets no lock; the model lets it break as the others, which is more than the code does.
+      \* Before the fix a waiter in Short also broke a file that is old while its holder runs: after a sleep (or
+      \* a thaw) the heartbeat comes up to 10 s late, and its wait (half its budget) can end first.
+      \* A break lock has no window: only abandonedBreak counts.
+      window == ~Tended(0) \/ (~FixedWindow /\ i \in Short /\ file[0].old)
       break == Abandoned(k, o[i][k]) /\ (k > 0 \/ Dead(o[i][k]) \/ window)
   IN /\ At(i, k, "stat")
      /\ IF break

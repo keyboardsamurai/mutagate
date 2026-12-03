@@ -16,12 +16,12 @@ if (process.argv[2] === 'child') { // one process that calls updateState once
   const level = p => { const rest = typeof p === 'string' && p.startsWith(lockFile) ? p.slice(lockFile.length) : '?'; return /^(\.break)*$/.test(rest) ? rest.length / 6 : /^\.[\w-]+$/.test(rest) ? 'mine' : -1; };
   let skew = 0, inside = false; // inside: fs calls fs, one stop per call of mutagate.mjs
   const clock = performance.now.bind(performance);
-  performance.now = () => clock() + skew; // "T" from the test: 20 s of monotonic time pass (the wait at mutagate.mjs:169)
+  performance.now = () => clock() + skew; // "T" from the test: 20 s of monotonic time pass (the wait at mutagate.mjs:169); "t": 3 s
   const stop = (op, call) => {
     if (inside || op === null) return call();
     real.writeSync(1, op + '\n');
     for (;;) try { if (!real.readSync(0, byte, 0, 1)) process.exit(9); break; } catch (e) { if (e.code !== 'EAGAIN') throw e; }
-    if (byte[0] === 84) skew += 20000;
+    if (byte[0] === 84) skew += 20000; else if (byte[0] === 116) skew += 3000; // "t": 3 s, under the 10 s that a heartbeat can be late after a wake
     inside = true; try { return call(); } finally { inside = false; }
   };
   const lockOp = (name, p) => level(p) >= 0 ? `${name} ${level(p)}` : null, mineOp = (name, p) => level(p) === 'mine' ? name : null;
@@ -59,13 +59,13 @@ function setup(t, env = {}) {
     procs.push(p);
     return p;
   };
-  // The process takes these steps in this order. "stat 0 +20s": 20 s of monotonic time pass before it. The code must be at each step named.
+  // The process takes these steps in this order. "stat 0 +20s": 20 s of monotonic time pass before it; "+3s": 3 s. The code must be at each step named.
   const step = async (p, ...ops) => {
     for (const op of ops) {
       const [name, later] = op.split(' +');
       p.at ??= await p.next();
       assert.equal(p.at, name, `process ${p.id} is at another step than the model path`);
-      p.child.stdin.write(later ? 'T' : 'g');
+      p.child.stdin.write(later === '3s' ? 't' : later ? 'T' : 'g');
       p.at = await p.next();
     }
   };
@@ -202,4 +202,14 @@ test('finding F1 with no hard links (accepted, ADR-0023): after a system sleep a
   await step(B, 'open 1', 'write 1', 'owner 0', 'unlink 1', 'unmine'); await ends(B); // the lock is not the one of B
   await step(C, 'open 1', 'write 1', 'owner 0', 'unlink 0', 'unlink 1', 'unmine'); await ends(C);
   assert.deepEqual(events(), ['C']);                               // updateState returned in B, and its update is gone
+});
+
+test('holds (P1, P2, sleep, short wait; F3 before the fix): after a system sleep a waiter that saw the old lock of a running holder unchanged for 3 s does not break it', async t => {
+  const { A, B, step, ends, age, events } = setup(t);
+  await step(A, 'mine', 'link 0', 'read');                         // A holds the lock and read the state; the system sleeps for over 60 s
+  age(0);
+  await step(B, 'mine', 'link 0', 'owner 0', 'stat 0', 'touch', 'link 0', 'owner 0', 'stat 0 +3s'); // B saw no touch for 3 s: the heartbeat of A can come 10 s late
+  await step(A, ...UPDATE.slice(1)); await ends(A);                // A runs: its update and its release
+  await step(B, 'touch', 'link 0', ...UPDATE); await ends(B);
+  assert.deepEqual(events(), ['A', 'B']);
 });

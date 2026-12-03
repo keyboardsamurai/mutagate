@@ -20,39 +20,48 @@ Tool: TLA+ with the TLC model checker, because the question is the order of step
 From the repo root:
 
 ```sh
-node .claude/skills/verify-cache-lock/check.mjs             # about 20 s
-node .claude/skills/verify-cache-lock/check.mjs --mutants   # about 60 s; after you change Lock.tla: each variant must give its outcome
+node .claude/skills/verify-cache-lock/check.mjs             # about 30 s
+node .claude/skills/verify-cache-lock/check.mjs --mutants   # about 105 s; after you change Lock.tla: each variant must give its outcome
 PROCS=4 node .claude/skills/verify-cache-lock/check.mjs     # all kill rows with four processes, about 30 s
-PROCS=4 CONFIGS=sleep,sleepKill,freeze node .claude/skills/verify-cache-lock/check.mjs   # these rows with four processes, about 65 s
+PROCS=4 CONFIGS=sleep,sleepKill,freeze node .claude/skills/verify-cache-lock/check.mjs   # these rows with four processes, about 65 s; the same for sleepShort,sleepKillShort,freezeShort, about 50 s
 ```
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-The configurations say what goes wrong besides the order of steps. `kill`: a signal ends up to two processes at any step (a hook timeout). `sleep`: the system sleeps once for over 60 s. `sleepKill`: one kill and one sleep. `freeze`: one process stops once for over 60 s while the others run (SIGSTOP, a paused VM). `mixed`: one kill, one sleep and one freeze. `kill4`: `kill` with four processes.
+The configurations say what goes wrong besides the order of steps. `kill`: a signal ends up to two processes at any step (a hook timeout). `sleep`: the system sleeps once for over 60 s. `sleepKill`: one kill and one sleep. `freeze`: one process stops once for over 60 s while the others run (SIGSTOP, a paused VM). `mixed`: one kill, one sleep and one freeze. `kill4`: `kill` with four processes. A row that ends in `Short` (`sleepShort`, `sleepKillShort`, `freezeShort`, `mixedShort`) gives process 1 a short budget: the prune (0), a runner lock wait near the run deadline, or `runTarget` with little budget left.
 
-Baseline at the sync commit `b09123c` (exit 0):
+Baseline at the sync commit `02555d0` (exit 0):
 
 ```
-kill      OneHolder             holds   ok
-kill      NoLostUpdate          holds   ok
-kill      DepthIsEnough         holds   ok
-kill      GoalNoTakeover        broken  ok, goal reached
-sleep     OneHolder             holds   ok
-sleep     NoLostUpdate          holds   ok
-sleepKill OneHolder             holds   ok
-sleepKill NoLostUpdate          holds   ok
-sleepKill DepthIsEnough         holds   ok
-freeze    OneHolder             broken  ok, the ceiling that ADR-0023 states
-freeze    HealthyHoldersExclude holds   ok
-freeze    DepthIsEnough         holds   ok
-mixed     HealthyHoldersExclude holds   ok
-kill4     OneHolder             holds   ok
-real-code replays: 7 "holds" tests and 1 "finding" test pass
+kill           OneHolder             holds   ok
+kill           NoLostUpdate          holds   ok
+kill           DepthIsEnough         holds   ok
+kill           GoalNoTakeover        broken  ok, goal reached
+sleep          OneHolder             holds   ok
+sleep          NoLostUpdate          holds   ok
+sleepKill      OneHolder             holds   ok
+sleepKill      NoLostUpdate          holds   ok
+sleepKill      DepthIsEnough         holds   ok
+freeze         OneHolder             broken  ok, the ceiling that ADR-0023 states
+freeze         HealthyHoldersExclude holds   ok
+freeze         DepthIsEnough         holds   ok
+mixed          HealthyHoldersExclude holds   ok
+kill4          OneHolder             holds   ok
+sleepShort     OneHolder             holds   ok
+sleepShort     NoLostUpdate          holds   ok
+sleepKillShort OneHolder             holds   ok
+sleepKillShort NoLostUpdate          holds   ok
+sleepKillShort DepthIsEnough         holds   ok
+freezeShort    HealthyHoldersExclude holds   ok
+mixedShort     HealthyHoldersExclude holds   ok
+real-code replays: 8 "holds" tests and 1 "finding" test pass
 ```
 
 Read every TLC result with the pstack `/statechart` skill: it tells each violation as its shortest path in plain words and shows which violations a change fixes; on a pass it draws how the lock moves between states. Its inputs are here: `Lock.tla`, `Lock.cfg` (the `kill` configuration; expected broken there: `GoalNoTakeover` only) and `Lock.map.mjs` (the labels in this repo's words). For a row that `check.mjs` flags, give it the `Lock.tla` and `Lock.cfg` in the folder that `check.mjs` prints, with this folder's `Lock.map.mjs`.
 
 ## Findings
+
+Fixed in `02555d0`: **F3 (P1, P2, P3; `sleepShort`, `sleepKillShort`, `mixedShort`).** A waiter with a short budget broke the lock of a live pid after half its budget (0 for the prune, 2.5 s for `updateState`); after a system sleep the heartbeat of a holder that runs comes up to 10 s late, so the waiter removed the lock of that holder and an update was lost. Now the wait for a live pid is 15 s for every budget (169), and a waiter with less budget gets no lock. Variant 13 puts the old wait back; the replay `holds (P1, P2, sleep, short wait; F3 before the fix)` was a `finding` replay before the fix (B breaks the lock of A after 3 s, `events()` is `['B']`).
 
 Fixed in `b09123c` (the baseline before it: commit `0b020c9`, with the paths step by step and a `finding` replay of each):
 
@@ -69,11 +78,11 @@ Accepted, not fixed:
 
 `freeze OneHolder` is broken by design: the frozen holder loses its lock and does not know (ADR-0023, Consequences). It is listed as the ceiling, not as a finding.
 
-## Coverage at sync commit `b09123c`
+## Coverage at sync commit `02555d0`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `b09123c`, scripts/mutagate.mjs | Model |
+| Code at `02555d0`, scripts/mutagate.mjs | Model |
 | --- | --- |
 | `json` 25, `cacheJson` 27, `state` 115-117 | `ReadState`: one read of the state file |
 | `atomic` 33-38 | `WriteState`: the rename (37) is the step |
@@ -85,16 +94,16 @@ Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirm
 | write or touch of the private file 150; `create(p)` 151 | `Open` at level 0 (the write and the touch are no steps) |
 | heartbeat 152 | `Touch` (level 0 only) |
 | release function 155-162 | `WriteState` (starts it), the level 1 call, `Mine`, `Drop`, `Unlink`; `Null` for another try and for the lock file that stays |
-| `owner`, `statSync` 167; `seen` 168; decision and `breakLock(p)` 169 | `ReadOwner`, `Stat` (`window`) |
+| `owner`, `statSync` 167; `seen` 168; decision and `breakLock(p)` 169: a live pid after 15 s of monotonic time, whatever the budget | `ReadOwner`, `Stat` (`window`; `Short` and `FixedWindow` for the wait before the fix) |
 | read again 172; re-check and `rmSync` 173; `unbreak` 174; `continue` 175 | `Reread`, `Recheck`, `Remove`, `Unlink` |
-| budget end and poll 177-179 | `Null`: poll again or give up, a free choice |
+| budget end and poll 177-179; the budgets of the callers: `updateState` 5 s (184), `runTarget` (451), prune.cjs:29 (0), `waitLock` runners.cjs:11 | `Null`: poll again or give up, a free choice; `Short`: a waiter whose budget can end before its wait of 15 s |
 | `updateState` 183-194 | `ReadState`, `WriteState`, the release; "busy" for `session state busy` (185) |
 
 `check.mjs` prints each hunk of `scripts/mutagate.mjs` that changed in lines 23-38 and 113-194 since the sync commit; such a hunk needs a model review. The comments in `Lock.tla` cite these lines. `repro.mjs` names the syscall of each step: `link`, `owner`, `stat`, `rm`, `unlink` with the level (and `open`, `write` with no hard links); `mine`, `touch`, `unmine` for the private file of the lock call and `sweep` for the one of a dead holder; `read` and `put` for the state file; `alive` for `process.kill(pid, 0)`, only with `setup(t, { ALIVE: '1' })`. `start('D')` makes a fourth process.
 
 ## Scope
 
-Verified: every order of the syscalls of 3 processes that each call `updateState` once on one session state file, with the faults of each configuration. A waiter may give up at any poll, a release may give up at any try, and a file may get old as soon as its process is dead or frozen, so time is free choice. Distinct states: 27,445 under `kill`, 36,553 under `sleepKill`, 53,113 under `freeze`, 757,270 under `mixed`, 1,726,647 under `kill4`. One run of each other configuration with `PROCS=4`: `sleep` holds over 84,181 states, `sleepKill` over 1,655,617, `freeze` (P3) over 2,076,757. One run each with four processes and a `Lock.cfg` by hand: two kills and one sleep hold over 4,912,591 states (P1), one kill and one freeze over 19,423,457 (P3), one sleep and one freeze over 6,673,305 (P3), and one kill, one sleep and one freeze over 58,961,829 (P3).
+Verified: every order of the syscalls of 3 processes that each call `updateState` once on one session state file, with the faults of each configuration. A waiter may give up at any poll, a release may give up at any try, and a file may get old as soon as its process is dead or frozen, so time is free choice. Distinct states: 27,445 under `kill`, 36,553 under `sleepKill`, 53,113 under `freeze`, 757,270 under `mixed`, 1,726,647 under `kill4`. Each `Short` row has the state count of its row without `Short`: after the fix a short budget adds no state. One run of each other configuration with `PROCS=4`: `sleep` holds over 84,181 states, `sleepKill` over 1,655,617, `freeze` (P3) over 2,076,757; the same for `sleepShort`, `sleepKillShort` and `freezeShort` (P3) at `02555d0`. `mixedShort` was not run with four processes. One run each with four processes and a `Lock.cfg` by hand: two kills and one sleep hold over 4,912,591 states (P1), one kill and one freeze over 19,423,457 (P3), one sleep and one freeze over 6,673,305 (P3), and one kill, one sleep and one freeze over 58,961,829 (P3).
 
 Assumptions; the result says nothing when one is false:
 
@@ -105,20 +114,20 @@ Assumptions; the result says nothing when one is false:
 - The filesystem of the cache root has hard links. Without them: Findings, Accepted.
 - A pid names one process for every process: no pid is used again while a lock file names it, and all processes share one pid namespace. A sandbox with its own pid namespace that shares the cache root sees each outside holder as dead and breaks its lock at once. A dead holder of a break lock whose pid another process got looks alive: no process removes that break lock, and the lock stalls (ADR-0023, Consequences). The model checks no liveness, so it does not show this.
 - A lock file gets over 60 s old only when its process is dead or frozen, when its release left it, or after a system sleep. So a process that runs is never away for 60 s between two steps, and the wall clock and the file mtimes agree (no clock step, no network filesystem with another clock).
-- The wait of lines 168-169 is not modeled as time; the model assumes its effect: at level 0 a process that runs touches or releases its lock before the wait of a waiter ends. That is 15 s against the 10 s heartbeat for a target lock, and 2.5 s against an `updateState` of about 1 ms for the state lock. It needs a holder whose event loop is free at least every 5 s, a waiter whose budget is not much shorter than the hold (the wait is half the budget), and a monotonic clock that does not count system sleep (Linux and macOS; not checked on Windows). `check.mjs --mutants` variant 4 shows that the `sleep` rows break without this wait.
+- The wait of lines 168-169 is not modeled as time; the model assumes its effect: at level 0 a process that runs touches or releases its lock before the wait of a waiter ends. That is 15 s for every budget against the 10 s heartbeat; a waiter whose budget ends first gets no lock, and the model lets a waiter in `Short` break as the others, which is more than the code does. It needs a holder whose event loop is free at least every 5 s (not measured for `runTarget`, which fingerprints with synchronous code) and a monotonic clock that does not count system sleep (Linux and macOS; not checked on Windows). `check.mjs --mutants` variant 4 shows that the `sleep` rows break without this wait, and variant 13 that the `Short` rows break with the wait of half the budget before F3.
 - POSIX files: with no hard links, a write through the fd of a removed file changes nothing at the path.
 
-Shown necessary by a variant that breaks a check: the exclusive create (1), the break lock (2, 10), the wait (4), the token checks (5 after a sleep, 6 after a freeze, 12 at a break lock with four processes), the hard link (7), `null` for no file (8), a break lock that goes only with a dead pid (9).
+Shown necessary by a variant that breaks a check: the exclusive create (1), the break lock (2, 10), the wait (4), the wait of 15 s for every budget (13), the token checks (5 after a sleep, 6 after a freeze, 12 at a break lock with four processes), the hard link (7), `null` for no file (8), a break lock that goes only with a dead pid (9).
 
 Not shown able to fail: the second abandoned check under a break lock (`abandoned(p, n)` 173, `abandonedBreak(b, n)` 139), with three and with four processes. With hard links the same token is the same file, so it only keeps the lock of a frozen holder that touched it again; it is necessary with no hard links (variants 3 and 11).
 
-Not modeled: that a waiter gets the lock in the end (a break lock of a frozen holder stops every takeover and every release of that lock until it continues); torn state JSON (`cacheJson`); the prune (prune.cjs:18, 29) and `inFlight` (246), which read `abandoned`; a waiter with budget 0 (the prune), which has no wait; what the other holders do inside the lock (`runTarget` 451; tool install, JVM compile and .NET locks, runners.cjs:11), they share `lock`, so P1 is their exclusion too; more than two kills, two sleeps or two freezes in one configuration; Windows.
+Not modeled: that a waiter gets the lock in the end (a break lock of a frozen holder stops every takeover and every release of that lock until it continues); torn state JSON (`cacheJson`); the prune check of prune.cjs:18 and `inFlight` (246), which read `abandoned` (the lock call of the prune, prune.cjs:29, is a waiter in `Short`); what the other holders do inside the lock (`runTarget` 451; tool install, JVM compile and .NET locks, runners.cjs:11), they share `lock`, so P1 is their exclusion too; more than two kills, two sleeps or two freezes in one configuration; Windows.
 
 ## Tell a real bug from a modeling error
 
 1. Read the counterexample with `/statechart`, or open `tlc.out` in the folder that `check.mjs` prints.
 2. For each step, open the code line that the action's comment cites at the current commit. When the code cannot take the step (a guard or an order that the model lacks), the model is wrong: fix the action, cite the line, rerun with `--mutants`.
-3. When the code can take every step, replay the path in `repro.mjs`: one `step(process, ...)` call per model action that is an `fs` call, `kill` for a signal, `age` for 60 s with no touch (and for a sleep), `beat` for the heartbeat of a holder that runs again, `+20s` on a `stat` for the wait of line 169, and `setup(t, { NOLINK: '1' })` for a filesystem with no hard links. When the replay ends with both processes done and an update gone, it is a real bug: report it with the steps in the code's words, keep the replay as a `finding` test, add a `CHECKS` entry with a new id (`F3`), and add it to Findings. Never weaken a property or the model to make it pass, and change product code only when the user asks.
+3. When the code can take every step, replay the path in `repro.mjs`: one `step(process, ...)` call per model action that is an `fs` call, `kill` for a signal, `age` for 60 s with no touch (and for a sleep), `beat` for the heartbeat of a holder that runs again, `+20s` on a `stat` for the wait of line 169 (`+3s` for 3 s, less than that wait), and `setup(t, { NOLINK: '1' })` for a filesystem with no hard links. When the replay ends with both processes done and an update gone, it is a real bug: report it with the steps in the code's words, keep the replay as a `finding` test, add a `CHECKS` entry with a new id (`F3`), and add it to Findings. Never weaken a property or the model to make it pass, and change product code only when the user asks.
 4. A "holds" replay that fails with "is at another step than the model path" means that the code's syscalls changed order or number. Read the hunk, then decide between 2 and 3.
 
 ## When a change is intended
@@ -126,6 +135,6 @@ Not modeled: that a waiter gets the lock in the end (a break lock of a frozen ho
 1. Read the hunks that `check.mjs` prints and find their rows in Coverage.
 2. Change the model actions in those rows to match the new code, one action per syscall. Update the line citations in `Lock.tla`, in `repro.mjs` and in this file, and the step lists of the replays.
 3. Run `check.mjs --mutants`. When a variant no longer applies, rewrite its model text in `MUTANTS` so it changes the same guard.
-4. When a finding is fixed, its rows show `NOT BROKEN` and its `finding` test in `repro.mjs` fails. Set its `CHECKS` entries to `holds`, turn the test into a `holds` test with the fixed outcome, add a variant that puts the old code back and must break the check, and move the finding to a one-line "Fixed in <commit>" note. Then look at the variants that hold (3, and the `kill` rows of 5, 6, 7 and 12): a fix can make a check necessary, and its rows must then say `broken`.
+4. When a finding is fixed, its rows show `NOT BROKEN` and its `finding` test in `repro.mjs` fails. Set its `CHECKS` entries to `holds`, turn the test into a `holds` test with the fixed outcome, add a variant that puts the old code back and must break the check, and move the finding to a one-line "Fixed in <commit>" note. Then look at the variants that hold (3, the `kill` rows of 5, 6, 7 and 12, and the `sleep` row of 13): a fix can make a check necessary, and its rows must then say `broken`.
 5. When the code adds a state that a property depends on (a new way to judge a lock abandoned, a new file beside the lock, a new budget), add it to the model before you trust a pass. Run one size up as well, in faults (two of a kind, or `mixed`) and in processes (`PROCS=4`), before you delete a check that a variant calls unnecessary: three processes with one kind of fault showed neither the no-file half of F1 nor the need for the token compare of a break lock.
 6. Move the sync commit (this file and `SYNC` in `check.mjs`) to the new commit.
