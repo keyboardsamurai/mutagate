@@ -10,7 +10,12 @@ import errors from '../scripts/errors.cjs';
 import {glob} from '../scripts/glob.cjs';
 
 const root = path.resolve(import.meta.dirname, '..');
-const schema = JSON.parse(fs.readFileSync(path.join(root, 'references/result-schema.json'), 'utf8')).properties;
+const resultSchema = JSON.parse(fs.readFileSync(path.join(root, 'references/result-schema.json'), 'utf8')), schema = resultSchema.properties;
+// A Result has every required field of references/result-schema.json, and its const and enum values.
+const conforms = r => {
+  for (const k of resultSchema.required) assert.ok(k in r, `missing ${k}`);
+  for (const [k, p] of Object.entries(schema)) if (k in r && (p.enum && !p.enum.includes(r[k]) || 'const' in p && r[k] !== p.const)) assert.fail(`${k}: ${r[k]}`);
+};
 
 function fixture(t, config = {}) {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-lang-')));
@@ -134,26 +139,43 @@ test('the engine and errors.cjs read file extensions from the Language profiles'
   assert.deepEqual(m.state(c).edited, written);
 });
 
-test('runTarget on a Target whose language has no Language profile stores an error Result and runs no Runner', async t => {
+async function javaTarget(t) {
   const {c, put} = fixture(t);
   put('pom.xml', '<project/>');
   put('src/main/java/acme/Foo.java', 'package acme; public class Foo {}');
   put('src/test/java/acme/FooTest.java', 'package acme; class FooTest {}');
   await m.register(c, 'src/test/java/acme/FooTest.java');
-  const key = Object.keys(m.state(c).targets)[0];
-  await m.updateState(c, s => { s.targets[key].language = 'rust'; });
+  return {c, key: Object.keys(m.state(c).targets)[0]};
+}
+
+test('the error Result of a Runner that throws meets result-schema.json', async t => {
+  const {c, key} = await javaTarget(t);
+  const result = await m.runTarget(c, key, async () => { throw Error('pitest failed (1): no tool'); });
+  assert.equal(result.status, 'error');
+  conforms(result);
+});
+
+test('a stored Target whose language has no Language profile is dropped with a trace: no Result, no Runner', async t => {
+  const {c, key} = await javaTarget(t);
+  await m.updateState(c, s => { s.targets[key].language = 'rust'; }); // state of a newer mutagate with one more language
   const r = m.runners(), calls = [];
   for (const name of new Set(Object.values(languages.PROFILES).map(p => p.runner))) {
     const real = r[name];
     r[name] = async () => { calls.push(name); return {raw: []}; };
     t.after(() => { r[name] = real; });
   }
-  const result = await m.runTarget(c, key);
-  assert.equal(result.status, 'error');
-  assert.match(result.error, /no Language profile for rust/);
-  const stored = m.loadResult(c, key, m.state(c).targets[key]);
-  assert.deepEqual([stored.status, stored.error], [result.status, result.error]);
+  const traced = process.env.MUTAGATE_TRACE;
+  t.after(() => { if (traced === undefined) delete process.env.MUTAGATE_TRACE; else process.env.MUTAGATE_TRACE = traced; });
+  process.env.MUTAGATE_TRACE = '1';
+  assert.equal(await m.runTarget(c, key), null);
+  assert.deepEqual(JSON.parse(m.status(c, true)), []);
+  const g = await m.gate(c, {hook: true});
+  assert.deepEqual([g.code, g.block, g.warnings], [0, false, []]);
+  assert.deepEqual(m.state(c).targets, {});
+  assert.ok(!fs.existsSync(path.join(c.data, 'results', c.session, key + '.json')));
   assert.deepEqual(calls, []);
+  const trace = fs.readFileSync(path.join(c.data, 'trace.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.deepEqual(trace.map(e => [e.event, e.target, e.decision, e.error]), [['Result', 'acme.Foo', 'dropped', 'no Language profile for rust']]);
 });
 
 // Target resolution without a disk: a Repo file list and a reader over a plain object.
@@ -212,4 +234,11 @@ test('moduleRoot: a build file marks a module when the file system finds its nam
   put('svc/POM.XML'); put('svc/src/test/java/a/FooTest.java');
   const caseless = fs.existsSync(path.join(repo, 'svc/pom.xml'));
   assert.equal(moduleOf('svc/src/test/java/a/FooTest.java'), caseless ? 'svc' : '.');
+});
+
+test('isModule checks each build file name once, also when two profiles share it', t => {
+  const {c: {repo}} = fixture(t), checked = [];
+  t.mock.method(fs, 'existsSync', f => { checked.push(path.basename(f)); return false; });
+  assert.equal(languages.isModule(repo), false);
+  assert.deepEqual(checked.sort(), ['build.gradle', 'build.gradle.kts', 'go.mod', 'pom.xml']);
 });

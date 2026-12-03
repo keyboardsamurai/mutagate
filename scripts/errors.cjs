@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const { PROFILES } = require('./languages.cjs');
 // Runner output lines that report a red baseline, from the Language profiles.
 const BASELINE_RED = [...new Set(Object.values(PROFILES).flatMap(p => p.baselineRed))];
-// A path of a file that some Language profile owns.
+// A path whose extension is in the `extensions` of a Language profile (not `unwatched`).
 const SOURCE = new RegExp(String.raw`[\w./\\-]+\.(${Object.values(PROFILES).flatMap(p => p.extensions).map(e => e.slice(1)).join('|')})\b`, 'g');
 
 // Returns the line that shows the cause, or '' when the error is not agent-caused. The runner log holds one JSON entry

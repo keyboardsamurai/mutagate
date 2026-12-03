@@ -127,7 +127,7 @@ let glob;
 // True when the repo-relative path matches the test globs (config.testGlobs, else the default globs of all profiles).
 const isTest = (file, testGlobs = []) => (testGlobs.length ? testGlobs : TESTS).some(g => (glob ??= require('./glob.cjs').glob)(g).test(file));
 
-const modules = all.flatMap(p => p.module ?? []), suffixes = all.flatMap(p => p.moduleSuffix ?? []);
+const modules = [...new Set(all.flatMap(p => p.module ?? []))], suffixes = all.flatMap(p => p.moduleSuffix ?? []);
 // True when dir is a module root: it holds a build file of a profile (an existence check, so the file system decides on
 // case and a broken symlink does not count) or a file that ends with a module suffix (.csproj).
 const isModule = (dir) => {

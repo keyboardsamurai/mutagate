@@ -256,7 +256,7 @@ const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mu
 // Edited files without targets: hints, not obligations.
 const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f) && exists(path.join(c.repo, f)));
   return l.length ? `mutagate: not mutation-tested, no test targets them: ${l.slice(0, 8).join(', ')}${l.length > 8 ? ` (+${l.length - 8} more)` : ''}. Write tests for them to gate them.` : ''; };
-const gone = (c, t) => !exists(path.join(c.repo, t.file));
+const gone = (c, t) => !languages.PROFILES[t.language] || !exists(path.join(c.repo, t.file)); // also a stored Target whose language has no Language profile (ADR-0025)
 export function status(c, json) {
   const s = state(c), targets = Object.entries(s.targets).filter(([, t]) => !gone(c, t)).map(([key, t]) => { const { result, running } = verdict(c, key, t); return {
     target: t.target, file: t.file, tests: t.tests, secondary: t.secondary, blocks: t.blocks, stale: !result, in_flight: running,
@@ -473,8 +473,8 @@ export async function runTarget(c, key, runner) {
           opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
         const tests = t.tests.filter(f => exists(path.join(c.repo, f))); // skip registered tests deleted since; ponytail: JVM class names stay, PIT matches none for them
         if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
-        const run = runner || runners()[languages.PROFILES[t.language]?.runner];
-        if (!run) throw Error(`no Language profile for ${t.language}`);
+        const run = runner ||
+          runners()[languages.PROFILES[t.language].runner]; // gone() returned earlier for a Target whose language has no Language profile
         const produced =
           await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)) }, dir, opts); // Drop deleted non-JVM test names.
         result = normalize(produced.raw, c, t, {
@@ -580,7 +580,7 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
   let code = 0;
   if (!hook && !Object.values(state(c).targets).some(t => !t.secondary || c.config.gateSecondaries)) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
   for (const [key, original] of Object.entries(state(c).targets)) try { // an exception skips only this target
-    if (gone(c, original)) { await updateState(c, s => { if (s.targets[key] && gone(c, s.targets[key])) delete s.targets[key]; }); continue; }
+    if (gone(c, original)) { await updateState(c, s => { if (s.targets[key] && gone(c, s.targets[key])) delete s.targets[key]; }); if (!languages.PROFILES[original.language]) trace(c, 'Result', { target: original.target, decision: 'dropped', error: `no Language profile for ${original.language}` }); continue; }
     if (original.secondary && !c.config.gateSecondaries) continue;
     let t = state(c).targets[key]; if (!t) continue;
     const expectedFingerprint = fingerprint(c, t), open = v => ['pending', 'retry'].includes(v.kind);
