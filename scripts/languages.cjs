@@ -119,6 +119,8 @@ const language = (file) => byAnyExtension.get(ext(file));
 // The language id of a file that mutagate watches (Edited files, detect): its extension is in 'extensions'.
 const watched = (file) => byExtension.get(ext(file));
 const profile = (file) => PROFILES[language(file)];
+// The profile of a language id, or undefined. Only an own key is an id: a stored Target can have any language, also 'constructor'.
+const byId = (id) => Object.hasOwn(PROFILES, id) ? PROFILES[id] : undefined;
 // True when the profile of the file has the pattern `field` (support, config, generated) and it matches the file.
 const matches = (file, field) => !!profile(file)?.[field]?.test(file);
 
@@ -193,6 +195,7 @@ module.exports = {
   language,
   watched,
   profile,
+  byId,
   matches,
   isTest,
   resolve,

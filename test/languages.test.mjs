@@ -145,7 +145,7 @@ async function javaTarget(t) {
   put('src/main/java/acme/Foo.java', 'package acme; public class Foo {}');
   put('src/test/java/acme/FooTest.java', 'package acme; class FooTest {}');
   await m.register(c, 'src/test/java/acme/FooTest.java');
-  return {c, key: Object.keys(m.state(c).targets)[0]};
+  return {c, put, key: Object.keys(m.state(c).targets)[0]};
 }
 
 test('the error Result of a Runner that throws meets result-schema.json', async t => {
@@ -155,9 +155,10 @@ test('the error Result of a Runner that throws meets result-schema.json', async 
   conforms(result);
 });
 
-test('a stored Target whose language has no Language profile is dropped with a trace: no Result, no Runner', async t => {
+// A Target of a newer mutagate with one more language: two installed versions share one session state (ADR-0015).
+test('a stored Target whose language has no Language profile stays in the session state: no Result, no Runner; the gate skips it with a trace', async t => {
   const {c, key} = await javaTarget(t);
-  await m.updateState(c, s => { s.targets[key].language = 'rust'; }); // state of a newer mutagate with one more language
+  await m.updateState(c, s => { s.targets[key].language = 'rust'; });
   const r = m.runners(), calls = [];
   for (const name of new Set(Object.values(languages.PROFILES).map(p => p.runner))) {
     const real = r[name];
@@ -169,13 +170,45 @@ test('a stored Target whose language has no Language profile is dropped with a t
   process.env.MUTAGATE_TRACE = '1';
   assert.equal(await m.runTarget(c, key), null);
   assert.deepEqual(JSON.parse(m.status(c, true)), []);
-  const g = await m.gate(c, {hook: true});
-  assert.deepEqual([g.code, g.block, g.warnings], [0, false, []]);
-  assert.deepEqual(m.state(c).targets, {});
+  const check = await m.gate(c); // a session whose only Target has no Language profile is a session with no Target
+  assert.equal(check.code, 1);
+  assert.match(check.report, /^mutagate: no targets checked in this session/);
+  for (let stop = 0; stop < 2; stop++) {
+    const g = await m.gate(c, {hook: true});
+    assert.deepEqual([g.code, g.block, g.warnings], [0, false, []]);
+    assert.deepEqual(Object.keys(m.state(c).targets), [key], 'the gate of the newer mutagate still finds its Target');
+    assert.equal(m.state(c).targets[key].language, 'rust');
+  }
   assert.ok(!fs.existsSync(path.join(c.data, 'results', c.session, key + '.json')));
   assert.deepEqual(calls, []);
   const trace = fs.readFileSync(path.join(c.data, 'trace.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-  assert.deepEqual(trace.map(e => [e.event, e.target, e.decision, e.error]), [['Result', 'acme.Foo', 'dropped', 'no Language profile for rust']]);
+  assert.deepEqual(trace.map(e => [e.event, e.target, e.decision, e.error]), [1, 2].map(() => ['Result', 'acme.Foo', 'skipped', 'no Language profile for rust']));
+});
+
+test('the gate removes a Target whose file is gone; a Target with no Language profile beside it stays', async t => {
+  const {c, put, key} = await javaTarget(t);
+  put('src/main/java/acme/Bar.java', 'package acme; public class Bar {}');
+  put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  await m.register(c, 'src/test/java/acme/BarTest.java');
+  await m.updateState(c, s => { s.targets[key].language = 'rust'; });
+  fs.rmSync(path.join(c.repo, 'src/main/java/acme/Bar.java'));
+  assert.equal(Object.keys(m.state(c).targets).length, 2);
+  const g = await m.gate(c, {hook: true});
+  assert.deepEqual([g.code, g.block], [0, false]);
+  assert.deepEqual(Object.keys(m.state(c).targets), [key]);
+});
+
+test('a stored language that is an Object.prototype key has no Language profile', async t => {
+  assert.equal(languages.byId('java'), languages.PROFILES.java);
+  for (const id of ['constructor', '__proto__', 'toString', 'rust', undefined]) assert.equal(languages.byId(id), undefined, id);
+  const {c, key} = await javaTarget(t);
+  for (const id of ['constructor', '__proto__']) {
+    await m.updateState(c, s => { s.targets[key].language = id; });
+    assert.equal(await m.runTarget(c, key), null, id); // before: an error Result "run is not a function" with no runner
+    assert.deepEqual(JSON.parse(m.status(c, true)), [], id);
+    await m.gate(c, {hook: true});
+    assert.equal(m.state(c).targets[key]?.language, id);
+  }
 });
 
 // Target resolution without a disk: a Repo file list and a reader over a plain object.
