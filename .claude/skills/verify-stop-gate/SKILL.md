@@ -31,7 +31,7 @@ BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-Baseline at the sync commit `25e9a95`, F1 and F2 fixed (exit 0):
+Baseline at the sync commit `6f45f57`, F1 and F2 fixed (exit 0):
 
 ```
 revert   SilentStopMeansPassOnTheseFiles  holds   ok
@@ -60,11 +60,11 @@ None.
 - **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs:467, 504; `stamp` inputs.cjs:22) and publishes only when they are the same (mutagate.mjs:507); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
 - **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs:569-571); repro "holds (P3, F2 fixed)".
 
-## Coverage at sync commit `25e9a95`
+## Coverage at sync commit `6f45f57`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `25e9a95` | Model |
+| Code at `6f45f57` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs:242-244, `inputFiles` inputs.cjs:100 | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs:246, inputs.cjs:22 (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
@@ -93,7 +93,7 @@ Assumptions; the result says nothing when one is false:
 - When the gate waits in `lock()` for a background run and then takes its cached result (459-461), the model shows it as the gate staying in its wait until `HandlerPublishes`, then `GateSeesResult`.
 - After the gate's second run, the code decides on the verdict of the returned result; the model re-reads it. Only the one-time flag of a non-pass block can differ; a silent stop cannot.
 
-Not modeled: `unscored` results (a final "no mutants to test" lets the agent stop with no message by design, README exit codes), deleted tests, waivers, secondary targets (the gate skips them by design), gone targets (the file is gone, or the language has no Language profile), `advise` mode, the Copilot `agentStop` streak and outbox, the Codex, OpenCode and Pi profiles, and more than one target or session.
+Not modeled: `unscored` results (a final "no mutants to test" lets the agent stop with no message by design, README exit codes), deleted tests, waivers, secondary targets (the gate skips them by design), a target whose file is gone (the gate removes it), a target whose language has no Language profile (a target of a newer mutagate in the same session state: the gate skips it with no message and keeps it for the gate of that mutagate), `advise` mode, the Copilot `agentStop` streak and outbox, the Codex, OpenCode and Pi profiles, and more than one target or session.
 
 ## Tell a real bug from a modeling error
 
