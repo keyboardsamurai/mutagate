@@ -14,29 +14,31 @@ if (process.argv[2] === 'child') { // one process that calls updateState once
   const [id, stateFile] = process.argv.slice(3), lockFile = stateFile + '.lock', real = { ...fs }, fds = new Map(), byte = Buffer.alloc(1);
   // 0 for the lock file, 1 for .break, 2 for .break.break; 'mine' for the private file of a lock call (<lock>.<token>); -1 for another path
   const level = p => { const rest = typeof p === 'string' && p.startsWith(lockFile) ? p.slice(lockFile.length) : '?'; return /^(\.break)*$/.test(rest) ? rest.length / 6 : /^\.[\w-]+$/.test(rest) ? 'mine' : -1; };
-  let skew = 0, inside = false; // inside: fs calls fs, one stop per call of mutagate.mjs
-  const clock = performance.now.bind(performance);
-  performance.now = () => clock() + skew; // "T" from the test: 20 s of monotonic time pass (the wait at mutagate.mjs:169); "t": 3 s
+  let skew = 0, wall = 0, inside = false; // inside: fs calls fs, one stop per call of mutagate.mjs
+  const clock = performance.now.bind(performance), date = Date.now;
+  performance.now = () => clock() + skew; // the monotonic clock of the wait at mutagate.mjs:172-174
+  Date.now = () => date() + wall; // the wall clock of abandoned (122) and of the budget (171)
+  const LATER = { u: [1000, 0], t: [3000, 0], M: [120000, 0], S: [120000, 120000] }; // the bytes of step(): monotonic and wall ms
   const stop = (op, call) => {
     if (inside || op === null) return call();
     real.writeSync(1, op + '\n');
     for (;;) try { if (!real.readSync(0, byte, 0, 1)) process.exit(9); break; } catch (e) { if (e.code !== 'EAGAIN') throw e; }
-    if (byte[0] === 84) skew += 20000; else if (byte[0] === 116) skew += 3000; // "t": 3 s, under the 10 s that a heartbeat can be late after a wake
+    const [mono, w] = LATER[String.fromCharCode(byte[0])] ?? [0, 0]; skew += mono; wall += w;
     inside = true; try { return call(); } finally { inside = false; }
   };
   const lockOp = (name, p) => level(p) >= 0 ? `${name} ${level(p)}` : null, mineOp = (name, p) => level(p) === 'mine' ? name : null;
-  fs.writeFileSync = (f, ...a) => stop(fds.has(f) ? `write ${fds.get(f)}` : mineOp('mine', f), () => { fds.delete(f); return real.writeFileSync(f, ...a); }); // the private file 150; with no hard links the lock file 126
-  fs.utimesSync = (p, ...a) => stop(mineOp('touch', p), () => real.utimesSync(p, ...a)); // 150; the heartbeat (152) does not fire in a replay
-  // create 125; NOLINK: a filesystem with no hard links, so create goes on to 'wx' and the write (126)
+  fs.writeFileSync = (f, ...a) => stop(fds.has(f) ? `write ${fds.get(f)}` : mineOp('mine', f), () => { fds.delete(f); return real.writeFileSync(f, ...a); }); // the private file 152; with no hard links the lock file 127
+  fs.utimesSync = (p, ...a) => stop(mineOp('touch', p), () => real.utimesSync(p, ...a)); // 152; the heartbeat (154) does not fire in a replay
+  // create 126; NOLINK: a filesystem with no hard links, so create goes on to 'wx' and the write (127)
   fs.linkSync = (a, b) => { if (process.env.NOLINK) throw Object.assign(Error('no hard links'), { code: 'ENOTSUP' }); return stop(lockOp('link', b), () => real.linkSync(a, b)); };
-  fs.openSync = (p, flags, ...a) => { const fd = stop(flags === 'wx' ? lockOp('open', p) : null, () => real.openSync(p, flags, ...a)); if (flags === 'wx' && level(p) >= 0) fds.set(fd, level(p)); return fd; }; // 126
+  fs.openSync = (p, flags, ...a) => { const fd = stop(flags === 'wx' ? lockOp('open', p) : null, () => real.openSync(p, flags, ...a)); if (flags === 'wx' && level(p) >= 0) fds.set(fd, level(p)); return fd; }; // 127
   fs.readFileSync = (p, ...a) => stop(lockOp('owner', p), () => real.readFileSync(p, ...a)); // owner 121: one open
-  fs.existsSync = p => stop(p === stateFile ? 'read' : null, () => real.existsSync(p)); // state 187: exists, then the read with no stop
-  fs.statSync = (p, ...a) => stop(lockOp('stat', p), () => real.statSync(p, ...a)); // 167, and in abandoned 122
-  fs.rmSync = (p, ...a) => stop(lockOp('rm', p) ?? mineOp('sweep', p), () => real.rmSync(p, ...a)); // 173, 139; sweep: the private file of a dead holder 173
-  fs.unlinkSync = p => stop(lockOp('unlink', p) ?? mineOp('unmine', p), () => real.unlinkSync(p)); // 159, 136; unmine: its own private file 145
+  fs.existsSync = p => stop(p === stateFile ? 'read' : null, () => real.existsSync(p)); // state 192: exists, then the read with no stop
+  fs.statSync = (p, ...a) => stop(lockOp('stat', p), () => real.statSync(p, ...a)); // 171, and in abandoned 122
+  fs.rmSync = (p, ...a) => stop(lockOp('rm', p) ?? mineOp('sweep', p), () => real.rmSync(p, ...a)); // 178, 140; sweep: the private file of a dead holder 178
+  fs.unlinkSync = p => stop(lockOp('unlink', p) ?? mineOp('unmine', p), () => real.unlinkSync(p)); // 161, 137; unmine: its own private file 146
   fs.renameSync = (a, b) => stop(b === stateFile ? 'put' : null, () => real.renameSync(a, b)); // atomic 37
-  Atomics.wait = () => 'timed-out'; // pause 130: a release that finds .break taken tries again at once
+  Atomics.wait = () => 'timed-out'; // pause 131: a release that finds .break taken tries again at once
   // ALIVE: also stop before process.kill(pid, 0), the step between a read of an owner and the answer of dead (121)
   if (process.env.ALIVE) { const signal = process.kill.bind(process); process.kill = (pid, sig) => stop(sig === 0 ? 'alive' : null, () => signal(pid, sig)); }
   const m = await import(MUTAGATE);
@@ -59,20 +61,21 @@ function setup(t, env = {}) {
     procs.push(p);
     return p;
   };
-  // The process takes these steps in this order. "stat 0 +20s": 20 s of monotonic time pass before it; "+3s": 3 s. The code must be at each step named.
+  // The process takes these steps in this order. "stat 0 +1s": 1 s of monotonic time passes before it; "+3s": 3 s; "+120s": 120 s
+  // (a system sleep that the monotonic clock counts, macOS); "+sleep": 120 s of the monotonic and the wall clock. The code must be at each step named.
   const step = async (p, ...ops) => {
     for (const op of ops) {
       const [name, later] = op.split(' +');
       p.at ??= await p.next();
       assert.equal(p.at, name, `process ${p.id} is at another step than the model path`);
-      p.child.stdin.write(later === '3s' ? 't' : later ? 'T' : 'g');
+      p.child.stdin.write({ '1s': 'u', '3s': 't', '120s': 'M', sleep: 'S' }[later] ?? 'g');
       p.at = await p.next();
     }
   };
   const ends = async (p, how = 'done') => { p.at ??= await p.next(); assert.equal(p.at, how, `process ${p.id}`); await p.exited; };
   const kill = async p => { p.child.kill('SIGKILL'); await p.exited; };
   const mtime = ago => (...levels) => { for (const k of levels) { const f = lock + '.break'.repeat(k), d = new Date(Date.now() - ago); if (fs.existsSync(f)) fs.utimesSync(f, d, d); } };
-  // age: over 60 s of wall clock pass for these lock files with no touch (mutagate.mjs:122). beat: the heartbeat of a holder that runs again (152).
+  // age: over 60 s of wall clock pass for these lock files with no touch (mutagate.mjs:122). beat: the heartbeat of a holder that runs again (154).
   const age = mtime(61000), beat = mtime(0);
   const events = () => JSON.parse(fs.readFileSync(stateFile, 'utf8')).events;
   return { A: start('A'), B: start('B'), C: start('C'), start, step, ends, kill, age, beat, events };
@@ -82,6 +85,8 @@ const UPDATE = ['read', 'put', 'link 1', 'owner 0', 'unlink 0', 'unlink 1', 'unm
 // After the stat that judged the lock abandoned: take .break, read and stat again, remove the lock (DEAD: and the private file of its dead holder), then back to create.
 const BREAK = ['link 1', 'owner 0', 'stat 0', 'rm 0', 'unlink 1', 'touch'], BREAK_DEAD = ['link 1', 'owner 0', 'stat 0', 'rm 0', 'sweep', 'unlink 1', 'touch'];
 const BREAK_NOLINKS = ['open 1', 'write 1', 'owner 0', 'stat 0', 'rm 0', 'unlink 1', 'touch'];
+// After its first stat of a lock: 15 more polls of 1 s each that see the mtime unchanged, so the wait for a live pid ends at the last stat (172-174).
+const WATCH = (create = 'link 0') => Array.from({ length: 15 }, () => ['touch', create, 'owner 0', 'stat 0 +1s']).flat();
 
 test('holds (P1, P2, kill): a waiter that saw the lock of a killed holder does not remove the lock of the next holder', async t => {
   const { A, B, C, step, ends, kill, events } = setup(t);
@@ -114,7 +119,7 @@ test('holds (P3, kill, sleep and freeze; F1 missing file before the fix): a brea
   const { A, B, C, step, ends, kill, age, beat, events } = setup(t);
   await step(A, 'mine', 'link 0', 'read');                         // A holds the lock and is frozen for over 60 s
   age(0);
-  for (const p of [B, C]) await step(p, 'mine', 'link 0', 'owner 0', 'stat 0', 'touch', 'link 0', 'owner 0', 'stat 0 +20s'); // B and C saw no touch
+  for (const p of [B, C]) await step(p, 'mine', 'link 0', 'owner 0', 'stat 0', ...WATCH()); // B and C saw no touch
   await step(B, 'link 1', 'owner 0');                              // B holds .break and reads the lock of A again
   beat(0); await step(A, 'put');                                   // A continues: its heartbeat, its update, and its release is next
   await step(B, 'stat 0');                                         // B: the lock of A is not abandoned any more
@@ -148,7 +153,7 @@ test('holds (P3, freeze; F2 before the fix): a frozen holder cannot release whil
   const { A, B, C, step, ends, age, events } = setup(t);
   await step(A, 'mine', 'link 0', 'read', 'put');                  // A is frozen for over 60 s before its release
   age(0);
-  await step(B, 'mine', 'link 0', 'owner 0', 'stat 0', 'touch', 'link 0', 'owner 0', 'stat 0 +20s', 'link 1', 'owner 0', 'stat 0'); // B saw no touch: it holds .break, about to remove
+  await step(B, 'mine', 'link 0', 'owner 0', 'stat 0', ...WATCH(), 'link 1', 'owner 0', 'stat 0'); // B saw no touch: it holds .break, about to remove
   await step(A, 'link 1', 'owner 1');                              // A continues: its release finds .break taken by a pid that runs, and tries again
   await step(C, 'mine', 'link 0', 'owner 0', 'stat 0');            // C cannot make a new lock: the lock of A is still there
   await step(B, ...BREAK.slice(3), 'link 0');                      // B removes the lock of A, the file that it checked, and takes the lock
@@ -168,7 +173,7 @@ test('holds (P1, P2, kill, four processes): a breaker removes a .break only when
   await step(C, 'alive', 'link 2', 'owner 1');                     // C: A is dead. Under .break.break it reads .break again: the token of B, so no rm, whatever happens to B
   await step(B, 'owner 0', 'stat 0', 'alive', 'rm 0', 'alive', 'sweep', 'unlink 1', 'touch', 'link 0'); await kill(B); // B removes its .break, takes the lock and is killed
   await step(D, 'owner 0', 'stat 0', 'alive', 'alive', 'link 1');  // D sees the lock of the dead B and takes .break
-  await step(C, 'unlink 2', 'link 1', 'owner 1', 'alive');         // before the token compare (139), C took the dead B for the owner of this .break and removed it
+  await step(C, 'unlink 2', 'link 1', 'owner 1', 'alive');         // before the token compare (140), C took the dead B for the owner of this .break and removed it
   await step(D, 'owner 0', 'stat 0', 'alive', 'rm 0', 'alive', 'sweep', 'unlink 1', 'touch', 'link 0', ...UPDATE); await ends(D);
   await step(C, 'touch', 'link 0', ...UPDATE); await ends(C);
   assert.deepEqual(events(), ['A', 'D', 'C']);
@@ -178,7 +183,7 @@ test('holds (P1, P2, kill, four processes): a breaker removes a .break only when
 async function emptyLock({ A, B, C, step, kill, age }) {
   await step(A, 'mine', 'open 0'); await kill(A);
   age(0);
-  for (const p of [B, C]) await step(p, 'mine', 'open 0', 'owner 0', 'stat 0', 'touch', 'open 0', 'owner 0', 'stat 0 +20s');
+  for (const p of [B, C]) await step(p, 'mine', 'open 0', 'owner 0', 'stat 0', ...WATCH('open 0'));
   await step(B, ...BREAK_NOLINKS, 'open 0');
 }
 
@@ -212,4 +217,25 @@ test('holds (P1, P2, sleep, short wait; F3 before the fix): after a system sleep
   await step(A, ...UPDATE.slice(1)); await ends(A);                // A runs: its update and its release
   await step(B, 'touch', 'link 0', ...UPDATE); await ends(B);
   assert.deepEqual(events(), ['A', 'B']);
+});
+
+// F4 before the fix: the wait was now - seen.at on performance.now, which counts a system sleep on macOS, so the first stat after the wake broke the lock.
+test('holds (P1, P2, sleep that the monotonic clock counts; F4 before the fix): a waiter with budget left counts at most 1 s of a jump of its monotonic clock, and waits for the running holder', async t => {
+  const { A, B, step, ends, age, events } = setup(t);
+  await step(A, 'mine', 'link 0', 'read');                         // A holds the lock and read the state
+  age(0);                                                          // after a system sleep the heartbeat of A is late: its lock looks old
+  await step(B, 'mine', 'link 0', 'owner 0', 'stat 0', 'touch', 'link 0', 'owner 0'); // B watches the old mtime of the lock of A
+  await step(B, 'stat 0 +120s', 'touch', 'link 0', 'owner 0', 'stat 0'); // a second sleep: the monotonic clock of B counts it, its budget is left (a target lock). Before the fix B took .break here
+  await step(A, ...UPDATE.slice(1)); await ends(A);                // A runs: its update and its release
+  await step(B, 'touch', 'link 0', ...UPDATE); await ends(B);
+  assert.deepEqual(events(), ['A', 'B']);
+});
+
+test('holds (P1, P2, sleep of both clocks; F4 before the fix): a waiter whose budget ended in a system sleep breaks nothing and gets no lock', async t => {
+  const { A, B, step, ends, events } = setup(t);
+  await step(A, 'mine', 'link 0', 'read');
+  await step(B, 'mine', 'link 0', 'owner 0', 'stat 0', 'touch', 'link 0', 'owner 0');
+  await step(B, 'stat 0 +sleep', 'unmine'); await ends(B, 'threw session state busy'); // the wall clock and the monotonic clock of B jump by 120 s. Before the fix B took .break here
+  await step(A, ...UPDATE.slice(1)); await ends(A);
+  assert.deepEqual(events(), ['A']);
 });
