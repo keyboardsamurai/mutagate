@@ -122,6 +122,7 @@ const owner = p => { try { return Object(JSON.parse(read(p))); } catch (e) { ret
 const abandoned = (p, o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false })) => !!st && (Date.now() - st.mtimeMs > 60000 || dead(o));
 // A lock file appears with its pid and token in one step, as a hard link to the private file of the lock call: no reader sees it empty.
 // ponytail: with no hard links (FAT, some network shares) it is 'wx', then the write, and the file is empty between the two (ADR-0023).
+// Ceiling: a kill, a sleep or a stop between the two can give two holders. No upgrade path known: such a filesystem has no atomic exclusive create with content.
 const create = (p, mine, body) => { try { fs.linkSync(mine, p); return true; } catch (e) { if (e.code === 'EEXIST') return false; }
   try { const fd = fs.openSync(p, 'wx', 0o600); try { fs.writeFileSync(fd, body); } finally { fs.closeSync(fd); } return true; } catch (e) { if (e.code !== 'EEXIST') throw e; return false; } };
 // A break lock is abandoned only when its pid is dead, never by its age: its holder can stop for any time and is still the only one
@@ -143,7 +144,8 @@ async function lock(p, budget = 5000) {
   mkdir(path.dirname(p));
   const end = Date.now() + budget, token = crypto.randomUUID(), mine = `${p}.${token}`, body = JSON.stringify({ pid: process.pid, token });
   const drop = () => { try { fs.unlinkSync(mine); } catch {} };
-  let seen = {}, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
+  // seen: the mtime that this waiter watches (NaN: none yet), its last poll (at) and the watched time (sum).
+  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
   try {
     for (let first = true; ; first = false) {
       // The lock file gets the mtime of the private file: write that file, later touch it, right before each try.
@@ -162,11 +164,14 @@ async function lock(p, budget = 5000) {
         };
       }
       // Only the holder of <p>.break removes an abandoned lock, and only while the lock still holds the token this waiter saw.
-      // Timers do not count system sleep, so after a wake a live holder heartbeats up to 10 s late: break a live pid's
-      // lock only after this waiter saw its mtime unchanged for 15 s of monotonic time, whatever its budget. A shorter budget gets no lock.
-      const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now();
-      if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, at: now };
-      const unbreak = !!o && abandoned(p, o, st) && (dead(o) || now - seen.at >= 15000) && breakLock(p, mine, body);
+      // A live pid's lock goes only after 15 s of watched time with its mtime unchanged. Each poll adds the time since the last
+      // one, at most 1 s, so a system sleep or a stop of this waiter adds at most 1 s, whether the clock counts sleep (macOS) or
+      // not (Linux). A live holder touches the lock at most 10 s of run time after a wake (ADR-0023). After its budget a waiter
+      // breaks nothing; only its first try breaks the lock of a dead pid (the prune: budget 0). A shorter budget gets no lock.
+      const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now(), late = Date.now() >= end;
+      if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, sum: 0 }; else seen.sum += Math.min(now - seen.at, 1000);
+      seen.at = now;
+      const unbreak = (first || !late) && !!o && abandoned(p, o, st) && (dead(o) || seen.sum >= 15000) && breakLock(p, mine, body);
       if (unbreak) {
         try {
           const n = owner(p);
@@ -174,7 +179,7 @@ async function lock(p, budget = 5000) {
         } finally { unbreak(); }
         continue;
       }
-      if (Date.now() >= end) { drop(); return null; }
+      if (late) { drop(); return null; }
       await sleep(wait);
       wait = Math.min(25, wait * 2);
     }

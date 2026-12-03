@@ -77,7 +77,7 @@ The detached process that runs one target under its lock and publishes the resul
 _Avoid_: background job, runner process, daemon
 
 **Abandoned lock**:
-A lock whose holder is dead or has not renewed it for 60 s. One waiter takes it over: the lock of a dead holder at once, the lock of a live pid only after that waiter saw no renewal for 15 s, so a waiter with a shorter budget (the session state lock, the cache prune) does not. A target whose lock is abandoned is not in flight (ADR-0023).
+A lock whose holder is dead or has not renewed it for 60 s. One waiter takes it over: the lock of a dead holder at once, the lock of a live pid only after that waiter saw no renewal for 15 s of watched time, in which a system sleep counts at most 1 s. So a waiter with a shorter budget (the session state lock, the cache prune) never takes over the lock of a live pid. A target whose lock is abandoned is not in flight (ADR-0023).
 _Avoid_: stale lock, expired lock
 
 **Data dir**:

@@ -122,6 +122,7 @@ const owner = p => { try { return Object(JSON.parse(read(p))); } catch (e) { ret
 const abandoned = (p, o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false })) => !!st && (Date.now() - st.mtimeMs > 60000 || dead(o));
 
 
+
 const create = (p, mine, body) => { try { fs.linkSync(mine, p); return true; } catch (e) { if (e.code === 'EEXIST') return false; }
   try { const fd = fs.openSync(p, 'wx', 0o600); try { fs.writeFileSync(fd, body); } finally { fs.closeSync(fd); } return true; } catch (e) { if (e.code !== 'EEXIST') throw e; return false; } };
 
@@ -143,7 +144,8 @@ async function lock(p, budget = 5000) {
   mkdir(path.dirname(p));
   const end = Date.now() + budget, token = crypto.randomUUID(), mine = `${p}.${token}`, body = JSON.stringify({ pid: process.pid, token });
   const drop = () => { try { fs.unlinkSync(mine); } catch {} };
-  let seen = {}, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
+
+  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
   try {
     for (let first = true; ; first = false) {
 
@@ -164,9 +166,12 @@ async function lock(p, budget = 5000) {
 
 
 
-      const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now();
-      if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, at: now };
-      const unbreak = !!o && abandoned(p, o, st) && (dead(o) || now - seen.at >= 15000) && breakLock(p, mine, body);
+
+
+      const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now(), late = Date.now() >= end;
+      if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, sum: 0 }; else seen.sum += Math.min(now - seen.at, 1000);
+      seen.at = now;
+      const unbreak = (first || !late) && !!o && abandoned(p, o, st) && (dead(o) || seen.sum >= 15000) && breakLock(p, mine, body);
       if (unbreak) {
         try {
           const n = owner(p);
@@ -174,7 +179,7 @@ async function lock(p, budget = 5000) {
         } finally { unbreak(); }
         continue;
       }
-      if (Date.now() >= end) { drop(); return null; }
+      if (late) { drop(); return null; }
       await sleep(wait);
       wait = Math.min(25, wait * 2);
     }
