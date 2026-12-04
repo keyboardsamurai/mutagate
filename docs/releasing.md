@@ -8,7 +8,7 @@ Never commit to the `skill` branch or create `skill-v*` tags by hand.
 
 The release goes through a pull request from the release branch (`fix/X.Y.Z`) to `main`. The bump commit is on the release branch; the tag is on the merge commit.
 
-From 1.0 on, release candidates included, `npm test` fails when a ✅ pair of the README matrix has a record in `test/evidence/live/` from another minor line than `VERSION`, or from another harness version than its pin in `test/harness-versions.json`. So a minor release needs a full sweep after the bump (step 1) and before the test (step 4): `npm run eval -- --repeat 2`. A new harness pin needs a sweep of that harness (`--harness <name>`). A patch release keeps the records. The first sweep is on `1.0.0-rc.1`, after all other 1.0 work. The records keep the package digest for audit; the test does not check it, because each README or runner fix would then cost a full sweep.
+From 1.0 on, release candidates included, `npm test` fails when a ✅ pair of the README matrix has a record in `test/evidence/live/` from another minor line than `VERSION`, or from another harness version than its pin in `test/harness-versions.json`. So a minor release needs a full sweep after the regeneration (step 2), which puts the new `VERSION` into the hook runtime, and before the test (step 4): `npm run eval -- --repeat 2`. A new harness pin needs a sweep of that harness (`--harness <name>`). A patch release keeps the records. The first sweep is on `1.0.0-rc.1`, after all other 1.0 work. The records keep the package digest for audit; the test does not check it, because each README or runner fix would then cost a full sweep.
 
 ```sh
 OLD=0.9.1 V=0.9.2                                 # OLD = previous version
