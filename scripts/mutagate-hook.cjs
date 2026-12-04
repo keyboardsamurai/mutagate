@@ -55,7 +55,7 @@ function parseArgs(args) {
     if (!a.startsWith('--')) out._.push(a);
     else {
       const [k, v] = a.slice(2).split(/=(.*)/s);
-      out[k] = v ?? (args[i + 1] && !args[i + 1].startsWith('--') && !['sync', 'json', 'apply', 'mutate', 'record', 'version'].includes(k) ? args[++i] : true);
+      out[k] = v ?? (args[i + 1] && !args[i + 1].startsWith('--') && !['sync', 'json', 'apply', 'mutate', 'record', 'version', 'found'].includes(k) ? args[++i] : true);
     }
   }
   return out;
@@ -325,12 +325,13 @@ async function discover(c) {
 
 
 
+
 async function rootGate(c, o = {}) {
   const start = Date.now(), more = await discover(c), g = await gate(c, o.hook ? { ...o, schedulePending: o.schedulePending || 'found', budget: (o.budget ?? c.config.gateBudgetSec) - (Date.now() - start) / 1000 } : o),
     add = text => [text, ...more.filter(l => !text.includes(l))].filter(Boolean);
   return more.length ? { ...g, reason: joinReports(add(g.reason), 1800), report: add(g.report).join('\n'), warnings: [...g.warnings, ...more.filter(l => !g.warnings.includes(l))] } : g;
 }
-async function register(c, test, explicit, all, found) { // found: discover registers it, and a later Registration clears the mark (rootGate)
+async function register(c, test, explicit, all, found) { // found: discover registers it; a later Registration or hooked write clears the mark (rootGate)
   const r = resolveTargets(c, test, explicit, all);
   const id = language(test);
   if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
@@ -642,8 +643,8 @@ const pendingText = (c, t, needed, s = `mutagate: ${t.target} results pending${n
 
 
 const detached = (run, args, env, input) => { const ch = run(process.execPath, [ENGINE, ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
-function schedule(c, key, run = spawn) {
-  detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
+function schedule(c, key, run = spawn, found) { // found: the worker runs only while the Target has the mark (rootGate)
+  detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key, ...found ? ['--found'] : []], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
 }
 
 function schedulePrune(c, run = spawn) {
@@ -701,7 +702,7 @@ async function gate(c, { wait, hook = false, runner, budget, streak, schedulePen
       if (!v.result) { needed = advice(0); break; }
     }
     if (!t) continue;
-    if (schedulePending && (schedulePending !== 'found' || t.found) && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn); // the session can end with no later tool call; c.spawn: test seam
+    if (schedulePending && (schedulePending !== 'found' || t.found) && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn, schedulePending === 'found'); // the session can end with no later tool call; c.spawn: test seam
     const r = v.result, text = r ? report(r, r.status === 'unscored' ? DEFAULTS : c.config) : pendingText(c, t, needed);
     if (needed && r) warnings.push(`mutagate: ${t.target}${needed}`);
     code = exitCode(code, v);
@@ -761,12 +762,14 @@ async function handleHook(c, p, event, raw = p) {
       if (!seen) {
         s.events = [...s.events.slice(-99), token];
         s.editedAt = Date.now();
-        for (const t of Object.values(s.targets))
+        for (const t of Object.values(s.targets)) {
+          delete t.found; // the --mutate handler of this write reruns each stale Target, so a worker of the root Stop does not (rootGate)
           if (paths.includes(t.file)) {
             t.generation++;
             t.changedAt = Date.now();
             t.rerun_requested = true;
           }
+        }
       }
     });
     let wake = false;
@@ -1025,8 +1028,9 @@ async function main(argv = process.argv.slice(2)) {
         if (!t) return 0;
         const delay = Math.min(3000, 3000 - (Date.now() - t.changedAt)); // clock jumps
         if (delay > 0) await sleep(delay);
-        if (verdict(c, key, state(c).targets[key]).kind !== 'pending') return 0;
-        await runTarget(c, key);
+        const t2 = state(c).targets[key];
+        if (!t2 || verdict(c, key, t2).kind !== 'pending' || args.found && !t2.found) return 0; // found: a later hooked write took the run (rootGate)
+        await runTarget(args.found ? { ...c, settle: async () => !!state(c).targets[key]?.found } : c, key); // and no second attempt after it
       }
       return 0;
     }

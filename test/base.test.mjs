@@ -182,13 +182,22 @@ function engine(t, config = {}) {
   const f = fixture(t), root = path.join(f.dir, 'cache'), data = path.join(root, 'repos', m.hash(f.repo));
   f.put('build.gradle', "plugins { id 'java' }"); f.put('src/main/java/acme/Foo.java', java('Foo')); f.put('src/main/java/acme/Bar.java', java('Bar')); f.put('src/test/java/acme/FooTest.java', 'package acme; class FooTest {}');
   f.git('config', 'user.name', 't'); f.git('config', 'user.email', 't@example.invalid'); f.git('config', 'commit.gpgsign', 'false'); f.commit('base');
-  const spawned = [], c = {repo: f.repo, root, data, session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [], unknown: [],
-    config: {...structuredClone(m.DEFAULTS), gateBudgetSec: 0, ...config}, stateFile: path.join(data, 'state/test.json'),
+  const session = m.hash('test'), spawned = [], c = {repo: f.repo, root, data, session, sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [], unknown: [],
+    config: {...structuredClone(m.DEFAULTS), gateBudgetSec: 0, ...config}, stateFile: path.join(data, 'state', session + '.json'), // the session of the worker command (context)
     spawn: (cmd, args) => { spawned.push(args.slice(1)); return {on() { return this; }, unref() {}}; }}; // the detached workers: recorded, not started
   const hook = (event, p = {}) => m.handleHook(c, p, event), tests = () => Object.values(m.state(c).targets).flatMap(x => x.tests).sort();
   const write = file => hook('PostToolUse', {tool_use_id: file, tool_name: 'Write', tool_input: {file_path: path.join(f.repo, file)}});
-  return {...f, c, hook, tests, write, spawned, baseFile: path.join(data, 'base/test.json')};
+  return {...f, c, hook, tests, write, spawned, baseFile: path.join(data, 'base', session + '.json')};
 }
+// The worker command of f.spawned, in this process: the clock skips its first 3 s wait, and changedAt is old, so it has no second wait.
+async function worker(t, f, argv) {
+  const env = {CLAUDE_PLUGIN_DATA: f.c.root, MUTAGATE_HOOK_SESSION: 'test'}, old = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  await m.updateState(f.c, s => { s.targets[argv[argv.indexOf('--key') + 1]].changedAt = 0; });
+  Object.assign(process.env, env); t.mock.timers.enable({apis: ['setTimeout']});
+  try { const p = m.main(argv); t.mock.timers.tick(3000); t.mock.timers.reset(); return await p; }
+  finally { t.mock.timers.reset(); for (const [k, v] of Object.entries(old)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+}
+const SURVIVOR = {file: 'Bar.java', class: 'acme.Bar', line: 1, method: 'f', mutator: 'CONDITIONALS_BOUNDARY', description: 'changed conditional boundary', status: 'SURVIVED'};
 const traced = (t, c) => { const old = process.env.MUTAGATE_TRACE; process.env.MUTAGATE_TRACE = '1'; t.after(() => { if (old === undefined) delete process.env.MUTAGATE_TRACE; else process.env.MUTAGATE_TRACE = old; });
   return () => { try { return fs.readFileSync(path.join(c.data, 'trace.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).filter(e => e.event === 'base'); } catch { return []; } }; };
 
@@ -471,7 +480,7 @@ test('a Target that the root Stop registers gets a worker when its run does not 
     f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
     assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar results pending/, name);
     const [key] = Object.keys(m.state(f.c).targets);
-    assert.deepEqual(f.spawned, [['worker', '--repo', f.repo, '--session', 'test', '--key', key]], name);
+    assert.deepEqual(f.spawned, [['worker', '--repo', f.repo, '--session', 'test', '--key', key, '--found']], name);
     await m.runTarget(f.c, key, runner); // what the worker does, with a stub runner
     assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar score 0\.00/, name);
     assert.equal(f.spawned.length, 1, `${name}: a Target with a Result gets no worker`);
@@ -494,13 +503,64 @@ test('a Target that an edit-tool write registered gets no worker at the root Sto
   }
 });
 
+test('the worker of a test written only with the shell runs it, and the next Stop blocks on the score; a later edit-tool write of a production file clears the mark, so its --mutate handler delivers the survivors (each profile)', async t => {
+  const runs = []; t.mock.method(m.runners(), 'pit', async () => { runs.push(1); return {raw: [SURVIVOR]}; });
+  const B = 'src/main/java/acme/Bar.java', p = f => ({tool_use_id: 'e1', tool_name: 'Edit', tool_input: {file_path: path.join(f.repo, B)}});
+  for (const name of ['claude', 'codex', 'opencode', 'pi']) {
+    const f = engine(t); Object.assign(f.c, {profile: m.harness().profiles[name], harness: name}); runs.length = 0;
+    await f.hook('SessionStart');
+    f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+    assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar results pending/, name);
+    assert.equal(await worker(t, f, f.spawned[0]), 0); assert.equal(runs.length, 1, `${name}: the worker runs the found Target`);
+    assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar score 0\.00/, name);
+    f.spawned.length = 0; f.put(B, java('Bar') + '\n'); await f.hook('PostToolUse', p(f)); // the --mutate handler of this write waits for 6 s of quiet
+    assert.equal(m.state(f.c).targets[m.hash('acme.Bar')].found, undefined, `${name}: the write clears the mark`);
+    await f.hook('Stop'); // the Stop at once: no worker takes the run from the handler
+    for (const a of f.spawned) await worker(t, f, a);
+    await m.updateState(f.c, s => { s.editedAt = 0; });
+    const h = await m.handleHook({...f.c, args: {mutate: true}}, p(f), 'PostToolUse');
+    assert.match(h.survivors ?? '', /acme\.Bar score 0\.00/, `${name}: the handler delivers the survivors`); assert.deepEqual([f.spawned, runs.length], [[], 2], name);
+  }
+});
+
+test('a worker of the root Stop that wakes after an edit-tool write of its test does not run: the --mutate handler of the write runs the new bytes and delivers the survivors', async t => {
+  const runs = []; t.mock.method(m.runners(), 'pit', async () => { runs.push(1); return {raw: [SURVIVOR]}; });
+  const T = 'src/test/java/acme/BarTest.java', f = engine(t), key = m.hash('acme.Bar');
+  await f.hook('SessionStart');
+  f.put(T, 'package acme; class BarTest {}');
+  assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar results pending/);
+  assert.deepEqual(f.spawned, [['worker', '--repo', f.repo, '--session', 'test', '--key', key, '--found']]);
+  f.put(T, 'package acme; class BarTest { int x; }'); await f.write(T); // in the 3 s before the worker wakes
+  assert.equal(await worker(t, f, f.spawned[0]), 0); assert.deepEqual([runs.length, m.loadResult(f.c, key, m.state(f.c).targets[key])], [0, null], 'the worker returns with no run');
+  await m.updateState(f.c, s => { s.editedAt = 0; });
+  const h = await m.handleHook({...f.c, args: {mutate: true}}, {tool_use_id: T, tool_name: 'Write', tool_input: {file_path: path.join(f.repo, T)}}, 'PostToolUse');
+  assert.match(h.survivors ?? '', /acme\.Bar score 0\.00/); assert.equal(runs.length, 1);
+  const g = engine(t), k = m.hash('acme.Bar');
+  await g.hook('SessionStart'); g.put(T, 'package acme; class BarTest {}'); await g.write(T);
+  await m.rootGate(g.c, {hook: true, schedulePending: true}); // the option of the Copilot agentStop: a worker without the mark for each pending Target
+  assert.deepEqual(g.spawned, [['worker', '--repo', g.repo, '--session', 'test', '--key', k]]);
+  assert.equal(await worker(t, g, g.spawned[0]), 0); assert.equal(runs.length, 2, 'the Copilot worker runs the Target that a write registered');
+});
+
+test('a worker of the root Stop whose run sees an edit-tool write of its test publishes nothing and does not run again: the --mutate handler of the write runs the new bytes', async t => {
+  const T = 'src/test/java/acme/BarTest.java', f = engine(t), key = m.hash('acme.Bar'), runs = [];
+  t.mock.method(m.runners(), 'pit', async () => { runs.push(1); if (runs.length === 1) { f.put(T, 'package acme; class BarTest { int x; }'); await f.write(T); } return {raw: [SURVIVOR]}; });
+  await f.hook('SessionStart');
+  f.put(T, 'package acme; class BarTest {}');
+  assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar results pending/);
+  assert.equal(await worker(t, f, f.spawned[0]), 0); assert.deepEqual([runs.length, m.loadResult(f.c, key, m.state(f.c).targets[key])], [1, null], 'one run, no Result');
+  await m.updateState(f.c, s => { s.editedAt = 0; });
+  const h = await m.handleHook({...f.c, args: {mutate: true}}, {tool_use_id: T, tool_name: 'Write', tool_input: {file_path: path.join(f.repo, T)}}, 'PostToolUse');
+  assert.match(h.survivors ?? '', /acme\.Bar score 0\.00/); assert.equal(runs.length, 2);
+});
+
 test('the root Stop starts a worker only for a pending Target that discover registered; a PostToolUse Registration of its test clears the mark', async t => {
   const f = engine(t), key = m.hash('acme.Bar');
   await f.hook('SessionStart');
   f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}'); f.put('src/main/java/acme/Baz.java', java('Baz')); f.put('src/test/java/acme/BazTest.java', 'package acme; class BazTest {}');
   await f.write('src/test/java/acme/BazTest.java');
   await f.hook('Stop');
-  assert.deepEqual(f.spawned, [['worker', '--repo', f.repo, '--session', 'test', '--key', key]], 'the found Target only, not acme.Baz');
+  assert.deepEqual(f.spawned, [['worker', '--repo', f.repo, '--session', 'test', '--key', key, '--found']], 'the found Target only, not acme.Baz');
   assert.equal(m.state(f.c).targets[key].found, true); assert.equal(m.state(f.c).targets[m.hash('acme.Baz')].found, undefined);
   await f.write('src/test/java/acme/BarTest.java');
   assert.equal(m.state(f.c).targets[key].found, undefined, 'the write clears the mark: its --mutate handler runs the Target');
