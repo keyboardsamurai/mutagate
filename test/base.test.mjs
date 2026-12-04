@@ -554,6 +554,43 @@ test('a worker of the root Stop whose run sees an edit-tool write of its test pu
   assert.match(h.survivors ?? '', /acme\.Bar score 0\.00/); assert.equal(runs.length, 2);
 });
 
+test('a worker of the root Stop whose run sees an edit-tool write of a file outside its Target (README.md) publishes nothing: the --mutate handler of that write runs the Target and delivers the survivors', async t => {
+  const R = 'README.md', f = engine(t), key = m.hash('acme.Bar'), runs = [], p = {tool_use_id: R, tool_name: 'Edit', tool_input: {file_path: path.join(f.repo, R)}};
+  t.mock.method(m.runners(), 'pit', async () => { runs.push(1); if (runs.length === 1) { f.put(R, '# readme\n'); await f.hook('PostToolUse', p); } return {raw: [SURVIVOR]}; });
+  await f.hook('SessionStart');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar results pending/);
+  assert.equal(await worker(t, f, f.spawned[0]), 0); assert.deepEqual([runs.length, m.loadResult(f.c, key, m.state(f.c).targets[key])], [1, null], 'one run, no Result: the bytes of the Target did not change, the mark did');
+  await m.updateState(f.c, s => { s.editedAt = 0; });
+  const h = await m.handleHook({...f.c, args: {mutate: true}}, p, 'PostToolUse');
+  assert.match(h.survivors ?? '', /acme\.Bar score 0\.00/); assert.equal(h.wake, true); assert.equal(runs.length, 2);
+});
+
+test('the unknown profile has no --mutate handler: an edit-tool write of another file keeps the found mark, before the worker wakes and during its run, so the worker publishes and the next Stop blocks on the score; a --mutate handler clears the mark on any profile', async t => {
+  const R = 'README.md', key = m.hash('acme.Bar'), runs = [];
+  const session = () => { const f = engine(t), p = {tool_use_id: R, tool_name: 'Edit', tool_input: {file_path: path.join(f.repo, R)}}, edit = async () => { f.put(R, '# readme\n'); assert.deepEqual(await f.hook('PostToolUse', p), {}); };
+    Object.assign(f.c, {profile: m.harness().profiles.unknown, harness: 'unknown'}); runs.length = 0; return {f, p, edit}; };
+  for (const during of [false, true]) {
+    const {f, edit} = session();
+    t.mock.method(m.runners(), 'pit', async () => { runs.push(1); if (during) await edit(); return {raw: [SURVIVOR]}; });
+    await f.hook('SessionStart');
+    f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+    assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar results pending/);
+    if (!during) { await edit(); assert.equal(m.state(f.c).targets[key].found, true, 'the mark stays'); } // in the 3 s before the worker wakes
+    assert.deepEqual(f.spawned, [['worker', '--repo', f.repo, '--session', 'test', '--key', key, '--found']], 'the write starts no worker of its own: it wrote no test');
+    assert.equal(await worker(t, f, f.spawned[0]), 0); assert.equal(runs.length, 1, `during ${during}: the worker runs the found Target once`);
+    assert.equal(m.loadResult(f.c, key, m.state(f.c).targets[key])?.status, 'below', `during ${during}: and publishes`);
+    assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar score 0\.00/);
+    t.mock.restoreAll();
+  }
+  const {f, p, edit} = session(); // a harness wired by hand with the async hook: its handler clears the mark and delivers
+  t.mock.method(m.runners(), 'pit', async () => { runs.push(1); return {raw: [SURVIVOR]}; });
+  await f.hook('SessionStart'); f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}'); await f.hook('Stop'); await edit();
+  await m.updateState(f.c, s => { s.editedAt = 0; });
+  const h = await m.handleHook({...f.c, args: {mutate: true}}, p, 'PostToolUse');
+  assert.equal(m.state(f.c).targets[key].found, undefined); assert.match(h.survivors ?? '', /acme\.Bar score 0\.00/); assert.equal(runs.length, 1);
+});
+
 test('the root Stop starts a worker only for a pending Target that discover registered; a PostToolUse Registration of its test clears the mark', async t => {
   const f = engine(t), key = m.hash('acme.Bar');
   await f.hook('SessionStart');

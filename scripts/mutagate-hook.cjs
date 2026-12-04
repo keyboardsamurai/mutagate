@@ -593,7 +593,7 @@ async function runTarget(c, key, runner) {
       const after = runtimeRequire('./inputs.cjs').inputFiles(c, t), now = fingerprint(c, t, after), unwritten = stamp(c, after) === seen; // the fingerprint, then the stat keys; hash outside the state lock, which hooks wait at most 5 s for
       await updateState(c, s => {
         const latest = s.targets[key]; // a write during the run stops the publish also when it restores the bytes (ADR-0023); one generation keeps its tests
-        if (latest && latest.generation === t.generation && now === fp && unwritten) {
+        if (latest && latest.generation === t.generation && now === fp && unwritten && (!c.marked || latest.found)) { // marked: a worker of the found mark (rootGate)
           atomic(
             resultFile(c, key), result);
           latest.lastRunMs = Math.max(result.duration_ms, latest.lastRunMs || 0);
@@ -759,11 +759,13 @@ async function handleHook(c, p, event, raw = p) {
     await updateState(c, s => {
       seen = s.events.includes(token);
       known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
+
+
+      if (c.args.mutate || !seen && pf.rerun === harness().base.rerun) for (const t of Object.values(s.targets)) delete t.found;
       if (!seen) {
         s.events = [...s.events.slice(-99), token];
         s.editedAt = Date.now();
         for (const t of Object.values(s.targets)) {
-          delete t.found; // the --mutate handler of this write reruns each stale Target, so a worker of the root Stop does not (rootGate)
           if (paths.includes(t.file)) {
             t.generation++;
             t.changedAt = Date.now();
@@ -1030,7 +1032,7 @@ async function main(argv = process.argv.slice(2)) {
         if (delay > 0) await sleep(delay);
         const t2 = state(c).targets[key];
         if (!t2 || verdict(c, key, t2).kind !== 'pending' || args.found && !t2.found) return 0; // found: a later hooked write took the run (rootGate)
-        await runTarget(args.found ? { ...c, settle: async () => !!state(c).targets[key]?.found } : c, key); // and no second attempt after it
+        await runTarget(args.found ? { ...c, marked: true, settle: async () => !!state(c).targets[key]?.found } : c, key); // no publish and no second attempt after it
       }
       return 0;
     }
