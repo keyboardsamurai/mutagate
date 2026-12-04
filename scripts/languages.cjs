@@ -193,6 +193,10 @@ const testCode = (file, source) => { const r = inline(file, source); return r.le
 // The inline ranges that make a file its own test: not a bare mod x; or use under #[cfg(test)] (test code with no test).
 const ownTests = (file, source) => { const lines = source.split('\n');
   return inline(file, source).filter(([a, b]) => !/^(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+\w+|use\s[^;]*);$/.test(lines.slice(a - 1, b).join('\n').replace(/\/\/.*|#!?\[[^[\]]*\]/g, '').trim())); };
+// The modules that a Rust file declares outside its test code: mod x; with or without pub and attributes (#[path] too), not an inline mod x { }.
+const MOD = /\bmod\s+(\w+)\s*;/g, mods = (file, source) => { const ranges = inline(file, source), st = {d: 0}, out = []; let r = 0;
+  source.split('\n').forEach((l, i) => { const code = strip(l, st); while (ranges[r]?.[1] <= i) r++; if (!(ranges[r]?.[0] <= i + 1)) for (const m of code.matchAll(MOD)) out.push(m[1]); });
+  return out; };
 // True when the test matches the Target by name (the stem, prefix or guess rule of resolve): not as the lone source file of its
 // package (packageScoped), and not by a stem that reads other files (src/tests.rs -> the crate root).
 const named = (test, target) => { const r = { ...rules, ...profile(test) }, stem = r.stem(test, [], () => ''), name = r.name(target);
@@ -291,6 +295,7 @@ module.exports = {
   testOnly,
   testCode,
   ownTests,
+  mods,
   named,
   DEFAULT_LANGUAGES,
   isTest,

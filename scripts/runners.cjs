@@ -468,9 +468,10 @@ async function cargoRunner(c, t, dir, opts) {
   const fallback = t.tests.find(x => !choices[x]), how = fallback ? `${fallback} matches it only as ${/(^|\/)src\/tests\.rs$/.test(fallback) ? 'its crate root' : 'the one source file of its crate'}` : 'no test names it or chose it with --target';
   if (!excluded && !t.tests.some(x => L.named(x, t.target) || [t.target, t.file].includes(choices[x]))) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and ${how}; name the file that the tests check with mutagate run ${fallback ?? test} --target <file>`), { unscored: true, noMutants: true });
   // A Target that only declares modules (src/calc/mod.rs, a lib.rs facade): the files of its module directory hold the code. Other crate roots
-  // (lib.rs, main.rs, bin/) are no modules of a crate root.
+  // (lib.rs, main.rs, bin/) are no modules of a crate root. Else its mod x; declarations outside test code, in any directory (#[path]).
   const root = /(^|\/)(?:lib|main)\.rs$/.test(t.file), home = root || /(^|\/)mod\.rs$/.test(t.file) ? path.posix.dirname(t.file) : t.file.slice(0, -3), pre = home === '.' ? '' : home + '/';
-  const kids = excluded ? [] : visited.filter(f => f !== t.file && f.startsWith(pre) && !(root && /^(?:(?:lib|main)\.rs$|bin\/)/.test(f.slice(pre.length))));
+  const files = excluded ? [] : visited.filter(f => f !== t.file && f.startsWith(pre) && !(root && /^(?:(?:lib|main)\.rs$|bin\/)/.test(f.slice(pre.length)))),
+    kids = files.length || excluded ? files : L.mods(t.file, src).map(x => 'mod ' + x);
   if (kids.length) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and its modules ${kids.slice(0, 3).join(', ')}${kids.length > 3 ? ', ...' : ''} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
   return { raw: [] };
 }

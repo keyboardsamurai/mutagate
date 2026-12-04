@@ -265,7 +265,7 @@ test('G1: 0 mutants is No mutants to test only for a file that cargo-mutants vis
 
 test('B1: 0 mutants is no pass for a Target that no test names: the one source file of the crate, src/tests.rs to the crate root; a --target choice and an excluded file pass', { skip: !posix }, async t => {
   const lib = { ...inline, tests: ['tests/calc.rs'], testNames: ['tests/calc.rs'] }, of = tests => ({ ...lib, tests, testNames: tests });
-  const go = async (tt, { files = ['src/lib.rs'], all = files, choice } = {}) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put('src/lib.rs', 'pub mod calc;\n');
+  const go = async (tt, { files = ['src/lib.rs'], all = files, choice } = {}) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put('src/lib.rs', 'pub const A: u32 = 1;\n'); // no mod x; (B2)
     if (choice) await m.updateState(f.c, s => { s.choices[tt.tests[0]] = choice; });
     return f.go(tt).then(r => r.result, e => [e.message, e.unscored]); };
   const unnamed = (test, how) => [`src/lib.rs has no code that cargo-mutants can mutate, and ${test} matches it only as ${how}; name the file that the tests check with mutagate run ${test} --target <file>`, true];
@@ -281,7 +281,7 @@ test('B1: 0 mutants is no pass for a Target that no test names: the one source f
 });
 
 test('B2: 0 mutants is no pass for a named Target that only declares modules: the files of its module directory hold the code', { skip: !posix }, async t => {
-  const go = async (file, tests, files, { all = files, choice } = {}) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put(file, 'mod ops;\npub use ops::*;\n');
+  const go = async (file, tests, files, { all = files, choice, text = 'mod ops;\npub use ops::*;\n' } = {}) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put(file, text);
     if (choice) await m.updateState(f.c, s => { s.choices[tests[0]] = choice; });
     return f.go({ ...inline, file, target: file, tests, testNames: tests }).then(r => r.result, e => [e.message, e.unscored]); };
   const facade = (file, test, kids) => [`${file} has no code that cargo-mutants can mutate, and its modules ${kids} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`, true];
@@ -289,8 +289,16 @@ test('B2: 0 mutants is no pass for a named Target that only declares modules: th
   assert.deepEqual(await go('src/calc.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc.rs', 'src/calc/ops.rs']), facade('src/calc.rs', 'tests/calc.rs', 'src/calc/ops.rs'), 'calc.rs with src/calc/');
   assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'src/calc.rs']), facade('src/lib.rs', 'tests/lib.rs', 'src/calc.rs'), 'a lib.rs facade');
   assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'src/calc.rs'], { choice: 'src/lib.rs' }), facade('src/lib.rs', 'tests/lib.rs', 'src/calc.rs'), 'chosen with --target');
-  assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'src/main.rs', 'src/bin/x.rs']), { raw: [] }, 'other crate roots are no modules');
-  assert.deepEqual(await go('src/calc.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc.rs', 'src/calculus.rs']), { raw: [] }, 'a sibling with the same prefix is no module');
+  const consts = { text: 'pub const A: u32 = 1;\n' };
+  assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'src/main.rs', 'src/bin/x.rs'], consts), { raw: [] }, 'other crate roots are no modules');
+  assert.deepEqual(await go('src/calc.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc.rs', 'src/calculus.rs'], consts), { raw: [] }, 'a sibling with the same prefix is no module');
+  // H6: a mod x; declaration outside test code, in any directory (#[path]): the module file holds the code.
+  const real = { text: '#[path = "imp/real.rs"]\npub mod real;\npub use real::*;\n' };
+  assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'], real), facade('src/api.rs', 'tests/api.rs', 'mod real'), '#[path] module in another directory');
+  assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'core/calc.rs'], { text: '#[path = "../core/calc.rs"]\npub(crate) mod calc;\n' }), facade('src/lib.rs', 'tests/lib.rs', 'mod calc'), '#[path] module outside src/');
+  for (const text of ['pub const A: u32 = 1;\n#[cfg(test)]\nmod tests;\n', 'pub const A: u32 = 1;\npub mod inner {\n}\n// mod ops;\n'])
+    assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs'], { text }), { raw: [] }, `no module file: ${JSON.stringify(text)}`);
+  assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/imp/real.rs'], { ...real, all: ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
   assert.deepEqual(await go('src/calc/mod.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc/ops.rs'], { all: ['src/lib.rs', 'src/calc/mod.rs', 'src/calc/ops.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
 });
 
