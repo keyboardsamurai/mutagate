@@ -659,8 +659,8 @@ test('the look-up runs one git diff for many changed files with inline tests, wi
   const calls = gitLog(t, f.dir);
   await f.hook('Stop');
   assert.deepEqual(f.tests(), ['src/m24.rs', 'src/new.rs']);
-  assert.equal(calls().filter(l => /^-c core\.quotePath=false diff .*--unified=0/.test(l)).length, 1, calls().join('\n'));
-  assert.equal(calls().filter(l => /^diff .*--unified=0/.test(l)).length, 0, 'no diff for each file');
+  assert.equal(calls().filter(l => /^--no-optional-locks -c core\.quotePath=false diff .*--unified=0/.test(l)).length, 1, calls().join('\n'));
+  assert.equal(calls().filter(l => /^--no-optional-locks diff .*--unified=0/.test(l)).length, 0, 'no diff for each file');
 });
 
 test('when the one git diff fails, each file with inline tests runs its own diff: a production-only change does not count', {skip: process.platform === 'win32'}, async t => {
@@ -670,7 +670,7 @@ test('when the one git diff fails, each file with inline tests runs its own diff
   for (let i = 0; i < 3; i++) f.put(r(i), LIB.replace('a + b', 'b + a')); // production code only
   f.put(r(2), LIB.replace('(1, 2), 3', '(2, 2), 4')); // a test change
   const bin = path.join(f.dir, 'fail-bin'), real = spawnSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).stdout.trim(), old = process.env.PATH;
-  fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n[ "$1 $2 $3" = "-c core.quotePath=false diff" ] && exit 128\nexec "${real}" "$@"\n`, {mode: 0o755}); // the one diff fails
+  fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n[ "$2 $3 $4" = "-c core.quotePath=false diff" ] && exit 128\nexec "${real}" "$@"\n`, {mode: 0o755}); // the one diff fails
   process.env.PATH = `${bin}${path.delimiter}${old}`; t.after(() => { process.env.PATH = old; });
   await f.hook('Stop');
   assert.deepEqual(f.tests(), ['src/m2.rs']);
@@ -707,4 +707,21 @@ test('a survivor on a line changed against HEAD has in_diff, as before the Sessi
   f.put('src/main/java/acme/Bar.java', java('Bar') + '\n');
   const r = await m.runTarget(f.c, m.hash('acme.Bar'), async () => ({raw: [{file: 'Bar.java', class: 'acme.Bar', line: 1, method: 'f', mutator: 'CONDITIONALS_BOUNDARY', description: 'changed conditional boundary', status: 'SURVIVED'}]}));
   assert.equal(r.survivors[0].in_diff, true);
+});
+
+test('a changed file that is no regular file (a FIFO behind a symlink) is not read: the base has no SHA-1 for it and the call ends', {skip: process.platform === 'win32' && 'no mkfifo', timeout: 10000}, t => {
+  const f = fixture(t); f.put('a.test.js', '1'); f.commit();
+  assert.equal(spawnSync('mkfifo', [path.join(f.dir, 'pipe')]).status, 0); fs.symlinkSync(path.join(f.dir, 'pipe'), path.join(f.repo, 'link.test.js')); fs.symlinkSync('/dev/zero', path.join(f.repo, 'zero.test.js'));
+  const {base: b} = f.record();
+  assert.deepEqual([b.dirty['link.test.js'], b.dirty['zero.test.js']], [null, null]);
+  assert.deepEqual(f.changed().files, [], 'two nulls are equal: it does not count');
+});
+
+test('on a file system that ignores case, a test that an edit tool wrote under a path in another case is known: the look-up does not register it again', {skip: !/^(darwin|win32)$/.test(process.platform) && 'the file system keeps case apart'}, async t => {
+  const f = engine(t); await f.hook('SessionStart');
+  f.put('src/test/java/acme/FooTest.java', 'package acme; class FooTest { void t() {} }');
+  if (!fs.existsSync(path.join(f.repo, 'SRC/test/java/acme/FooTest.java'))) return t.skip('this volume keeps case apart');
+  await f.write('SRC/test/java/acme/FooTest.java'); const before = f.tests();
+  await f.hook('Stop');
+  assert.deepEqual([f.tests(), Object.values(m.state(f.c).targets).some(x => x.found), f.spawned.some(a => a.includes('--found'))], [before, false, false]);
 });

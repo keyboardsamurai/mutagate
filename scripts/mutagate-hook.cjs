@@ -309,10 +309,10 @@ async function discover(c) {
 
 
     const { ref, files: changed, unsure } = runtimeRequire('./base.cjs').changed(c.repo, r.base, carries(c)), s = state(c), on = f => c.config.languages.includes(language(f)),
-      known = new Set(Object.values(s.targets).flatMap(t => t.tests)), warned = new Map(s.warnings.map((w, i) => [unresolved(w), i])), text = f => readOrEmpty(path.join(c.repo, f)),
+      fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toLowerCase() : f, known = new Set(Object.values(s.targets).flatMap(t => t.tests.map(fold))), warned = new Map(s.warnings.map((w, i) => [unresolved(w), i])), text = f => readOrEmpty(path.join(c.repo, f)),
       real = f => { const a = safePath(c.repo, f); return a && slash(path.relative(c.repo, a)); }, ok = f => on(f) && (isTest(f, c.config) ? !languages.matches(f, 'support') : !!languages.profile(f).inline);
     let all, set; const inList = f => (set ??= new Set(all = files(c.repo, c.config))).has(f);
-    const cand = [...new Set(changed.filter(ok).map(real))].filter(f => f && !known.has(f) && ok(f) && (isTest(f, c.config) || languages.ownTests(f, text(f)).length > 0) && inList(f)),
+    const cand = [...new Set(changed.filter(ok).map(real))].filter(f => f && !known.has(fold(f)) && ok(f) && (isTest(f, c.config) || languages.ownTests(f, text(f)).length > 0) && inList(f)),
       pre = manyHunks(c, cand.filter(f => !isTest(f, c.config)), ref), // one git diff for the files with inline tests, not one each
       found = cand.filter(f => isTest(f, c.config) || testsChanged(c, f, languages.inline(f, text(f)), ref, pre.get(f))).sort((a, b) => (warned.get(a) ?? -1) - (warned.get(b) ?? -1)),
       doubt = unsure.filter(f => on(f) && carries(c)(f) && inList(f));
@@ -408,14 +408,14 @@ function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
-const diffHead = (c, file, ref = 'HEAD') => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', ref, '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
+const diffHead = (c, file, ref = 'HEAD') => spawnSync('git', ['--no-optional-locks', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', ref, '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
 
 
 const manyHunks = (c, files, ref, m = new Map()) => { const git = a => spawnSync('git', a, { cwd: c.repo, encoding: 'utf8', timeout: 2000, maxBuffer: 2 ** 28 });
   if (!files.length) return m;
-  const d = git(['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', '--no-renames', '--relative', '--src-prefix=a/', '--dst-prefix=b/', ref, '--unified=0', '--', ...files]);
+  const d = git(['--no-optional-locks', '-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', '--no-renames', '--relative', '--src-prefix=a/', '--dst-prefix=b/', ref, '--unified=0', '--', ...files]);
   if (d.status !== 0) return m;
   const by = new Map(files.map(f => [`diff --git a/${f} b/${f}`, f]));
   for (const part of d.stdout.split(/^(?=diff --git )/m)) { const f = by.get(part.slice(0, part.indexOf('\n'))); if (f) m.set(f, hunks(part)); }

@@ -14,8 +14,8 @@ const out = (repo, args, input) => { const r = git(repo, args, input);
   if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${String(r.stderr).trim().split('\n')[0] || `exit ${r.status}`}`);
   return r.stdout; };
 const list = text => text.split('\0').filter(f => f && !f.endsWith('/')); // a nested repo is listed as 'dir/'
-// null for a file that cannot be read (deleted) or that is over BIG bytes, which is not read: two nulls are equal, so such a file does not count.
-const sha1 = file => { try { return fs.statSync(file).size > BIG ? null : crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
+// null for a file that cannot be read (deleted), that is no regular file (a FIFO or a device, also behind a symlink: a read would not end) or that is over BIG bytes, which is not read: two nulls are equal, so such a file does not count.
+const sha1 = file => { try { const st = fs.statSync(file); return !st.isFile() || st.size > BIG ? null : crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
 
 // The HEAD commit (null with no commit) and the files that differ from it or that Git does not track and does not ignore, or null outside
 // Git (also with no git). Another failure of Git (dubious ownership, a broken repo) throws. Porcelain paths are relative to the Git top; the
