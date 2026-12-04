@@ -410,6 +410,39 @@ test('A7: a use declaration ends at the first ; of its line outside a comment; c
   assert.equal(languages.testCode('src/a.rs', 'use a::b; pub fn p() -> i32 {\n    1\n}' + t), false, 'code after the ; on the use line');
   assert.equal(languages.testCode('src/a.rs', 'use x; /* c */' + t), false, 'a comment after the ; does not keep the use open');
   assert.equal(languages.testCode('src/a.rs', 'use x; /* c */\n#[test]\nfn t() {}\n'), true);
+  assert.equal(languages.testCode('src/a.rs', 'use a::b; pub fn p() -> i32 { 1 }\n#[test]\nfn t() {}\n'), false, 'code after the ; on a one-line use');
+  assert.equal(languages.testCode('src/a.rs', 'use super::*; use x::y;\n#[test]\nfn t() {}\n'), true, 'two uses on one line');
+  assert.equal(languages.testCode('src/a.rs', 'use a; pub use b::{\n    c,\n};\n#[test]\nfn t() {}\n'), true, 'a second use that goes on to the next lines');
+});
+
+test('a nested /* */ comment in the head, or a cfg(test) item that does not end (a brace miscount or a /* */ comment), makes no production code test code', () => {
+  const body = 'pub fn eligible(age: u32) -> bool { age >= 18 }\npub fn double(x: i32) -> i32 { x * 2 }\n';
+  const nested = '/* Notes: /* nested */\n#![cfg(test)] is not used here */\n' + body;
+  const raw = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn label() { assert_eq!(super::label(), r#"say "hi{"#); }\n}\n\npub fn label() -> &\'static str { "say \\"hi{" }\n' + body;
+  const commented = '/* old tests, kept for reference:\n#[cfg(test)]\nmod old {\n    fn helper() {\n*/\n' + body;
+  for (const src of [nested, raw, commented]) {
+    assert.deepEqual([languages.inline('src/calc.rs', src), languages.testCode('src/calc.rs', src)], [[], false], src);
+    assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n', 'src/calc.rs': src, 'tests/calc.rs': ''}, 'tests/calc.rs').targets.map(x => x.file), ['src/calc.rs']);
+  }
+  assert.deepEqual(languages.inline('src/a.rs', '/* a /* b */ c */\n#![cfg(test)]\nfn h() {}\n'), [[1, 4]], '#![cfg(test)] below a nested comment');
+  assert.deepEqual(languages.inline('src/a.rs', '#[test]\nfn t() { let p = "/x"; let c = \'/\'; /* } */ if p {\n    }\n}\npub fn f() {}\n'), [[1, 4]], 'a / in a string or char, a } in a /* */');
+});
+
+test('A6: src/tests.rs goes to the one of src/lib.rs and src/main.rs that declares mod tests;, else it is unresolved', () => {
+  const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub fn l(a: i32) -> i32 { a + 1 }\n', 'src/main.rs': 'fn m(a: i32) -> i32 { a * 2 }\nfn main() {}\n#[cfg(test)]\nmod tests;\n', 'src/tests.rs': 'use super::*;\n#[test]\nfn t() {}\n'};
+  assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/main.rs']);
+  assert.deepEqual(resolve({...repo, 'src/main.rs': 'fn main() {}\n'}, 'src/tests.rs'), {candidates: ['src/lib.rs', 'src/main.rs']}, 'neither declares it');
+  assert.deepEqual(resolve({...repo, 'src/lib.rs': 'pub fn l() {}\n#[cfg(test)] mod tests;\n'}, 'src/tests.rs'), {candidates: ['src/lib.rs', 'src/main.rs']}, 'both declare it');
+});
+
+test('the Rust test-code checks stay linear: many #[ in a test item, many ranges, a long line with an unterminated string', () => {
+  const time = f => { const start = performance.now(); f(); return performance.now() - start; };
+  const hashes = '#[cfg(test)]\nmod t {\n' + '#['.repeat(50000) + '\n}\n', tests = Array.from({length: 20000}, (_, i) => `#[test]\nfn t${i}() {\n}`).join('\n');
+  const quotes = '#[cfg(test)]\nmod t {\n    let s = "' + '\\"'.repeat(30000) + '\n}\n';
+  for (const [name, f] of [['ownTests', () => languages.ownTests('src/a.rs', hashes)], ['testOnly', () => languages.testCode('src/a.rs', tests)], ['inline', () => languages.inline('src/a.rs', quotes)]]) {
+    const ms = time(f);
+    assert.ok(ms < 200, `${name}: ${ms} ms`);
+  }
 });
 
 test('A6: a crate-root src/tests.rs belongs to src/lib.rs, else to src/main.rs', () => {
