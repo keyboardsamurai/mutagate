@@ -4,8 +4,9 @@ import {fileURLToPath} from 'node:url';
 import {cacheRoot} from '../scripts/mutagate.mjs';
 // Drift check (L7, #47): the hook payloads that live eval runs record (MUTAGATE_RECORD=1, <cacheRoot>/recorded/<harness>/) against test/payloads/<harness>/schema-keys.json.
 // One baseline form for the five harnesses: per event {required, optional, tool_input}, and tool_input per tool {required, optional}, or "string" (the tool input is a string).
-// A recording without a required key fails; an optional key can be absent. tool_input is checked only for the tools of that event in the baseline, the tools that the hook matcher
-// or the adapter forwards today, so recordings of other tools (bash, read from old adapter builds) do not count. The OpenCode and Copilot PreToolUse list no tool: they carry
+// A recording without a required key fails; an optional key can be absent. tool_input is checked only for the tools of that event in the baseline: the forwarded tools that a
+// recorded payload shows. Not checked: forwarded tools without a recorded payload (OpenCode patch and apply_patch, Codex Edit and Write, Copilot str_replace_editor and
+// powershell) and the tools of old OpenCode and Pi adapter builds (bash, read). The OpenCode and Copilot PreToolUse list no tool: they carry
 // the raw model arguments before the harness validates them (OpenCode: 6 of 2,272 Write and Edit calls with empty args; Copilot: 9 of 415 edit and create calls without path).
 // The OpenCode and Pi adapters send no SubagentStop and no stop_hook_active; the engine reads stop_hook_active only from Copilot. unseen lists the baseline events, tools and
 // keys that no recording has, so a baseline cannot go stale without notice; unseen does not fail. The event comes from the file name (<internal event>-<uuid>.json, the event of
