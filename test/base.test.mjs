@@ -2,6 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {createRequire} from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -717,6 +718,12 @@ test('a changed file that is no regular file (a FIFO behind a symlink) is not re
   const {base: b} = f.record();
   assert.deepEqual([b.dirty['link.test.js'], b.dirty['zero.test.js']], [null, null]);
   assert.deepEqual(f.changed().files, [], 'two nulls are equal: it does not count');
+});
+
+test('the engine reads a file that is no regular file as empty: a source file that became a FIFO in the session does not hold a hook', {skip: process.platform === 'win32' && 'no mkfifo', timeout: 10000}, t => {
+  const f = fixture(t), read = createRequire(import.meta.url)('../scripts/inputs.cjs').read;
+  assert.equal(spawnSync('mkfifo', [path.join(f.repo, 'p.rs')]).status, 0); fs.symlinkSync('p.rs', path.join(f.repo, 'y.rs')); fs.symlinkSync('/dev/zero', path.join(f.repo, 'z.rs')); f.put('a.rs', 'fn a() {}');
+  assert.deepEqual(['p.rs', 'y.rs', 'z.rs', '.', 'none.rs', 'a.rs'].map(x => read(path.join(f.repo, x))), ['', '', '', '', '', 'fn a() {}']);
 });
 
 test('on a file system that ignores case, a test that an edit tool wrote under a path in another case is known: the look-up does not register it again', {skip: !/^(darwin|win32)$/.test(process.platform) && 'the file system keeps case apart'}, async t => {
