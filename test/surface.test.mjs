@@ -1,8 +1,10 @@
 // The stable surface from 1.0 (ADR-0028). Each list below is literal, never derived from the code. A failure means the surface changed:
 // edit the list only on purpose, with a CHANGELOG entry, and in a major version unless ADR-0028 allows the change in a minor one.
-// The scans find a command only as `cmd === 'x'` and a flag only as `args.x`; the commands test fails on another form.
+// The scans find a command only as `cmd === 'x'` after the one `cmd = args._[0] || 'help'`, and a flag only as `args.x` in the engine and each scripts/*.cjs;
+// the commands test fails on another form.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,6 +51,8 @@ const INTERNAL=['help','hook','worker','prune'],FLAGS=['agent','apply','help','j
  INTERNAL_FLAGS=['harness','installed','key','mutate','record','timeout'],BOOLEAN=['apply','json','mutate','record','sync','version']; // BOOLEAN: never takes the next word
 // args → exit code of the CLI in an empty repo with no session targets
 const EXITS=[[['version'],0],[['help'],0],[[],0],[['run','-h'],0],[['nosuch'],2],[['run'],2],[['waive'],2],[['check','--wait','-1'],2],[['install','--agent','auto'],2],[['install','--agent','nosuch'],2],[['uninstall','--agent','claude','--scope','x'],2],[['check'],1],[['status'],0],[['detect'],0],[['doctor'],3]];
+// args → exit code of run in that repo with test_probe.py, a Python test with no production file: a disabled language 0, no single Target 1
+const LONE=[[['run','test_probe.py','--languages','["java"]'],0],[['run','test_probe.py','--sync','--languages','["java"]'],0],[['run','test_probe.py'],1],[['run','test_probe.py','--sync'],1]];
 // args → exit code of the CLI in the Java repo of `java` after a below Result with one Survivor (ID) for TEST; src/test/java/FooTest.java fits three Targets
 const TEST='src/test/java/acme/FooTest.java',SCORED=[[['run',TEST],0],[['run',TEST,'--sync'],1],[['run','src/test/java/FooTest.java'],1],[['waive','ID','--reason','equivalent'],0],[['check'],1],[['status'],0]];
 // Result → verdict code: pass 0, below 1, pending 1, unscored 1 (0 with no mutants to test), error 3
@@ -67,12 +71,18 @@ const RESULT={schema:1,title:'mutagate result v1',
  required:['schema','target','language','runner','tests','started_at','duration_ms','score','threshold','status','error','survivors','filtered','killed','survived','timed_out','no_coverage','filtered_junk','waived','error_mutants'],
  survivor:['id','file','line','method','mutator','plain','severity','in_diff','waived'],status:['below','pass','error','unscored'],
  language:['java','kotlin','python','typescript','go','csharp','rust'],runner:['pitest','mutmut','stryker','gomutants','gremlins','stryker-net','cargo-mutants']};
+// sha256 of references/result-schema.json with LF line ends: update it only on purpose, with a CHANGELOG entry (D4, D7).
+const RESULT_SHA256='2e88ae281f0dff77ef8f26bdf58d13089c71932820e9468dba5af26c741437cd';
 
 const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:50}));return d;};
 const put=(f,s)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s);};
 const baseEnv=(dir,extra={})=>{const e={...scrubEnv(),HOME:path.join(dir,'home'),USERPROFILE:path.join(dir,'home'),CLAUDE_PLUGIN_DATA:path.join(dir,'cache'),MUTAGATE_SESSION:'surface'};delete e.XDG_CONFIG_HOME;return {...e,...extra};};
 const cli=(dir,args,env={},input='',engine='scripts/mutagate-hook.cjs')=>spawnSync(process.execPath,[path.join(root,engine),...args],{cwd:path.join(dir,'repo'),input,encoding:'utf8',env:baseEnv(dir,env),timeout:60000});
 const repoDir=t=>{const d=tmp(t);fs.mkdirSync(path.join(d,'repo'));fs.mkdirSync(path.join(d,'home'));return d;};
+// doctor --json through main, with the doctor.cjs code of the configuration checks only: the other checks need a project and a toolchain.
+const doctorRun=(dir,env)=>spawnSync(process.execPath,['--input-type=module','-e',`import d from ${JSON.stringify(new URL('../scripts/doctor.cjs',import.meta.url).href)};const code=d.code;
+ d.code=x=>code({checks:x.checks.filter(c=>c.name==='configuration')});const {main}=await import(${JSON.stringify(new URL('../scripts/mutagate.mjs',import.meta.url).href)});
+ process.exitCode=await main(['doctor','--json','--repo',${JSON.stringify(path.join(dir,'repo'))}]);`],{cwd:path.join(dir,'repo'),encoding:'utf8',env:baseEnv(dir,env),timeout:60000});
 // A Java repo and the context of the CLI in it (session MUTAGATE_SESSION of baseEnv), so the CLI reads a Result that runTarget writes here.
 const java=t=>{const d=repoDir(t),repo=path.join(d,'repo'),root=path.join(d,'cache'),data=path.join(root,'repos',m.hash(repo)),session=m.hash('surface');
  for(const [f,s] of Object.entries({'build.gradle':"plugins { id 'java' }",'src/main/java/acme/Foo.java':'package acme; public class Foo { public int price(int n) { return n >= 5 ? 10 : 20; }}',[TEST]:'package acme; public class FooTest {}',
@@ -108,9 +118,11 @@ test('config: MUTAGATE_CONFIG names the project file in place of .mutagate/confi
 });
 test('commands: the dispatched commands, their --help lines, the flags the engine reads, the boolean flags and the environment variables the scripts name are the pinned ones',async()=>{
  const src=read('scripts/mutagate.mjs');
+ assert.deepEqual(src.match(/\bcmd =[^=].*/g),["cmd = args._[0] || 'help',"],'the command is the first word, with no alias');
  assert.deepEqual([...new Set([...src.matchAll(/\bcmd === '(\w+)'/g)].map(x=>x[1]))].sort(),[...Object.keys(USAGE),...INTERNAL].sort(),'a new or removed command');
- const engine=['scripts/mutagate.mjs','scripts/harness.cjs','scripts/copilot.cjs'],read_=engine.flatMap(f=>[...read(f).matchAll(/\bargs\??\.([a-z]\w*)/g)].map(x=>x[1])).filter(x=>x!=='length');
- for(const f of engine)assert.doesNotMatch(read(f),/\]\.includes\(cmd\)|switch ?\(cmd\)|\} ?= ?args\b|\bargs\??\.?\[['"`]/,`${f}: a command other than cmd === 'x' or a flag other than args.x`);
+ const code=['scripts/mutagate.mjs',...fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')).map(f=>'scripts/'+f)];
+ const read_=code.flatMap(f=>[...read(f).matchAll(/\bargs\??\.([a-z]\w*)/g)].map(x=>x[1])).filter(x=>!(x in Array.prototype)); // Array.prototype: an array named args (runners.cjs: a tool command)
+ for(const f of code)assert.doesNotMatch(read(f),/\]\.includes\(cmd\)|switch ?\(cmd\)|\} ?= ?args\b|\bargs\??\.?\[['"`]/,`${f}: a command other than cmd === 'x' or a flag other than args.x`);
  assert.deepEqual([...new Set(read_)].sort(),[...FLAGS,...INTERNAL_FLAGS].sort(),'a new or removed flag');
  const scripts=['hook','mutagate',...fs.readdirSync(path.join(root,'scripts')).filter(f=>/\.[mc]js$/.test(f)),...fs.readdirSync(path.join(root,'scripts/adapters')).map(f=>'adapters/'+f)];
  const named=new Set(scripts.flatMap(f=>read('scripts/'+f).match(/\bMUTAGATE_[A-Z][A-Z_]*\b/g)??[]).filter(x=>x!=='MUTAGATE_CP'&&!CONFIG.some(k=>k[3]===x))); // MUTAGATE_CP: a Gradle output marker
@@ -122,18 +134,24 @@ test('commands: the dispatched commands, their --help lines, the flags the engin
 test('exit codes: the CLI, the Target verdicts and their fold are the pinned ones',t=>{
  const d=repoDir(t);
  for(const [args,code] of EXITS){const r=cli(d,[...args,'--repo',path.join(d,'repo')],{PATH:path.dirname(process.execPath)});assert.equal(r.status,code,`${args.join(' ')||'(none)'}: ${r.stderr}`);}
+ put(path.join(d,'repo/test_probe.py'),'def test_x():\n    pass\n');
+ for(const [args,code] of LONE){const r=cli(d,[...args,'--repo',path.join(d,'repo')],{PATH:path.dirname(process.execPath)});assert.equal(r.status,code,`${args.join(' ')}: ${r.stdout}${r.stderr}`);}
  put(path.join(d,'repo/.claude/settings.json'),'{');assert.equal(cli(d,['install','--agent','claude','--repo',path.join(d,'repo')]).status,3,'an infrastructure error: a hook file that is not JSON');
  const c={data:path.join(d,'none')};
  for(const [r,code] of VERDICTS)assert.equal(m.verdict(c,'k',{},r).code,code,JSON.stringify(r));
  assert.equal(m.exitCode(3,{kind:'below',code:1}),1,'a below target gives 1');assert.equal(m.exitCode(1,{kind:'error',code:3}),1,'else the first nonzero code holds');
  assert.deepEqual([doctor.code({checks:[{pass:true},{pass:true,warn:true}]}),doctor.code({checks:[{pass:true},{pass:false}]})],[0,3],'doctor: 0 when each check passes, else 3');
 });
-test('exit codes: run, waive, check and status with a Result, and run with a test that fits more than one Target',async t=>{
- const {d,c}=java(t),reg=await m.register(c,TEST),id=(await m.runTarget(c,m.targetKey(reg.targets[0]),async()=>({raw:RAW}))).survivors[0].id;
+test('exit codes: run, waive, check and status with a Result, and run with a test that fits more than one Target; status --json with no fresh Result; waive --apply',async t=>{
+ const {d,repo,c}=java(t),reg=await m.register(c,TEST),id=(await m.runTarget(c,m.targetKey(reg.targets[0]),async()=>({raw:RAW}))).survivors[0].id;
  const run=a=>cli(d,[...a,'--repo',path.join(d,'repo')],{PATH:path.dirname(process.execPath)},'','scripts/mutagate.mjs');
  for(const [args,code] of SCORED){const a=args.map(x=>x==='ID'?id:x),r=run(a);assert.equal(r.status,code,`${a.join(' ')}: ${r.stdout}${r.stderr}`);}
  const [s]=JSON.parse(run(['status','--json']).stdout),w=JSON.parse(run(['waive',id,'--reason','equivalent']).stdout);
  assert.deepEqual([JSON.parse(run(['run',TEST,'--sync','--json']).stdout).schema,['target','file','tests','result'].filter(k=>!(k in s)),s.result?.schema,Object.keys(w)],[1,[],1,['id','target','reason','by','at']],'the Result in run --sync --json and status --json; the waiver of waive');
+ await m.register(c,'src/test/java/FooTest.java','one.Foo'); // a Target with no fresh Result; registered here, so no worker runs it
+ assert.equal(JSON.parse(run(['status','--json']).stdout).find(x=>x.target==='one.Foo').result,null,'status --json: result null with no fresh Result');
+ const applied=JSON.parse(run(['waive',id,'--reason','equivalent','--apply']).stdout);
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(repo,'.mutagate/waivers.json'),'utf8')),{schema:1,waivers:[applied]},'waive --apply writes the waiver file');
 });
 test('exit codes: a signal after a tool started exits 128+signo',{skip:!posix},async t=>{
  const d=tmp(t),ready=path.join(d,'ready'),tool=`require('node:fs').writeFileSync(${JSON.stringify(ready)},'');setInterval(()=>{},1000);`;
@@ -155,9 +173,16 @@ test('environment: the cache root and MUTAGATE_NODE for the entry points',{skip:
  fs.writeFileSync(fake,'#!/bin/sh\necho fake "$@"\n',{mode:0o755});
  for(const [f,args,out] of [['scripts/mutagate',['version'],'version'],['scripts/hook',['Stop'],'hook Stop']]){const x=spawnSync('sh',[path.join(root,f),...args],{encoding:'utf8',env:baseEnv(d,{MUTAGATE_NODE:fake})});assert.equal(x.stdout,`fake ${path.join(root,'scripts/mutagate-hook.cjs')} ${out}\n`,f);}
 });
+test('environment: ARCMUTATE_LICENCE or arcmutate-licence.txt in the repo root make kotlinTier auto use Tier A',t=>{
+ const d=repoDir(t),repo=path.join(d,'repo'),tier=env=>JSON.parse(cli(d,['detect','--repo',repo],env,'','scripts/mutagate.mjs').stdout).kotlinTier,none={ARCMUTATE_LICENCE:undefined};
+ put(path.join(repo,'build.gradle.kts'),'');put(path.join(repo,'src/main/kotlin/Foo.kt'),'class Foo\n');
+ assert.deepEqual([tier(none),tier({ARCMUTATE_LICENCE:'key'})],['B','A']);
+ put(path.join(repo,'arcmutate-licence.txt'),'key');assert.equal(tier(none),'A');
+});
 test('result format: schema 1 with the pinned required fields and enums',()=>{
  const s=JSON.parse(read('references/result-schema.json')),p=s.properties;
  assert.deepEqual({schema:p.schema.const,title:s.title,required:s.required,survivor:p.survivors.items.required,status:p.status.enum,language:p.language.enum,runner:p.runner.enum},RESULT);
+ assert.equal(crypto.createHash('sha256').update(read('references/result-schema.json').replaceAll('\r\n','\n')).digest('hex'),RESULT_SHA256,'a change of the result schema');
 });
 test('result format: normalize gives schema 1, the pinned fields and Survivor ids; a waiver applies only with its id, its target and a reason',t=>{
  const {repo,c}=java(t),target=m.resolveTargets(c,TEST).targets[0],r=m.normalize(RAW,c,target);
@@ -187,9 +212,10 @@ test('config: a config file whose JSON is not an object is invalid, as one that 
 });
 test('unknown config key: check and doctor name it with the exit code they give without it; hooks say nothing',t=>{
  const d=repoDir(t),repo=path.join(d,'repo'),file=path.join(repo,'.mutagate/config.json'),line=`unknown config key: treshold in ${file}`,env={PATH:path.dirname(process.execPath)};
- const runs=()=>({check:cli(d,['check','--repo',repo],env),json:cli(d,['check','--json','--repo',repo],env),doctor:cli(d,['doctor','--json','--repo',repo],env),
+ const runs=()=>({check:cli(d,['check','--repo',repo],env),json:cli(d,['check','--json','--repo',repo],env),doctor:doctorRun(d,env),
   start:spawnSync('sh',[path.join(root,'scripts/hook'),'SessionStart'],{input:JSON.stringify({cwd:repo,session_id:'s',hook_event_name:'SessionStart'}),encoding:'utf8',env:baseEnv(d)})});
  const before=runs();put(file,'{"treshold":0.5}');const after=runs();
+ assert.equal(before.doctor.status,0,'doctor with only the configuration checks: '+before.doctor.stderr);
  for(const k of ['check','json','doctor','start'])assert.equal(after[k].status,before[k].status,`${k} exit code`);
  assert.equal(after.check.stdout,`mutagate: ${line}\n${before.check.stdout}`);
  assert.deepEqual(JSON.parse(after.json.stdout).warnings,[`mutagate: ${line}`]);
