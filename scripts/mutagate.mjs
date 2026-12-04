@@ -240,8 +240,8 @@ export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move t
 export function extractPaths(p) {
   const input = p.tool_input || {},
     out = [input.file_path, input.filePath, input.path].filter(x => typeof x === 'string');
-  if (p.tool_name === 'apply_patch')
-    for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
+  if (p.tool_name === 'apply_patch' || p.tool_name === 'patch') // OpenCode sends the patch of apply_patch and patch in patchText (#81)
+    for (const m of String(input.command || input.patchText || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
 const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
@@ -675,7 +675,7 @@ export async function handleHook(c, p, event, raw = p) {
     const waiver = extractPaths(p).some(f => safePath(c.repo, f) === path.join(c.repo, '.mutagate/waivers.json'));
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
-    const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
+    const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.patchText || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
     return { confirm: `Waivers require human approval. Proposed: ${proposed}. Edit .mutagate/waivers.json manually.` };
   }
   if (event === 'SessionStart') {

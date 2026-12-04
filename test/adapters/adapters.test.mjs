@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import * as m from '../../scripts/mutagate.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),until=async f=>{for(let i=0;i<500&&!f();i++)await sleep(10);assert.ok(f());};
 async function setup(t,name,rel=false,prepare=()=>{}) {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-adapter-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -39,6 +40,22 @@ test('OpenCode maps arguments, blocks waivers, appends context and reprompts; an
  fs.rmSync(hold('mutate'));await until(()=>sent('async zap.test.ts').length);out();await gate;
  assert.deepEqual(sent('async zap.test.ts'),[{id:'s',noReply:true}]); // the gate ended first and its block prompt is not out yet: the report still starts no reply of its own
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).tool_input.filePath,'.mutagate/waivers.json');
+});
+test('OpenCode apply_patch and patch (the patch in patchText, as OpenCode 1.18.30 sends it): the payload of the adapter registers the test file of the patch and the engine denies a patch on .mutagate/waivers.json (#81)',async t=>{
+ const {dir,calls,mod}=await setup(t,'opencode'),hooks=await mod.Mutagate({directory:dir,client:{session:{}}}),old={...process.env},root=path.join(dir,'cache');
+ t.after(()=>{for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old);});
+ for(const k of Object.keys(process.env))if(/^(MUTAGATE_|CLAUDE_|CODEX_|COPILOT_)/.test(k))delete process.env[k];process.env.CLAUDE_PLUGIN_DATA=root;fs.mkdirSync(path.join(root,'repos'),{recursive:true});fs.writeFileSync(path.join(root,'repos/.pruned'),'');
+ const put=(f,s)=>{fs.mkdirSync(path.dirname(path.join(dir,f)),{recursive:true});fs.writeFileSync(path.join(dir,f),s);};put('src/main/java/acme/Foo.java','package acme; public class Foo { public int price(int n) { return n >= 5 ? 10 : 20; }}');put('src/test/java/acme/FooTest.java','package acme; public class FooTest {}');put('build.gradle',"plugins { id 'java' }");
+ const patch=(verb,file,body)=>`*** Begin Patch\n*** ${verb} File: ${file}\n${body}\n*** End Patch`,sent=(event,session)=>fs.readFileSync(calls,'utf8').trim().split('\n').find(l=>JSON.parse(l).hook_event_name===event&&JSON.parse(l).session_id===session);
+ for(const tool of ['apply_patch','patch']){
+  fs.rmSync(calls,{force:true});const sessionID='s-'+tool;
+  await hooks['tool.execute.after']({tool,sessionID,callID:'c',args:{patchText:patch('Update','src/test/java/acme/FooTest.java','@@\n-package acme; public class FooTest {}\n+package acme; public class FooTest { }')}},{output:''});
+  const post=sent('PostToolUse',sessionID);assert.equal((await m.runHook(['hook','PostToolUse'],post,process.env)).code,0);
+  assert.deepEqual(Object.values(m.state(m.context({},JSON.parse(post))).targets).map(x=>[x.target,x.tests]),[['acme.Foo',['src/test/java/acme/FooTest.java']]],tool+' registers the Target of the test file in the patch');
+  await assert.rejects(hooks['tool.execute.before']({tool,sessionID,callID:'c'},{args:{patchText:patch('Add','.mutagate/waivers.json','+{}')}}),/human approval/); // the fake CLI denies every PreToolUse; the engine decides below
+  const pre=await m.runHook(['hook','PreToolUse'],sent('PreToolUse',sessionID),process.env);assert.equal(pre.code,0);
+  assert.equal(JSON.parse(pre.stdout).hookSpecificOutput?.permissionDecision,'deny',tool+' on waivers.json is denied');assert.match(JSON.parse(pre.stdout).hookSpecificOutput.permissionDecisionReason,/Add File: \.mutagate\/waivers\.json/);
+ }
 });
 test('Pi maps session and tool inputs, blocks waivers, injects reports; an async report with wake starts a turn when idle, not while the Stop gate runs (#34)',async t=>{
  const {dir,calls,mod}=await setup(t,'pi'),handlers={},messages=[],prompts=[],hold=e=>path.join(dir,'hold-'+e);
