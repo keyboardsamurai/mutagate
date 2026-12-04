@@ -157,7 +157,7 @@ const PROFILES = {
     main: (file, mainRoots) => /(^|\/)src\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
     // src/calc/tests.rs -> calc; src/tests.rs -> src/lib.rs or src/main.rs: the one that exists, else that declares mod tests;
     stem: (test, files = [], read) => { const at = s => test.replace(/tests\.rs$/, s + '.rs'), root = ['lib', 'main'].filter(s => files.includes(at(s)));
-      const own = /(^|\/)src\/tests\.rs$/.test(test) && (root[1] ? root.filter(s => /^[^/]*\bmod\s+tests\s*;/m.test(read(at(s)))) : root);
+      const own = /(^|\/)src\/tests\.rs$/.test(test) && (root[1] ? root.filter(s => /^[^/\n]*\bmod\s+tests\s*;/m.test(read(at(s)))) : root);
       return own?.length === 1 ? own[0] : stemOf(/(?:^|\/)(?:tests|mod|main)\.rs$/.test(test) ? test.replace(/\/[^/]+$/, '.rs') : test); },
     name: (target) => baseName(target.replace(/\/mod\.rs$/, '.rs')), // src/calc/mod.rs -> calc
     local: 'module',

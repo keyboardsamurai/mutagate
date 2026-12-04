@@ -463,7 +463,9 @@ test('the Rust test-code checks stay linear: many #[ in a test item, many ranges
   // JSON in a string literal that goes on after the line-end \ (also with CRLF): no " may scan to the line end and fail.
   const json = eol => 'pub fn f() -> &\'static str {\n    "' + '{\\"key\\": \\"value\\"}, '.repeat(10000) + '\\' + eol + '\n    "\n}\n';
   for (const [name, f] of [['ownTests', () => languages.ownTests('src/a.rs', hashes)], ['testOnly', () => languages.testCode('src/a.rs', tests)], ['inline', () => languages.inline('src/a.rs', quotes)],
-    ['inline, JSON line', () => languages.inline('src/a.rs', json(''))], ['inline, JSON line, CRLF', () => languages.inline('src/a.rs', json('\r'))]]) {
+    ['inline, JSON line', () => languages.inline('src/a.rs', json(''))], ['inline, JSON line, CRLF', () => languages.inline('src/a.rs', json('\r'))],
+    // src/tests.rs with src/lib.rs and src/main.rs reads both for mod tests;: no line start may scan past its line end
+    ['stem, 60 KB of newlines', () => languages.PROFILES.rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => '\n'.repeat(60000))]]) {
     const ms = time(f);
     assert.ok(ms < 200, `${name}: ${ms} ms`);
   }
