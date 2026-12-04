@@ -461,7 +461,9 @@ async function cargoRunner(c, t, dir, opts) {
   if (excluded && !(await listed('--list-files', '--no-config')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
   if (!excluded && (t.tests.includes(t.file) || L.ownTests(t.file, src).length)) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`), { unscored: true });
   const choices = state(c).choices;
-  if (!excluded && !t.tests.some(x => L.named(x, t.target) || [t.target, t.file].includes(choices[x]))) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and ${test} matches it only as ${/(^|\/)src\/tests\.rs$/.test(test) ? 'its crate root' : 'the one source file of its crate'}; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
+  // No test names it or chose it: a test with no choice got it by the fallback rule; a test whose choice is another file names no rule.
+  const fallback = t.tests.find(x => !choices[x]), how = fallback ? `${fallback} matches it only as ${/(^|\/)src\/tests\.rs$/.test(fallback) ? 'its crate root' : 'the one source file of its crate'}` : 'no test names it or chose it with --target';
+  if (!excluded && !t.tests.some(x => L.named(x, t.target) || [t.target, t.file].includes(choices[x]))) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and ${how}; name the file that the tests check with mutagate run ${fallback ?? test} --target <file>`), { unscored: true });
   return { raw: [] };
 }
 return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoRunner };

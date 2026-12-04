@@ -263,7 +263,9 @@ test('B1: 0 mutants is no pass for a Target that no test names: the one source f
   const unnamed = (test, how) => [`src/lib.rs has no code that cargo-mutants can mutate, and ${test} matches it only as ${how}; name the file that the tests check with mutagate run ${test} --target <file>`, true];
   assert.deepEqual(await go(lib), unnamed('tests/calc.rs', 'the one source file of its crate'), 'src/calc.rs dropped: the fallback Target');
   assert.deepEqual(await go(of(['src/tests.rs'])), unnamed('src/tests.rs', 'its crate root'));
-  assert.deepEqual(await go(lib, { choice: 'src/calc.rs' }), unnamed('tests/calc.rs', 'the one source file of its crate'), 'a choice of another file');
+  // A stored choice of another file (the old Target keeps the test): no rule is certain, so the text names none.
+  assert.deepEqual(await go(lib, { choice: 'src/calc.rs' }), ['src/lib.rs has no code that cargo-mutants can mutate, and no test names it or chose it with --target; name the file that the tests check with mutagate run tests/calc.rs --target <file>', true], 'a choice of another file');
+  assert.deepEqual(await go(of(['tests/calc.rs', 'src/tests.rs']), { choice: 'src/calc.rs' }), unnamed('src/tests.rs', 'its crate root'), 'the test with no choice names the rule');
   assert.deepEqual(await go(lib, { choice: 'src/lib.rs' }), { raw: [] }, 'chosen with --target');
   assert.deepEqual(await go(of(['tests/lib.rs'])), { raw: [] }, 'named by its stem: a constants-only Target');
   assert.deepEqual(await go(of(['tests/calc.rs', 'tests/lib_edges.rs'])), { raw: [] }, 'one of its tests names it (prefix)');
