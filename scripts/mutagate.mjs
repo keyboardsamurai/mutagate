@@ -10,12 +10,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const runtimeRequire = createRequire(import.meta.url);
+const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O at load
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
   ROOT = path.dirname(HERE);
 export const VERSION = '0.9.5';
 export const DEFAULTS = {
   schema: 1, mode: 'gate', threshold: .8, maxSurvivors: 10, maxRounds: 2, runBudgetSec: 300, gateBudgetSec: 120, gateWaitSec: 60,
-  countNoCoverage: true, gateSecondaries: false, languages: ['java', 'kotlin', 'python', 'typescript', 'go', 'csharp'], testGlobs: [], mainRoots: [],
+  countNoCoverage: true, gateSecondaries: false, languages: Object.keys(languages.PROFILES), testGlobs: [], mainRoots: [],
   exclude: [ '**/generated/**', '**/build/**' ], javaRunner: 'standalone', kotlinTier: 'auto', goRunner: 'auto', goTags: '', allowAgentWaivers: false, copilotCloud: false
 };
 export const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
@@ -116,34 +117,73 @@ export function state(c) {
 }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 // Holders touch the lock every 10 s; a lock is abandoned when that heartbeat is over 60 s old or its pid is dead.
-const owner = p => { try { return json(p); } catch { return {}; } }, dead = o => !!o.pid && !alive(o.pid);
+// owner: the pid and token of a lock file; {} for a file with none; null for no file, and a read of no file never breaks a lock.
+const owner = p => { try { return Object(JSON.parse(read(p))); } catch (e) { return e.code === 'ENOENT' ? null : {}; } }, dead = o => !!o?.pid && !alive(o.pid);
 const abandoned = (p, o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false })) => !!st && (Date.now() - st.mtimeMs > 60000 || dead(o));
+// A lock file appears with its pid and token in one step, as a hard link to the private file of the lock call: no reader sees it empty.
+// ponytail: with no hard links (FAT, some network shares) it is 'wx', then the write, and the file is empty between the two (ADR-0023).
+// Ceiling: a kill, a sleep or a stop between the two can give two holders. No upgrade path known: such a filesystem has no atomic exclusive create with content.
+const create = (p, mine, body) => { try { fs.linkSync(mine, p); return true; } catch (e) { if (e.code === 'EEXIST') return false; }
+  try { const fd = fs.openSync(p, 'wx', 0o600); try { fs.writeFileSync(fd, body); } finally { fs.closeSync(fd); } return true; } catch (e) { if (e.code !== 'EEXIST') throw e; return false; } };
+// A break lock is abandoned only when its pid is dead, never by its age: its holder can stop for any time and is still the only one
+// that removes p. A break lock with no pid (an empty file, so no hard links) is abandoned when it is over 60 s old.
+const abandonedBreak = (b, o) => dead(o) || !!o && !o.pid && abandoned(b, o);
+const pause = ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }; // a sleep with no await
+// Takes <p>.break with no wait: gives the function that removes it, or null. Only its holder removes p, a breaker and a release
+// alike, so p does not change between the read and the remove of its holder. An abandoned break lock goes the same way, under its own break lock.
+function breakLock(p, mine, body) {
+  const b = p + '.break';
+  while (true) {
+    if (create(b, mine, body)) return () => { try { fs.unlinkSync(b); } catch {} };
+    const o = owner(b), un = abandonedBreak(b, o) && breakLock(b, mine, body);
+    if (!un) return null;
+    try { const n = owner(b); if (n && n.token === o.token && abandonedBreak(b, n)) fs.rmSync(b, { force: true }); } finally { un(); } // the token: the file that was judged before
+  }
+}
 async function lock(p, budget = 5000) {
   mkdir(path.dirname(p));
-  const end = Date.now() + budget, token = crypto.randomUUID();
-  let seen = {}, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
-  while (true) {
-    try {
-      const fd = fs.openSync(p, 'wx', 0o600);
-      fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, token }));
-      fs.closeSync(fd);
-      const beat = setInterval(() => { try { fs.utimesSync(p, new Date(), new Date()); } catch {} }, 10000); beat.unref();
-      return () => { clearInterval(beat); try { if (owner(p).token === token) fs.unlinkSync(p); } catch {} };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      // Only the waiter holding <lock>.break removes an abandoned lock, and only while the lock still holds the token it saw.
-      // Timers do not count system sleep, so after a wake a live holder heartbeats up to 10 s late: break a live pid's
-      // lock only after this waiter saw its mtime unchanged for 15 s of monotonic time (half its budget if shorter).
-      const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now();
-      if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, at: now };
-      const unbreak = abandoned(p, o, st) && (dead(o) || now - seen.at >= Math.min(15000, budget / 2)) && await lock(p + '.break', 0);
-      if (unbreak) { try { const n = owner(p); if (n.token === o.token && abandoned(p, n)) fs.rmSync(p, { force: true }); } finally { unbreak(); } continue; }
-      if (
-        Date.now() >= end) return null;
+  const end = Date.now() + budget, token = crypto.randomUUID(), mine = `${p}.${token}`, body = JSON.stringify({ pid: process.pid, token });
+  const drop = () => { try { fs.unlinkSync(mine); } catch {} };
+  // seen: the mtime that this waiter watches (NaN: none yet), its last poll (at) and the watched time (sum).
+  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
+  try {
+    for (let first = true; ; first = false) {
+      // The lock file gets the mtime of the private file: write that file, later touch it, right before each try.
+      if (first) fs.writeFileSync(mine, body, { mode: 0o600 }); else fs.utimesSync(mine, new Date(), new Date());
+      if (create(p, mine, body)) {
+        const beat = setInterval(() => { try { fs.utimesSync(p, new Date(), new Date()); } catch {} }, 10000); beat.unref();
+        // Release removes the lock under <p>.break, and only while it holds its own token. A release or a breaker before this one
+        // holds .break for a few syscalls: try for 1 s, then leave the lock file (abandoned when this process ends, else after 60 s).
+        return () => {
+          clearInterval(beat);
+          try {
+            let un; for (let tries = 500; !(un = breakLock(p, mine, body)) && tries--;) pause(2);
+            if (un) try { if (owner(p)?.token === token) fs.unlinkSync(p); } finally { un(); }
+          } catch {}
+          drop();
+        };
+      }
+      // Only the holder of <p>.break removes an abandoned lock, and only while the lock still holds the token this waiter saw.
+      // A live pid's lock goes only after 15 s of watched time with its mtime unchanged. Each poll adds the time since the last
+      // one, at most 1 s, so a system sleep or a stop of this waiter adds at most 1 s, whether the clock counts sleep (macOS) or
+      // not (Linux). A live holder touches the lock at most 10 s of run time after a wake (ADR-0023). After its budget a waiter
+      // breaks nothing; only its first try breaks the lock of a dead pid (the prune: budget 0). A shorter budget gets no lock.
+      const o = owner(p), st = fs.statSync(p, { throwIfNoEntry: false }), now = performance.now(), late = Date.now() >= end;
+      if (st?.mtimeMs !== seen.m) seen = { m: st?.mtimeMs, sum: 0 }; else seen.sum += Math.min(now - seen.at, 1000);
+      seen.at = now;
+      const unbreak = (first || !late) && !!o && abandoned(p, o, st) && (dead(o) || seen.sum >= 15000) && breakLock(p, mine, body);
+      if (unbreak) {
+        try {
+          const n = owner(p);
+          if (n && n.token === o.token && abandoned(p, n)) { fs.rmSync(p, { force: true }); if (dead(n) && /^[\w-]+$/.test(n.token)) fs.rmSync(`${p}.${n.token}`, { force: true }); } // and the private file of a dead holder
+        } finally { unbreak(); }
+        continue;
+      }
+      if (late) { drop(); return null; }
       await sleep(wait);
       wait = Math.min(25, wait * 2);
     }
-  }
+  } catch (e) { drop(); throw e; }
 }
 export async function updateState(c, fn) {
   const release = await lock(c.stateFile + '.lock');
@@ -164,21 +204,14 @@ export function trace(c, event, fields = {}) {
       '\n'); } catch {}
 }
 
-const TESTS = ['**/src/test/**/*.{java,kt}', '**/*{Test,Tests,Spec,IT}.{java,kt,cs}', '**/*_test.go', '**/test_*.py', '**/*_test.py', '**/tests/**/*.py',
-  '**/*.{test,spec}.{ts,tsx,js,jsx}', '**/__tests__/**'
-];
-export function isTest(file, cfg = DEFAULTS) { file = slash(file); return (cfg.testGlobs.length ? cfg.testGlobs : TESTS).some(g => glob(g).test(file)); }
-const SUPPORT = /(^|\/)(conftest|__init__)\.py$/; // never registered as runnable tests
+export function isTest(file, cfg = DEFAULTS) { return languages.isTest(slash(file), cfg.testGlobs); }
 export const files = (repo, cfg = DEFAULTS) => runtimeRequire('./inputs.cjs').files(repo, cfg.exclude);
-export const language = (p) => p.endsWith('.kt') ? 'kotlin' : p.endsWith('.java') ? 'java' : p.endsWith('.py') ? 'python' : p.endsWith('.go') ? 'go' : p.endsWith('.cs') ? 'csharp' : 'typescript';
-export const RUNNER = { java: 'pitest', kotlin: 'pitest', python: 'mutmut', typescript: 'stryker', go: 'gomutants', csharp: 'stryker-net' };
-const CONFIG = /(^|\/)(?:[\w.-]+\.config\.[cm]?[jt]sx?|(?:Global)?Usings\.cs|jest\.setup\.[jt]s)$/;
-const GENERATED = /(?:\.pb\.go|_gen\.go|(?:^|\/)zz_generated[^/]*\.go|(?:^|\/)mock_[^/]*\.go|_mock\.go|\.Designer\.cs|\.g\.cs|\.g\.i\.cs|(?:^|\/)Migrations\/[^/]*\.cs)$/;
-const pkg = (s) => s.match(/^\s*package\s+([\w.]+)/m)?.[1] || '';
+export const language = languages.language; // undefined when no Language profile owns the extension
+export const RUNNER = languages.RUNNER;
 export function moduleRoot(repo, file) {
   let d = path.dirname(path.resolve(repo, file));
   while (d !== repo) {
-    if (['build.gradle', 'build.gradle.kts', 'pom.xml', 'go.mod'].some(f => exists(path.join(d, f))) || fs.readdirSync(d).some(f => f.endsWith('.csproj'))) return d;
+    if (languages.isModule(d)) return d;
     const next = path.dirname(d);
     if (next === d) break;
     d = next;
@@ -189,58 +222,14 @@ export function resolveTargets(c, test, explicit) {
   const abs = safePath(c.repo, test);
   if (!abs || !fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) throw usageError('test file is missing, not a file or outside repository');
   test = slash(path.relative(c.repo, abs));
-  if (!isTest(test, c.config) || SUPPORT.test(test)) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const lang = language(test),
-    src = read(abs), inTestProject = lang === 'csharp' ? runtimeRequire('./dotnet.cjs').inTestProject(c.repo) : () => false, // never a test project file as the target
-    all = files(c.repo, c.config).filter(f => (language(f) === lang || ['java', 'kotlin'].includes(lang) && /\.(java|kt)$/.test(f)) && !isTest(f, c.config) && !GENERATED.test(f) && !inTestProject(f)), source = runtimeRequire('./inputs.cjs').read; // '' for a file mutagate cannot read
-  const mod = moduleRoot(c.repo, test),
-    stem = path.basename(test).replace(/\.(java|kt|py|tsx?|jsx?|go|cs)$/, '').replace(/(?:Integration)?(?:Tests?|Spec|IT)$/, '').replace(/^test_/, '').replace(/_test$/, '').replace(
-      /\.(test|spec)$/, '');
-  const candidates = all.flatMap(file => {
-    if (!['java', 'kotlin'].includes(lang)) return [{ file, target: file }];
-    const body = source(path.join(c.repo, file)),
-      names = [...body.matchAll(/\b(?:class|interface|object)\s+([A-Za-z_$][\w$]*)/g)].map(m => m[1]);
-    return [...new Set(names.length ? names : [path.basename(file).replace(/\.(java|kt)$/, '')])].map(name => ({
-      file, target: [pkg(body), name].filter( Boolean).join('.')
-    }));
-  });
-  const imports = [...src.matchAll(/(?:^\s*import\s+([\w.]+)|^\s*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
-    .flatMap(m => m[2] ? [m[2], ...(m[3] ?? m[4]).split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n)] : [m[1] || m[5]]); // ponytail: relative from . import x stays unresolved
-  const main = candidates.filter(x => ['java', 'kotlin'].includes(lang) ? /(^|\/)src\/main\//.test(x.file) || c.config.mainRoots.some(r => x.file.startsWith(r +
-    '/')) : true);
-  const jvm = ['java', 'kotlin'].includes(lang), simple = x => jvm ? x.target.split('.').at(-1) : path.basename(x.file).replace(/\.\w+$/, ''), near = x => pkg(source(path.join(c.repo, x.file))) === pkg(src) && path.resolve(c.repo, x.file).startsWith(mod + path.sep),
-    pre = main.filter(x => jvm ? stem.startsWith(simple(x)) : ['_', '.'].some(b => stem.startsWith(simple(x) + b))); // non-JVM: test_api_unit.py -> api.py at a word boundary
-  let primary = main.filter(x => simple(x) === stem);
-  if (!primary.length && jvm && stem) primary = main.filter(x => simple(x).startsWith(stem)); // ponytail: prefix guess; exact match still wins
-  // FooSmokeTest -> Foo: longest local prefix.
-  if (!primary.length && pre.length) { const set = [x => !jvm && path.dirname(x.file) === path.dirname(test), near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => simple(x).length)); primary = set.filter(x => simple(x).length === max); }
-  if (jvm) {
-    const local = primary.filter(near);
-    if (local.length) primary = local;
-  } else {
-    const alongside = primary.filter(x => path.dirname(x.file) === path.dirname(test));
-    if (alongside.length) primary = alongside;
-  }
-  const siblings = main.filter(x => path.dirname(x.file) === path.dirname(test) && /\.(py|tsx?|jsx?|go|cs)$/.test(x.file));
-  if (!primary.length && lang === 'go' && siblings.length === 1) primary = siblings; // Go tests are package-scoped: a lone source file is the target.
-  const chosen = explicit || state(c).choices[test];
-  if (chosen) primary = main.filter(x => x.target === chosen || x.file === chosen);
-  if (chosen && !primary.length) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
-  if (primary.length !== 1) {
-    const candidates = (primary.length ? primary : (jvm ? main.filter(x => x.target.split('.').slice(0, -1).join('.') === pkg(src)) : lang === 'csharp' ? main : siblings).slice(0, 10)).map(x => x.target);
-    return { test, ambiguous: true, candidates,
-      message: `mutagate: target unresolved for ${test}. Candidates: ${candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
-  }
-  const secondary = ['go', 'csharp'].includes(lang) ? [] : main.filter(x => x.file !== primary[0].file && imports.some(i => i === x.target || (i.startsWith('.') ? path.resolve(path.dirname(abs), i).replace(/\.(tsx?|jsx?)$/, '') === path.resolve(c.repo, x.file).replace(/\.(tsx?|jsx?)$/, '') : x.file.replace(/\.py$/, '').replaceAll('/', '.') === i
-  )));
-  return {
-    test,
-    targets: [primary[0], ...secondary].map((x, i) => ({
-      ...x, language: language(x.file), module: slash(path.relative(c.repo, mod)), tests: [ test ],
-      testNames: [ ['java', 'kotlin'].includes(lang) ? [pkg(src), path.basename(test).replace(/\.(java|kt)$/, '')].filter(Boolean).join('.') : test ],
-      secondary: i > 0
-    }))
-  };
+  if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
+  if (!isTest(test, c.config) || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
+  const src = read(abs), chosen = explicit || state(c).choices[test], r = languages.resolve({ test, files: files(c.repo, c.config), config: c.config, chosen,
+    read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) });
+  if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
+  if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
+    message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
+  return { test, targets: r.targets };
 }
 export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
 export function extractPaths(p) {
@@ -250,7 +239,7 @@ export function extractPaths(p) {
     for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
-const implementation = ['mutagate.mjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'].map(f => path.join(HERE, f)), references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f));
+const implementation = ['mutagate.mjs', 'languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'].map(f => path.join(HERE, f)), references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f));
 export function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs');
   return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, c.config, files.map(f => [f, fileDigest(path.join(c.repo,f))])])); }
 // The stat keys of every file that fingerprint hashes (inputs.cjs stamp); only runTarget takes them, never a plain hook call.
@@ -270,9 +259,9 @@ export function buildRunning(c) {
 // Drop unresolved warnings for deleted tests.
 const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1]; return !f || exists(path.join(c.repo, f)); });
 // Edited files without targets: hints, not obligations.
-const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !CONFIG.test(f) && !(f.endsWith('.cs') && runtimeRequire('./dotnet.cjs').inTestProject(c.repo)(f)) && !Object.values(s.targets).some(t => t.file === f) && exists(path.join(c.repo, f)));
+const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f) && exists(path.join(c.repo, f)));
   return l.length ? `mutagate: not mutation-tested, no test targets them: ${l.slice(0, 8).join(', ')}${l.length > 8 ? ` (+${l.length - 8} more)` : ''}. Write tests for them to gate them.` : ''; };
-const gone = (c, t) => !exists(path.join(c.repo, t.file));
+const foreign = t => !languages.byId(t.language), gone = (c, t) => foreign(t) || !exists(path.join(c.repo, t.file)); // foreign: a stored Target whose language has no Language profile, of a newer mutagate in the same session state (ADR-0025)
 export function status(c, json) {
   const s = state(c), targets = Object.entries(s.targets).filter(([, t]) => !gone(c, t)).map(([key, t]) => { const { result, running } = verdict(c, key, t); return {
     target: t.target, file: t.file, tests: t.tests, secondary: t.secondary, blocks: t.blocks, stale: !result, in_flight: running,
@@ -404,7 +393,7 @@ export function normalize(raw, c, t, meta = {}) {
     schema: 1,
     target: t.target,
     language: t.language,
-    runner: RUNNER[t.language],
+    runner: languages.byId(t.language)?.resultRunner,
     tests: t.testNames,
     started_at: meta.started_at || new Date().toISOString(),
     duration_ms: meta.duration_ms || 0,
@@ -452,7 +441,7 @@ export function report(r, cfg = DEFAULTS) {
 }
 // Runners live in runners.cjs, loaded on first use.
 let loaded, copilotLoaded, harnessLoaded;
-export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint, targetKey });
+export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
 export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
 export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
@@ -489,8 +478,10 @@ export async function runTarget(c, key, runner) {
           opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
         const tests = t.tests.filter(f => exists(path.join(c.repo, f))); // skip registered tests deleted since; ponytail: JVM class names stay, PIT matches none for them
         if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
+        const run = runner ||
+          runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
         const produced =
-          await (runner || runners()[{ java: 'pit', kotlin: 'pit', python: 'python', go: 'goRunner', csharp: 'dotnetRunner' }[t.language] || 'stryker'])({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)) }, dir, opts); // Drop deleted non-JVM test names.
+          await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)) }, dir, opts); // Drop deleted non-JVM test names.
         result = normalize(produced.raw, c, t, {
           started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
         });
@@ -502,7 +493,7 @@ export async function runTarget(c, key, runner) {
         const kind = e.unscored || e.deleted || killed ? 'unscored' : 'error', cause = kind === 'error' && !e.scopedCopy && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(state(c).edited || []))], log, f => isTest(f, c.config));
         result = {
           schema: 1, target: t.target, language: t.language,
-          runner: e.runner || RUNNER[t.language], tests: t.testNames,
+          runner: e.runner || languages.byId(t.language)?.resultRunner, tests: t.testNames,
           started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
           status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
           threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
@@ -592,9 +583,9 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
     warnings = liveWarnings(c),
     blocks = [];
   let code = 0;
-  if (!hook && !Object.values(state(c).targets).some(t => !t.secondary || c.config.gateSecondaries)) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
+  if (!hook && !Object.values(state(c).targets).some(t => !foreign(t) && (!t.secondary || c.config.gateSecondaries))) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
   for (const [key, original] of Object.entries(state(c).targets)) try { // an exception skips only this target
-    if (gone(c, original)) { await updateState(c, s => { if (s.targets[key] && gone(c, s.targets[key])) delete s.targets[key]; }); continue; }
+    if (gone(c, original)) { if (foreign(original)) trace(c, 'Result', { target: original.target, decision: 'skipped', error: `no Language profile for ${original.language}` }); else await updateState(c, s => { if (s.targets[key] && !foreign(s.targets[key]) && gone(c, s.targets[key])) delete s.targets[key]; }); continue; } // a foreign Target stays for the gate of its newer mutagate
     if (original.secondary && !c.config.gateSecondaries) continue;
     let t = state(c).targets[key]; if (!t) continue;
     const expectedFingerprint = fingerprint(c, t), open = v => ['pending', 'retry'].includes(v.kind);
@@ -665,7 +656,7 @@ export async function handleHook(c, p, event, raw = p) {
     const msgs = await pf.deliveries(c, p);
     const paths = extractPaths(p).map(f => safePath(c.repo, f)).filter(Boolean).map(f => slash(path.relative(c.repo, f)));
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
-    const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && /\.(java|kt|py|tsx?|jsx?|go|cs)$/.test(f) && !GENERATED.test(f) && !CONFIG.test(f) && c.config.languages.includes(language(f)));
+    const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
     if (src.length) await updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...src])].slice(-200); });
     if (!Object.keys(state(c).targets).length && !paths.some(f => isTest(f, c.config))) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
@@ -685,7 +676,7 @@ export async function handleHook(c, p, event, raw = p) {
     });
     let wake = false;
     const keys = [];
-    for (const file of paths.filter(f => isTest(f, c.config) && !SUPPORT.test(f) && exists(path.join(c.repo, f)))) {
+    for (const file of paths.filter(f => isTest(f, c.config) && language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f)))) {
       let r;
       if (!seen) r = await register(c, file);
       else r = resolveTargets(c, file);
@@ -740,8 +731,7 @@ export async function handleHook(c, p, event, raw = p) {
 }
 export function detect(c) {
   const all = files(c.repo, c.config),
-    languageFound = all.some(f => f.endsWith('.kt')) ? 'kotlin' : all.some(f => f.endsWith('.java')) ? 'java' : all.some(f => f.endsWith('.py')) ? 'python' :
-    all.some(f => f.endsWith('.go')) ? 'go' : all.some(f => f.endsWith('.cs')) ? 'csharp' : all.some(f => /\.[jt]sx?$/.test(f)) ? 'typescript' : null;
+    found = new Set(all.map(languages.watched)), languageFound = languages.DETECT.find(l => found.has(l)) ?? null;
   const buildTool = all.some(f => /build\.gradle(?:\.kts)?$/.test(f)) ? 'gradle' : all.some(f => f.endsWith('pom.xml')) ? 'maven' : exists(path.join(c.repo, 'uv.lock')) ? 'uv' : all.some(f => /(?:^|\/)go\.mod$/.test(f)) ? 'go' : all.some(f => /\.(csproj|sln)$/.test(f)) ? 'dotnet' : exists(path.join(c.repo, 'package.json')) ? 'npm' : languageFound ===
     'python' ? 'pip' : null;
   return {

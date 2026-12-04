@@ -4,14 +4,11 @@
 // the tests are red before mutating (baseline red). Such an error blocks Stop once; any other error fails open.
 const fs = require('node:fs');
 
-const BASELINE_RED = [
-  /did not pass without mutation/, // PIT
-  /failed tests in the initial test run|tests failed in the initial test run/, // StrykerJS
-  /Initial testrun has (?:more than 50% )?failing tests/, // Stryker.NET
-  /Tests don't run cleanly without mutations|failed to collect stats\. runner returned|Failed to run clean test/, // mutmut 2, 3
-  // gomutants wraps every failure of its baseline `go test` ("coverage run failed"), so only a failing test or a test file compile error counts
-  /^--- FAIL: |_test\.go:\d+:\d+: /
-];
+const { PROFILES } = require('./languages.cjs');
+// Runner output lines that report a red baseline, from the Language profiles.
+const BASELINE_RED = [...new Set(Object.values(PROFILES).flatMap(p => p.baselineRed))];
+// A path whose extension is in the `extensions` of a Language profile (not `unwatched`).
+const SOURCE = new RegExp(String.raw`[\w./\\-]+\.(${Object.values(PROFILES).flatMap(p => p.extensions).map(e => e.slice(1)).join('|')})\b`, 'g');
 
 // Returns the line that shows the cause, or '' when the error is not agent-caused. The runner log holds one JSON entry
 // per command; only failing commands count, and only their output, since arguments name the tests anyway.
@@ -27,7 +24,7 @@ function agentCause(message, files = [], log, isTest = () => false) {
   } catch {}
   // Any non-warning line naming a session file or a test-glob match is a cause.
   const cause = text.split('\n').map(l => l.trim()).find((l, i) => BASELINE_RED.some(p => p.test(l)) ||
-    i >= own && (files.some(f => l.includes(f)) || (l.match(/[\w./\\-]+\.(java|kt|py|tsx?|jsx?|go|cs)\b/g) || []).some(isTest)) && !/\bwarning\b|^w: /i.test(l));
+    i >= own && (files.some(f => l.includes(f)) || (l.match(SOURCE) || []).some(isTest)) && !/\bwarning\b|^w: /i.test(l));
   // pytest names the test on a red baseline.
   return (BASELINE_RED.some(p => p.test(cause)) && text.match(/^FAILED \S+::.*/m)?.[0] || cause || '').slice(0, 300);
 }

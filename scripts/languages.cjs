@@ -1,0 +1,207 @@
+'use strict';
+// Language profiles (ADR-0025): what mutagate knows about each language, one profile per language id. The engine asks a file
+// for its language once (`language`) and reads the rest from its profile. A file whose extension no profile owns has
+// no language: no Registration, no Edited file, no Runner.
+// The hook loads this file on every call: no I/O and no require at load (a require inside a function is fine).
+//
+// Profile fields:
+//   extensions     the file extensions the language owns
+//   unwatched      optional: more extensions the language owns; their files can be Targets, never Edited files, not detected
+//   tests          default test globs; isTest uses their union over all profiles, config.testGlobs replaces it
+//   runner         the Runner: the name of its function in runners.cjs
+//   resultRunner   the `runner` value of its Results (references/result-schema.json)
+//   baselineRed    Runner output lines that report a red baseline (errors.cjs)
+//   module         optional: the exact file names that mark a module root (moduleRoot)
+//   moduleSuffix   optional: a file name suffix that marks a module root
+//   support        optional: matches test support files, never registered as runnable tests
+//   config         optional: matches config files, never Edited files
+//   generated      optional: matches generated files, never Targets nor Edited files
+//   inTestProject  optional: (repo) => (file) => true when the file belongs to a test project
+//
+// Target resolution rules (resolve), optional; the defaults in `rules` hold for every profile that omits one:
+//   targets        (file, read) => the Target names a production file declares (default: the file itself)
+//   main           (file, mainRoots) => true when the file is in a production source root (default: all files)
+//   name           (target) => the name that a test stem is compared with (default: the file base name)
+//   prefix         (stem, name) => true when the name prefixes the test stem (FooSmokeTest -> Foo)
+//   guess          optional (stem, name) => true when the name may be the Target although it only starts with the stem
+//   local          'directory' or 'package': which candidates count as local to the test
+//   unresolved     (main, source, siblings) => the candidates listed when no Target resolves
+//   packageScoped  true when a lone source file beside the test is its Target
+//   secondary      false when a test has no Secondary targets
+//   imports        optional (spec, file, test) => true when an import spec of the test names the file
+//   testName       (test, source) => the test name that the Runner gets
+
+const baseName = (file) => file.slice(file.lastIndexOf('/') + 1).replace(/\.\w+$/, '');
+// The package of a JVM (or Go) source; '' when it has none. runners.cjs gets it through the engine.
+const pkg = (source) => source.match(/^\s*package\s+([\w.]+)/m)?.[1] || '';
+
+// Java and Kotlin: a Target is a class (package.Name) in a production source root. PIT mutates both languages, so a
+// Java test can target a Kotlin class and back. Tests sit in a parallel tree (src/test), so local means the same package.
+const jvm = {
+  tests: ['**/src/test/**/*.{java,kt}', '**/*{Test,Tests,Spec,IT}.{java,kt}'],
+  runner: 'pit',
+  resultRunner: 'pitest',
+  baselineRed: [/did not pass without mutation/], // PIT
+  module: ['build.gradle', 'build.gradle.kts', 'pom.xml'],
+  targets: (file, read) => {
+    const source = read(file), names = [...source.matchAll(/\b(?:class|interface|object)\s+([A-Za-z_$][\w$]*)/g)].map(m => m[1]);
+    return [...new Set(names.length ? names : [baseName(file)])].map(name => [pkg(source), name].filter(Boolean).join('.'));
+  },
+  main: (file, mainRoots) => /(^|\/)src\/main\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
+  name: (target) => target.split('.').at(-1),
+  prefix: (stem, name) => stem.startsWith(name),
+  guess: (stem, name) => name.startsWith(stem), // ponytail: prefix guess; exact match still wins
+  local: 'package',
+  unresolved: (main, source) => main.filter(x => x.target.split('.').slice(0, -1).join('.') === pkg(source)),
+  testName: (test, source) => [pkg(source), baseName(test)].filter(Boolean).join('.')
+};
+
+const PROFILES = {
+  java: { ...jvm, extensions: ['.java'] },
+  kotlin: { ...jvm, extensions: ['.kt'] },
+  python: {
+    extensions: ['.py'],
+    tests: ['**/test_*.py', '**/*_test.py', '**/tests/**/*.py'],
+    runner: 'python',
+    resultRunner: 'mutmut',
+    baselineRed: [/Tests don't run cleanly without mutations|failed to collect stats\. runner returned|Failed to run clean test/], // mutmut 2, 3
+    support: /(^|\/)(conftest|__init__)\.py$/,
+    imports: (spec, file) => !spec.startsWith('.') && file.replace(/\.py$/, '').replaceAll('/', '.') === spec // import pkg.mod
+  },
+  typescript: {
+    extensions: ['.ts', '.tsx', '.js', '.jsx'],
+    unwatched: ['.mjs', '.cjs', '.mts', '.cts', '.vue', '.svelte'], // StrykerJS mutates them; .html is left out (an Angular template)
+    tests: ['**/*.{test,spec}.{ts,tsx,js,jsx}', '**/__tests__/**'],
+    runner: 'stryker',
+    resultRunner: 'stryker',
+    baselineRed: [/failed tests in the initial test run|tests failed in the initial test run/], // StrykerJS
+    config: /(^|\/)(?:[\w.-]+\.config\.[cm]?[jt]sx?|jest\.setup\.[jt]s)$/,
+    imports: (spec, file, test) => { // a relative import: './foo', '../lib/foo.js'
+      if (!spec.startsWith('.')) return false;
+      const { posix } = require('node:path'), strip = s => s.replace(/\.(tsx?|jsx?)$/, '');
+      return strip(posix.join(posix.dirname(test), spec).replace(/\/$/, '')) === strip(file);
+    }
+  },
+  go: {
+    extensions: ['.go'],
+    tests: ['**/*_test.go'],
+    runner: 'goRunner',
+    resultRunner: 'gomutants',
+    // gomutants wraps every failure of its baseline `go test` ("coverage run failed"), so only a failing test or a test file compile error counts
+    baselineRed: [/^--- FAIL: |_test\.go:\d+:\d+: /],
+    module: ['go.mod'],
+    generated: /(?:\.pb\.go|_gen\.go|(?:^|\/)zz_generated[^/]*\.go|(?:^|\/)mock_[^/]*\.go|_mock\.go)$/,
+    packageScoped: true, // Go tests are package-scoped: a lone source file is the target.
+    secondary: false
+  },
+  csharp: {
+    extensions: ['.cs'],
+    tests: ['**/*{Test,Tests,Spec,IT}.cs'],
+    runner: 'dotnetRunner',
+    resultRunner: 'stryker-net',
+    baselineRed: [/Initial testrun has (?:more than 50% )?failing tests/], // Stryker.NET
+    moduleSuffix: '.csproj',
+    config: /(^|\/)(?:Global)?Usings\.cs$/,
+    generated: /(?:\.Designer\.cs|\.g\.cs|\.g\.i\.cs|(?:^|\/)Migrations\/[^/]*\.cs)$/,
+    inTestProject: repo => require('./dotnet.cjs').inTestProject(repo),
+    unresolved: (main) => main, // tests and sources sit in different projects: list every production file
+    secondary: false
+  }
+};
+
+const all = Object.values(PROFILES);
+const byExtension = new Map(Object.entries(PROFILES).flatMap(([id, p]) => p.extensions.map(e => [e, id])));
+const byAnyExtension = new Map([...Object.entries(PROFILES).flatMap(([id, p]) => (p.unwatched ?? []).map(e => [e, id])), ...byExtension]);
+const ext = (file) => file.match(/\.\w+$/)?.[0];
+
+// The language id of a path, or undefined when no profile owns its extension ('extensions' or 'unwatched').
+const language = (file) => byAnyExtension.get(ext(file));
+// The language id of a file that mutagate watches (Edited files, detect): its extension is in 'extensions'.
+const watched = (file) => byExtension.get(ext(file));
+const profile = (file) => PROFILES[language(file)];
+// The profile of a language id, or undefined. Only an own key is an id: a stored Target can have any language, also 'constructor'.
+const byId = (id) => Object.hasOwn(PROFILES, id) ? PROFILES[id] : undefined;
+// True when the profile of the file has the pattern `field` (support, config, generated) and it matches the file.
+const matches = (file, field) => !!profile(file)?.[field]?.test(file);
+
+const TESTS = [...new Set(all.flatMap(p => p.tests))];
+let glob;
+// True when the repo-relative path matches the test globs (config.testGlobs, else the default globs of all profiles).
+const isTest = (file, testGlobs = []) => (testGlobs.length ? testGlobs : TESTS).some(g => (glob ??= require('./glob.cjs').glob)(g).test(file));
+
+const modules = [...new Set(all.flatMap(p => p.module ?? []))], suffixes = all.flatMap(p => p.moduleSuffix ?? []);
+// True when dir is a module root: it holds a build file of a profile (an existence check, so the file system decides on
+// case and a broken symlink does not count) or a file that ends with a module suffix (.csproj).
+const isModule = (dir) => {
+  const fs = require('node:fs'), { join } = require('node:path');
+  return modules.some(f => fs.existsSync(join(dir, f))) || fs.readdirSync(dir).some(f => suffixes.some(s => f.endsWith(s)));
+};
+
+// The rules of a profile that omits them: a Target is a file, local means the same directory.
+const rules = {
+  targets: (file) => [file],
+  main: () => true,
+  name: baseName,
+  prefix: (stem, name) => ['_', '.'].some(b => stem.startsWith(name + b)), // test_api_unit.py -> api.py at a word boundary
+  local: 'directory',
+  unresolved: (main, source, siblings) => siblings,
+  secondary: true,
+  testName: (test) => test
+};
+
+// Import specs of a test source: Java/Kotlin and Python imports, Python package members, ES imports and require calls.
+const importsOf = (src) => [...src.matchAll(/(?:^\s*import\s+([\w.]+)|^\s*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
+  .flatMap(m => m[2] ? [m[2], ...(m[3] ?? m[4]).split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n)] : [m[1] || m[5]]); // ponytail: relative from . import x stays unresolved
+
+// Target resolution: the Targets of a test file, from the Repo file list alone. No I/O of its own.
+//   test     repo-relative path of a test file that has a language
+//   files    the Repo file list (repo-relative)      read(file)  source text, '' when unreadable
+//   config   { testGlobs, mainRoots }                 chosen      the explicit or stored Target choice, if any
+//   module   repo-relative module root of the test ('' for the repo root)
+//   exclude  (file) => true for files that are never Targets
+// Returns { targets }, { candidates } when zero or several primaries match, or { unmatched: true } when `chosen`
+// matches no production file.
+function resolve({ test, files, read, config = {}, chosen, module = '', exclude = () => false }) {
+  const { posix } = require('node:path');
+  const p = profile(test), r = { ...rules, ...p }, src = read(test), dir = posix.dirname(test);
+  const { testGlobs = [], mainRoots = [] } = config;
+  // Candidates: production files of the same Runner, never generated (never a test project file as the target).
+  const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f))
+    .flatMap(file => r.targets(file, read).map(target => ({ file, target }))).filter(x => r.main(x.file, mainRoots));
+  const stem = baseName(test).replace(/(?:Integration)?(?:Tests?|Spec|IT)$/, '').replace(/^test_/, '').replace(/_test$/, '').replace(/\.(test|spec)$/, '');
+  const name = x => r.name(x.target), alongside = x => posix.dirname(x.file) === dir,
+    near = x => pkg(read(x.file)) === pkg(src) && (!module || x.file.startsWith(module + '/')),
+    local = r.local === 'package' ? near : alongside, pre = main.filter(x => r.prefix(stem, name(x)));
+  let primary = main.filter(x => name(x) === stem);
+  if (!primary.length && r.guess && stem) primary = main.filter(x => r.guess(stem, name(x)));
+  // FooSmokeTest -> Foo: longest local prefix.
+  if (!primary.length && pre.length) { const set = [local, near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => name(x).length)); primary = set.filter(x => name(x).length === max); }
+  const narrowed = primary.filter(local);
+  if (narrowed.length) primary = narrowed;
+  const siblings = main.filter(alongside);
+  if (!primary.length && r.packageScoped && siblings.length === 1) primary = siblings;
+  if (chosen) primary = main.filter(x => x.target === chosen || x.file === chosen);
+  if (chosen && !primary.length) return { unmatched: true };
+  if (primary.length !== 1) return { candidates: (primary.length ? primary : r.unresolved(main, src, siblings).slice(0, 10)).map(x => x.target) };
+  const imports = r.secondary ? importsOf(src) : [],
+    secondary = main.filter(x => x.file !== primary[0].file && imports.some(i => i === x.target || r.imports?.(i, x.file, test))), testName = r.testName(test, src);
+  return {
+    targets: [primary[0], ...secondary].map((x, i) => ({ ...x, language: language(x.file), module, tests: [test], testNames: [testName], secondary: i > 0 }))
+  };
+}
+
+module.exports = {
+  PROFILES,
+  language,
+  watched,
+  profile,
+  byId,
+  matches,
+  isTest,
+  resolve,
+  pkg,
+  RUNNER: Object.fromEntries(Object.entries(PROFILES).map(([id, p]) => [id, p.resultRunner])),
+  // detect reports the first language of this list that the repo has
+  DETECT: ['kotlin', 'java', 'python', 'go', 'csharp', 'typescript'],
+  isModule
+};
