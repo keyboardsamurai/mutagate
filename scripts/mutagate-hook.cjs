@@ -229,9 +229,10 @@ function resolveTargets(c, test, explicit) {
   if (!isTest(test, c.config) && !languages.ownTests(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
   const chosen = explicit || state(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
     read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
-  if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
+  const inPackage = `the mutation tool runs a test only against the package of its directory`;
+  if (r.unmatched) throw usageError(r.inPackage ? `--target ${chosen} is not in the directory of ${test}: ${inPackage}, so write the test in the directory of its target` : `no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
-    message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
+    message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. ${r.inPackage && !r.candidates.length ? `Write the test in the directory of the code that it tests: ${inPackage}` : `Select with ${cliName(c)} run ${test} --target <target>`}.` };
 
   const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve(opts).targets ?? languages.resolve({ ...opts, chosen: test }).targets ?? [] : []; // with no choice first: a file outside the production roots; then as its own choice: a file that is unresolved with no choice (a build file of another language between it and Cargo.toml)
   return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
