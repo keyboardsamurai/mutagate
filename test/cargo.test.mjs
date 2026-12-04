@@ -135,6 +135,12 @@ test('cargoRunner exit codes: 2 and 3 are results, 4 is a red baseline or a buil
   const b = await build.go(inline).catch(e => e), log = path.join(build.c.repo, 'runner.log');
   assert.equal(b.message, 'cargo-mutants failed (4): cargo build failed in an unmutated tree, so no mutants were tested');
   assert.equal(agentCause(b.message, ['src/lib.rs'], log), '--> src/lib.rs:3:9'); assert.equal(agentCause(b.message, ['src/other.rs'], log), '');
+  // rustc names files relative to the workspace root; below the repo root the message adds their repo-relative form.
+  const sub = fakeCargo(t, { ws: 'rust', code: 4, stderr: 'ERROR cargo build failed in an unmutated tree, so no mutants were tested\n', stdout: 'error[E0308]: mismatched types\n --> a/src/lib.rs:3:9\n --> /home/x/.cargo/registry/dep/src/lib.rs:1:1\n' });
+  sub.put('rust/a/Cargo.toml', '[package]\nname = "a"\n'); sub.put('rust/a/src/lib.rs', 'pub fn a() {}\n');
+  const w = await sub.go({ ...inline, file: 'rust/a/src/lib.rs', target: 'rust/a/src/lib.rs', module: 'rust/a' }).catch(e => e);
+  assert.equal(w.message, 'cargo-mutants failed (4): cargo build failed in an unmutated tree, so no mutants were tested\n--> rust/a/src/lib.rs');
+  assert.equal(agentCause(w.message, ['rust/a/src/lib.rs'], path.join(sub.c.repo, 'runner.log')), '--> rust/a/src/lib.rs');
   // Exit 4 with no outcome files is no pass either.
   await assert.rejects(fakeCargo(t, { code: 4, stderr: 'ERROR cargo build failed in an unmutated tree, so no mutants were tested\n' }).go(inline), /^Error: cargo-mutants failed \(4\): cargo build failed/);
   // The outcome files decide: a failed baseline in outcomes.json is no score, whatever the exit code.
