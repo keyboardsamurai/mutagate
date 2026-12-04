@@ -298,14 +298,16 @@ const rust = {languages: [...m.DEFAULTS.languages, 'rust']};
 const write = (c, f, id = f) => m.handleHook(c, {tool_use_id: id, tool_name: 'Write', tool_input: {file_path: path.join(c.repo, f)}}, 'PostToolUse');
 const LIB = 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn adds() {\n        assert_eq!(add(1, 2), 3);\n    }\n}\n';
 
-test('the Rust hook inline gives the test code: each #[test] function above the first #[cfg(test)], then the rest of the file', () => {
+test('the Rust hook inline gives the test code: each item under #[cfg(test)] or #[test], to the line that closes its body or ends it with ;', () => {
   const ranges = s => languages.inline('src/lib.rs', s);
   assert.deepEqual(ranges('pub fn f() {}\n'), []);
   assert.deepEqual(ranges('// #[test]\nfn f() {}\n#[cfg(not(test))]\nfn g() {}\n'), [], 'a comment and cfg(not(test)) are no tests');
-  assert.deepEqual(ranges(LIB), [[5, 13]]);
+  assert.deepEqual(ranges(LIB), [[5, 12]]);
   const src = 'fn a() {}\n#[test]\n#[should_panic]\nfn t() {\n    let s = "}"; // }\n    let c = \'}\';\n    if true {\n    }\n}\nfn b() {}\n  #[cfg(test)]\nmod tests;\n';
-  assert.deepEqual(ranges(src), [[2, 9], [11, 13]], 'braces in a string, a char and a comment do not end the function');
+  assert.deepEqual(ranges(src), [[2, 9], [11, 12]], 'braces in a string, a char and a comment do not end the function');
   assert.deepEqual(ranges('#[test]\nfn t() { assert!(true); }\nfn b() {}\n'), [[1, 2]], 'a one-line body');
+  assert.deepEqual(ranges('mod util;\n#[cfg(test)]\nmod tests;\npub fn add() {}\n'), [[2, 3]], 'a test module in its own file');
+  assert.deepEqual(ranges('#[cfg(test)]\nuse mockall::{\n    automock,\n};\n#[cfg(test)]\nfn helper() -> u8 {\n    1\n}\npub fn f() {}\n' + LIB), [[1, 4], [5, 8], [14, 21]], 'a use and a helper');
   assert.deepEqual(languages.inline('src/Foo.java', LIB), [], 'a profile without the hook');
 });
 
@@ -387,8 +389,9 @@ test('D2: a write to a committed Rust file registers it as its own test only whe
 test('D2 bounds: a hunk counts when it meets the test code; a deletion counts when its place is inside it', async t => {
   const {c, put, git} = rustRepo(t, rust, true), edits = {
     above: LIB.replace('}\n\n#[cfg', '}\n// x\n#[cfg'), first: LIB.replace('#[cfg(test)]\n', '#[cfg(test)] \n'),
-    goneAbove: LIB.replace('}\n\n#[cfg', '}\n#[cfg'), goneBelow: LIB.replace('mod tests {\n', '')};
-  for (const f of Object.keys(edits)) put(`src/${f}.rs`, LIB);
+    goneAbove: LIB.replace('}\n\n#[cfg', '}\n#[cfg'), goneBelow: LIB.replace('mod tests {\n', ''),
+    mock: '#[cfg(test)]\nuse mockall::automock;\n' + LIB.replace('a + b', 'b + a')};
+  for (const f of Object.keys(edits)) put(`src/${f}.rs`, f === 'mock' ? '#[cfg(test)]\nuse mockall::automock;\n' + LIB : LIB);
   git('add', '.'); git('commit', '-qm', 'base');
   for (const [f, s] of Object.entries(edits)) { put(`src/${f}.rs`, s); await write(c, `src/${f}.rs`); }
   assert.deepEqual(Object.values(m.state(c).targets).map(x => x.file).sort(), ['src/first.rs', 'src/goneBelow.rs']);

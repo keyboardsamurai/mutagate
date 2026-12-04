@@ -127,21 +127,22 @@ const PROFILES = {
     module: ['Cargo.toml'],
     support: /(^|\/)tests\/common\/.*\.rs$/,
     optIn: true,
-    // The test code: from the first #[cfg(test)] line to the end, and each #[test] function above it, from the attribute
-    // to the line that closes its body. ponytail: braces in strings that span lines or in raw strings miscount.
+    // The test code: each item under #[cfg(test)] or #[test], from the attribute to the line that closes its body, or to its
+    // line that ends with ';' (mod tests;, use). ponytail: braces in strings that span lines or in raw strings miscount.
     inline: (source) => {
-      const lines = source.split('\n'), cfg = lines.findIndex(l => /^\s*#\[cfg\(test\)\]/.test(l)), end = cfg < 0 ? lines.length : cfg, ranges = [];
-      for (let i = 0; i < end; i++) {
-        if (!/^\s*#\[test\]/.test(lines[i])) continue;
+      const lines = source.split('\n'), ranges = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (!/^\s*#\[(?:cfg\(test\)|test)\]/.test(lines[i])) continue;
         let j = i, depth = 0, open = false;
-        for (; j < end; j++) {
-          for (const ch of lines[j].replace(/\/\/.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'/g, '')) if (ch === '{') { depth++; open = true; } else if (ch === '}') depth--;
-          if (open && depth <= 0) break;
+        for (; j < lines.length; j++) {
+          const code = lines[j].replace(/\/\/.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'/g, '');
+          for (const ch of code) if (ch === '{') { depth++; open = true; } else if (ch === '}') depth--;
+          if (open ? depth <= 0 : /;\s*$/.test(code)) break;
         }
-        ranges.push([i + 1, Math.min(j, end - 1) + 1]);
+        ranges.push([i + 1, Math.min(j, lines.length - 1) + 1]);
         i = j;
       }
-      return cfg < 0 ? ranges : [...ranges, [cfg + 1, lines.length]];
+      return ranges;
     },
     main: (file, mainRoots) => /(^|\/)src\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
     stem: (test) => stemOf(/(?:^|\/)(?:tests|mod|main)\.rs$/.test(test) ? test.replace(/\/[^/]+$/, '.rs') : test), // src/calc/tests.rs -> calc
