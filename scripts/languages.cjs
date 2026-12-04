@@ -132,7 +132,7 @@ const PROFILES = {
     // ponytail: braces in strings that span lines or in raw strings miscount.
     inline: (source) => {
       const lines = source.split('\n'), ranges = [];
-      if (/^(?:[ \t]*(?:\/\/.*|#!\[.*\])?\r?\n)*[ \t]*#!\[cfg\(test\)\]/.test(source)) return [[1, lines.length]];
+      if (/^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/|#!\[[^\]]*\])*#!\[cfg\(test\)\]/.test(source)) return [[1, lines.length]]; // comments, inner attributes
       for (let i = 0; i < lines.length; i++) {
         if (!/^\s*#\[(?:cfg\(test\)|test)\]/.test(lines[i])) continue;
         let j = i, depth = 0, open = false;

@@ -378,6 +378,8 @@ test('a Rust file is all test code also with a use over several lines (rustfmt) 
   assert.deepEqual(languages.inline('src/inner.rs', inner), [[1, 9]], 'the whole file');
   assert.ok(languages.testCode('src/inner.rs', inner) && languages.testCode('src/inner.rs', inner + '#[test]\nfn t() {}\n'));
   assert.deepEqual(languages.inline('src/lib.rs', 'pub fn f() {}\n#![cfg(test)]\n'), [], 'not below an item');
+  const header = '/*\n * Copyright\n */\n#![allow(\n    unused,\n)]\n#![cfg(test)]\npub fn fixture() -> i32 {\n    18\n}\n';
+  assert.ok(languages.testCode('src/fx.rs', header), 'a /* */ header and a #![..] over several lines');
   const repo = {...TEST_MOD, 'src/checks.rs': multi, 'src/inner.rs': inner, 'tests/checks.rs': '', 'tests/inner.rs': ''};
   for (const test of ['tests/checks.rs', 'tests/inner.rs']) assert.deepEqual(resolve(repo, test), {candidates: ['src/lib.rs', 'src/calc.rs']}, test);
 });
