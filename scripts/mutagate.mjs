@@ -304,32 +304,33 @@ async function discover(c) {
   if (!r || r.created) { if (r) trace(c, 'base', { decision: 'recorded' }); return out; }
   try {
     // all: the Repo file list, once for the look-up and each Registration in it; a file that it drops (exclude, node_modules, a hidden dir) does not count.
-    // real: the path that register stores (a symlink: its target), null outside the repo. A test with the unresolved hint is tried again, after the others.
+    // real: the path that register stores (a symlink: its target), null outside the repo. A test with the unresolved hint is tried again, after the others,
+    // first the one whose hint is oldest (register moves a hint to the end), so that over 20 each one gets its turn.
     const { ref, files: changed, unsure } = runtimeRequire('./base.cjs').changed(c.repo, r.base, carries(c)), s = state(c), on = f => c.config.languages.includes(language(f)),
-      known = new Set(Object.values(s.targets).flatMap(t => t.tests)), warned = new Set(s.warnings.map(unresolved)), text = f => readOrEmpty(path.join(c.repo, f)),
+      known = new Set(Object.values(s.targets).flatMap(t => t.tests)), warned = new Map(s.warnings.map((w, i) => [unresolved(w), i])), text = f => readOrEmpty(path.join(c.repo, f)),
       real = f => { const a = safePath(c.repo, f); return a && slash(path.relative(c.repo, a)); }, ok = f => on(f) && (isTest(f, c.config) ? !languages.matches(f, 'support') : !!languages.profile(f).inline);
     let all, set; const inList = f => (set ??= new Set(all = files(c.repo, c.config))).has(f);
     const cand = [...new Set(changed.filter(ok).map(real))].filter(f => f && !known.has(f) && ok(f) && (isTest(f, c.config) || languages.ownTests(f, text(f)).length > 0) && inList(f)),
       pre = manyHunks(c, cand.filter(f => !isTest(f, c.config)), ref), // one git diff for the files with inline tests, not one each
-      found = cand.filter(f => isTest(f, c.config) || testsChanged(c, f, languages.inline(f, text(f)), ref, pre.get(f))).sort((a, b) => warned.has(a) - warned.has(b)),
+      found = cand.filter(f => isTest(f, c.config) || testsChanged(c, f, languages.inline(f, text(f)), ref, pre.get(f))).sort((a, b) => (warned.get(a) ?? -1) - (warned.get(b) ?? -1)),
       doubt = unsure.filter(f => on(f) && carries(c)(f) && inList(f));
     if (doubt.length) trace(c, 'base', { decision: 'unsure', file: doubt.slice(0, 20), count: doubt.length }); // dirty at the base, not kept (scope): no Registration
-    for (const f of found.slice(0, 20)) try { const x = await register(c, f, undefined, all); trace(c, 'base', { decision: x.ambiguous ? 'unresolved' : 'registered', file: f }); if (x.ambiguous) out.push(x.message); }
+    for (const f of found.slice(0, 20)) try { const x = await register(c, f, undefined, all, true); trace(c, 'base', { decision: x.ambiguous ? 'unresolved' : 'registered', file: f }); if (x.ambiguous) out.push(x.message); }
     catch (e) { trace(c, 'base', { decision: 'error', file: f, error: clean(e.message) }); }
-    const rest = found.slice(20);
+    const rest = found.slice(20).filter(f => !warned.has(f)); // a test with the hint has its line
     if (rest.length) out.push(`mutagate: ${rest.length} more test files changed in this session have no Registration yet: ${rest.slice(0, 8).join(', ')}${rest.length > 8 ? ', ...' : ''}. The next Stop or check registers them, or run ${cliName(c)} run <test>.`);
   } catch (e) { baseError(c, e); }
   return out;
 }
 // The gate of the root Stop, the Copilot agentStop and check: discover first; a hook gate gets its budget less the look-up (ADR-0029 D7) and
-// starts a worker for a pending Target (schedulePending), as no --mutate handler runs a Target that discover registered. The gate output
+// starts a worker for a pending Target that discover registered (found), as no --mutate handler runs it; the Copilot agentStop for each one. The gate output
 // gets each hint line of discover that it does not have (the cap; an unresolved test at the no-targets exit of check).
 export async function rootGate(c, o = {}) {
-  const start = Date.now(), more = await discover(c), g = await gate(c, o.hook ? { ...o, schedulePending: true, budget: (o.budget ?? c.config.gateBudgetSec) - (Date.now() - start) / 1000 } : o),
+  const start = Date.now(), more = await discover(c), g = await gate(c, o.hook ? { ...o, schedulePending: o.schedulePending || 'found', budget: (o.budget ?? c.config.gateBudgetSec) - (Date.now() - start) / 1000 } : o),
     add = text => [text, ...more.filter(l => !text.includes(l))].filter(Boolean);
   return more.length ? { ...g, reason: joinReports(add(g.reason), 1800), report: add(g.report).join('\n'), warnings: [...g.warnings, ...more.filter(l => !g.warnings.includes(l))] } : g;
 }
-export async function register(c, test, explicit, all) {
+export async function register(c, test, explicit, all, found) { // found: discover registers it, and a later Registration clears the mark (rootGate)
   const r = resolveTargets(c, test, explicit, all);
   const id = language(test);
   if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
@@ -359,7 +360,7 @@ export async function register(c, test, explicit, all) {
       s.targets[key] = {
         ...old, ...t, tests, testNames,
         secondary: old ? old.secondary && t.secondary : t.secondary, generation: (old?.generation || 0) + (same ? 0 : 1), changedAt: same ? old.changedAt : Date.now(),
-        blocks: old ?.blocks || 0, rerun_requested: inFlight(c, key)
+        blocks: old ?.blocks || 0, rerun_requested: inFlight(c, key), found: found || undefined
       };
     }
   });
@@ -404,15 +405,15 @@ export function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
-const diffHead = (c, file, ref) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', ref, '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
+const diffHead = (c, file, ref = 'HEAD') => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', ref, '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 // [start, count] of each hunk of a --unified=0 diff, on the new side; count 0: lines were removed after line start (0: at the top).
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
 // The look-up at Stop (ADR-0029 D6): the hunks of many files in one git diff, as a Map of file to hunks; null (counts as changed) for an untracked
-// file and for each file when the diff fails. A file that the diff does not name as expected (a quoted path) is not in it: testsChanged runs its diff.
+// file. A file that the diff does not name as expected (a quoted path) is not in it, nor is any file when the diff fails: testsChanged runs its diff.
 const manyHunks = (c, files, ref, m = new Map()) => { const git = a => spawnSync('git', a, { cwd: c.repo, encoding: 'utf8', timeout: 2000, maxBuffer: 2 ** 28 });
   if (!files.length) return m;
   const d = git(['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', '--no-renames', '--relative', '--src-prefix=a/', '--dst-prefix=b/', ref, '--unified=0', '--', ...files]);
-  if (d.status !== 0) return new Map(files.map(f => [f, null]));
+  if (d.status !== 0) return m;
   const by = new Map(files.map(f => [`diff --git a/${f} b/${f}`, f]));
   for (const part of d.stdout.split(/^(?=diff --git )/m)) { const f = by.get(part.slice(0, part.indexOf('\n'))); if (f) m.set(f, hunks(part)); }
   const rest = files.filter(f => !m.has(f)), tracked = rest.length ? git(['ls-files', '-z', '--', ...rest]) : null, known = new Set(tracked?.stdout?.split('\0'));
@@ -665,7 +666,7 @@ async function claimBlock(c, key, once, streak) {
 }
 const reportKey = s => hash(s.replace(/\x1b\[[0-9;]*m/g, '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|\bpid \d+|\d+ ms\b|log: \S+/g, ''));
 // The Copilot agentStop options: budget, its deadline G; streak, its blocks in a row, at 8 the gate allows; schedulePending: a worker for a pending target
-// (ADR-0018); blocksOnly: only a block makes a report the delivered report (ADR-0019).
+// (ADR-0018; 'found': only for one that discover registered); blocksOnly: only a block makes a report the delivered report (ADR-0019).
 export async function gate(c, { wait, hook = false, runner, budget, streak, schedulePending, blocksOnly } = {}) {
   const start = Date.now(), limited = streak >= 8,
     end = start + (budget ?? Math.max(c.config.gateBudgetSec, hook ? 0 : wait || 0)) * 1000,
@@ -700,7 +701,7 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
       if (!v.result) { needed = advice(0); break; }
     }
     if (!t) continue;
-    if (schedulePending && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn); // the session can end with no later tool call; c.spawn: test seam
+    if (schedulePending && (schedulePending !== 'found' || t.found) && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn); // the session can end with no later tool call; c.spawn: test seam
     const r = v.result, text = r ? report(r, r.status === 'unscored' ? DEFAULTS : c.config) : pendingText(c, t, needed);
     if (needed && r) warnings.push(`mutagate: ${t.target}${needed}`);
     code = exitCode(code, v);

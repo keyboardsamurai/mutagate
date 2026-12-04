@@ -478,6 +478,36 @@ test('a Target that the root Stop registers gets a worker when its run does not 
   }
 });
 
+test('a Target that an edit-tool write registered gets no worker at the root Stop: its --mutate handler runs it and delivers the survivors (each profile)', async t => {
+  const runner = async () => ({raw: [{file: 'Bar.java', class: 'acme.Bar', line: 1, method: 'f', mutator: 'CONDITIONALS_BOUNDARY', description: 'changed conditional boundary', status: 'SURVIVED'}]});
+  const T = 'src/test/java/acme/BarTest.java', p = f => ({tool_use_id: T, tool_name: 'Write', tool_input: {file_path: path.join(f.repo, T)}});
+  for (const name of ['claude', 'codex', 'opencode', 'pi']) {
+    const f = engine(t); Object.assign(f.c, {profile: m.harness().profiles[name], harness: name});
+    await f.hook('SessionStart');
+    f.put(T, 'package acme; class BarTest {}'); await f.write(T); // the --mutate handler of this write waits for 6 s of quiet
+    assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar results pending/, name); // the Stop at once
+    for (const a of f.spawned) await m.runTarget(f.c, a.at(-1), runner); // a worker, when one starts: it ends before the handler looks
+    await m.updateState(f.c, s => { s.editedAt = 0; });
+    const h = await m.handleHook({...f.c, args: {mutate: true}, runner}, p(f), 'PostToolUse');
+    assert.match(h.survivors ?? '', /acme\.Bar score 0\.00/, `${name}: the handler delivers the survivors`); assert.equal(h.wake, true, name);
+    assert.deepEqual(f.spawned, [], `${name}: no worker`);
+  }
+});
+
+test('the root Stop starts a worker only for a pending Target that discover registered; a PostToolUse Registration of its test clears the mark', async t => {
+  const f = engine(t), key = m.hash('acme.Bar');
+  await f.hook('SessionStart');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}'); f.put('src/main/java/acme/Baz.java', java('Baz')); f.put('src/test/java/acme/BazTest.java', 'package acme; class BazTest {}');
+  await f.write('src/test/java/acme/BazTest.java');
+  await f.hook('Stop');
+  assert.deepEqual(f.spawned, [['worker', '--repo', f.repo, '--session', 'test', '--key', key]], 'the found Target only, not acme.Baz');
+  assert.equal(m.state(f.c).targets[key].found, true); assert.equal(m.state(f.c).targets[m.hash('acme.Baz')].found, undefined);
+  await f.write('src/test/java/acme/BarTest.java');
+  assert.equal(m.state(f.c).targets[key].found, undefined, 'the write clears the mark: its --mutate handler runs the Target');
+  f.spawned.length = 0; await f.hook('Stop'); assert.deepEqual(f.spawned, []);
+  assert.deepEqual(m.status(f.c, true) && Object.keys(JSON.parse(m.status(f.c, true))[0]), ['target', 'file', 'tests', 'secondary', 'blocks', 'stale', 'in_flight', 'result'], 'status --json shows no mark');
+});
+
 test('a test with the unresolved hint is tried again at each Stop, after the others: once its Target exists, it registers', async t => {
   const f = engine(t), events = traced(t, f.c);
   await f.hook('SessionStart');
@@ -498,6 +528,18 @@ test('the 20 Registrations of a call go first to tests that have no unresolved h
   await f.hook('Stop'); assert.equal(m.state(f.c).warnings.length, 20);
   f.put('src/test/java/acme/ZedTest.java', 'package acme; class ZedTest {}');
   assert.match((await f.hook('Stop')).block, /acme\.Zed results pending/); assert.deepEqual(f.tests(), ['src/test/java/acme/ZedTest.java']);
+});
+
+test('over 20 tests with the unresolved hint: each Stop tries the ones tried longest ago, and the hint of more names no tried test', async t => {
+  const f = engine(t), n = i => `src/test/java/acme/Nope${String(i).padStart(2, '0')}Test.java`, more = /1 more test files changed/;
+  await f.hook('SessionStart');
+  for (let i = 0; i < 21; i++) f.put(n(i), 'package acme; class X {}');
+  const stop = async () => { const g = await m.rootGate(f.c, {hook: true}); return {...g, text: g.warnings.join('\n')}; }; // the root Stop: its hook output cuts the hint lines at 1,800 characters
+  assert.match((await stop()).text, more, 'the first Stop: Nope20Test is not tried yet');
+  for (let i = 0; i < 2; i++) assert.doesNotMatch((await stop()).text, more, 'each test was tried');
+  f.put('src/main/java/acme/Nope20.java', java('Nope20')); f.put(n(20), 'package acme; class Nope20Test { int x; }');
+  const g = await stop();
+  assert.equal(g.block, true); assert.match(g.reason, /acme\.Nope20 results pending/); assert.doesNotMatch(g.text, more); assert.deepEqual(f.tests(), [n(20)]);
 });
 
 test('a symlinked test registers once, under its real path; a symlink out of the repo is skipped', {skip: process.platform === 'win32'}, async t => {
@@ -524,6 +566,19 @@ test('the look-up runs one git diff for many changed files with inline tests, wi
   assert.equal(calls().filter(l => /^diff .*--unified=0/.test(l)).length, 0, 'no diff for each file');
 });
 
+test('when the one git diff fails, each file with inline tests runs its own diff: a production-only change does not count', {skip: process.platform === 'win32'}, async t => {
+  const LIB = 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn adds() {\n        assert_eq!(add(1, 2), 3);\n    }\n}\n';
+  const f = engine(t, {languages: [...m.DEFAULTS.languages, 'rust']}), r = i => `src/m${i}.rs`;
+  f.put('Cargo.toml', '[package]\nname = "x"\n'); f.put('src/lib.rs', LIB); for (let i = 0; i < 3; i++) f.put(r(i), LIB); f.commit('crate'); await f.hook('SessionStart');
+  for (let i = 0; i < 3; i++) f.put(r(i), LIB.replace('a + b', 'b + a')); // production code only
+  f.put(r(2), LIB.replace('(1, 2), 3', '(2, 2), 4')); // a test change
+  const bin = path.join(f.dir, 'fail-bin'), real = spawnSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).stdout.trim(), old = process.env.PATH;
+  fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n[ "$1 $2 $3" = "-c core.quotePath=false diff" ] && exit 128\nexec "${real}" "$@"\n`, {mode: 0o755}); // the one diff fails
+  process.env.PATH = `${bin}${path.delimiter}${old}`; t.after(() => { process.env.PATH = old; });
+  await f.hook('Stop');
+  assert.deepEqual(f.tests(), ['src/m2.rs']);
+});
+
 test('carries counts the files with inline tests: a repo with no commit keeps them in its base', async t => {
   const f = engine(t, {languages: [...m.DEFAULTS.languages, 'rust']});
   f.put('Cargo.toml', '[package]\nname = "x"\n'); f.put('src/lib.rs', 'pub fn a() {}\n#[cfg(test)]\nmod tests {}\n'); f.git('update-ref', '-d', 'HEAD');
@@ -547,4 +602,12 @@ test('SessionStart writes no base when the profile says no state can be kept (re
   f.c.profile = {...f.c.profile, ready: () => 'mutagate inactive: no state'};
   assert.deepEqual(await f.hook('SessionStart'), {notice: 'mutagate inactive: no state'});
   assert.equal(fs.existsSync(f.baseFile), false);
+});
+
+test('a survivor on a line changed against HEAD has in_diff, as before the Session base', async t => {
+  const f = engine(t), T = 'src/test/java/acme/BarTest.java';
+  await f.hook('SessionStart'); f.put(T, 'package acme; class BarTest {}'); await f.write(T);
+  f.put('src/main/java/acme/Bar.java', java('Bar') + '\n');
+  const r = await m.runTarget(f.c, m.hash('acme.Bar'), async () => ({raw: [{file: 'Bar.java', class: 'acme.Bar', line: 1, method: 'f', mutator: 'CONDITIONALS_BOUNDARY', description: 'changed conditional boundary', status: 'SURVIVED'}]}));
+  assert.equal(r.survivors[0].in_diff, true);
 });
