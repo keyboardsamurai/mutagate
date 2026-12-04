@@ -236,12 +236,14 @@ export function resolveTargets(c, test, explicit, all) { // all: the Repo file l
   const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve(opts).targets ?? languages.resolve({ ...opts, chosen: test }).targets ?? [] : []; // with no choice first: a file outside the production roots; then as its own choice: a file that is unresolved with no choice (a build file of another language between it and Cargo.toml)
   return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
 }
-export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
+// apply_patch file headers; copilot.cjs resolves them against cwd. OpenCode needs no space after the colon and trims the path (#81): group 1 takes the
+// blanks, so the path starts with a non-blank; it ends at \n, and trim drops a CR. No nested quantifier: linear (H10).
+export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*)(\S[^\n]*)/gm;
 export function extractPaths(p) {
   const input = p.tool_input || {},
     out = [input.file_path, input.filePath, input.path].filter(x => typeof x === 'string');
-  if (p.tool_name === 'apply_patch')
-    for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
+  if (p.tool_name === 'apply_patch' || p.tool_name === 'patch') // OpenCode sends the patch of apply_patch and patch in patchText (#81); both, as the adapter forwards all keys
+    for (const m of [input.command, input.patchText].filter(x => typeof x === 'string').join('\n').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
 const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
@@ -730,7 +732,7 @@ export async function handleHook(c, p, event, raw = p) {
     const waiver = extractPaths(p).some(f => safePath(c.repo, f) === path.join(c.repo, '.mutagate/waivers.json'));
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
-    const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
+    const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.patchText || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
     return { confirm: `Waivers require human approval. Proposed: ${proposed}. Edit .mutagate/waivers.json manually.` };
   }
   if (event === 'SessionStart') {

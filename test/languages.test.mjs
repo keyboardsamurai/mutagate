@@ -512,7 +512,9 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'from import ( lines': rep('from a import (\n', 2 * N),
     // mod x; over more lines: the open end of a line goes on with the next line that is not blank
     'mod lines': rep('pub mod\n'), 'mod r# lines': rep('mod r#\n'), 'mod and name lines': rep('mod\n    a\n'), 'mod, blank lines, then a name': 'mod' + rep('\n', N - 10) + '\n  a;\n',
-    'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2)
+    'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2),
+    // patch headers with no path after the colon (#81)
+    'patch headers and spaces': rep('*** Add File:' + ' '.repeat(100) + '\n'), 'a patch header, then spaces': '*** Update File:' + ' '.repeat(N), 'patch header runs': rep('*** Move to:'), 'patch headers and tabs': rep('*** Delete File:\t\n')
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
@@ -528,7 +530,9 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     pkg: languages.pkg, importsOf: languages.importsOf, goTests,
     // the package clause of the Kotlin filter
     facadeClass: s => kotlin.facadeClass('A.kt', s), dataClassRule: s => kotlin.dataClassRule({file: 'A.kt', method: 'equals', class: 'a.B'}, s),
-    continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s)
+    continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s),
+    // the file headers of a patch (PATCH_HEADER, #81): extractPaths on each hook call with a patch, and the Copilot rewrite against cwd
+    extractPaths: s => m.extractPaths({tool_name: 'apply_patch', tool_input: {command: s, patchText: s}}), 'Copilot patch rewrite': s => m.copilot().normalize({toolName: 'apply_patch', toolArgs: s, cwd: '/r'})
   };
   const slow = [];
   for (const [fn, f] of Object.entries(fns)) for (const [name, s] of Object.entries(inputs)) {

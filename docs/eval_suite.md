@@ -325,6 +325,8 @@ each item to the check or warning id that flags it.
   (#34): the adapter sends a report with `wake` with `triggerTurn`, except while
   the Stop gate runs.
 - OpenCode adapter: `apply_patch` isn't mapped. GPT models in OpenCode use it.
+  Fixed (#81): the engine also reads the patch of `apply_patch` and `patch` from
+  `patchText`, the field that OpenCode sends.
 - Java springtest: the async PostToolUse `--mutate` result was never
   delivered, so agents ran `run --sync` by hand.
 - JVM integration tests: target unresolved (the stem matches no class). A
