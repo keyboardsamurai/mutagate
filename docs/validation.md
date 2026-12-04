@@ -46,7 +46,7 @@ gomutants also ships a Claude Code plugin that proposes Go tests for survivors; 
 |---|---|
 | Linux | ✅ full suite + Java/Kotlin/Python/TS runners (ARM64, JDK 21) |
 | macOS | ✅ deterministic suite + Go/C# runners (Node 22) |
-| Windows | 🟡 `scripts\mutagate.cmd`; CI runs only the `java-gradle` integration fixture (no `npm test`, installer or driver E2E) · ❌ Go and C# unqualified · Copilot hooks experimental, no claim |
+| Windows | 🟡 experimental, `scripts\mutagate.cmd`. CI on `windows-latest` runs `npm test`, `npm run test:installer` and the `java-gradle` integration fixture, not the driver E2E or the live eval. A test that needs POSIX (a `#!` fake tool, a signal, `sh`) skips there and names the reason ([#27](https://github.com/keyboardsamurai/mutagate/issues/27)) · ❌ Go and C# unqualified · Copilot hooks experimental, no claim |
 
 Go: verified with a `go 1.22` module under Go 1.26.
 
@@ -63,7 +63,7 @@ Copilot support (#35, [docs/copilot.md](copilot.md)) rests on the CLI spikes of 
 | VS Code Local harness | ⏳ inert by design, not checked (#48) |
 | Copilot cloud coding agent | 🟡 experimental: inert unless `copilotCloud: true`. Spike S16 (one cloud session, 2026-11-10) confirmed the markers `COPILOT_AGENT_JOB_ID` and `COPILOT_AGENT_CALLBACK_URL` (in no local record) and that the agent runs `.github/hooks`, `.github/copilot/settings.json` and `.claude/settings.json`. Three cloud sessions (2026-11-10, PRs #49, #50 and #51) passed: without config the hooks did no work and gave no output; with `copilotCloud: true` a test edit started a StrykerJS run (score 1.00) and `agentStop` allowed on the pass; with a weak test (score 0.60) the outbox gave the agent the two survivors, `agentStop` blocked, the agent added the missing assertion and `agentStop` allowed on the pass. Not checked in the cloud: the hook text that the agent got (the session log does not show hook output), a subagent and the gate deadline ([cloud sessions](../test/payloads/copilot/cloud/README.md#cloud-sessions)) |
 | Copilot sandbox | ❌ unsupported: mutagate says `mutagate inactive: cannot write <path>` (follow-up after spike S17) |
-| Windows | 🟡 experimental, no claim: only an install made on Windows writes a real PowerShell command; `test:driver` skips Copilot there |
+| Windows | 🟡 experimental, no claim: only an install made on Windows writes a real PowerShell command; `test:installer` runs these commands under PowerShell on `windows-latest`; `test:driver` skips Copilot there |
 
 ## Post-M7 review validation
 
