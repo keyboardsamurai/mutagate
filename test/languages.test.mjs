@@ -766,6 +766,31 @@ test('G6: after an explicit Target, an edit that gives the file with inline test
   }
 });
 
+// K2: the CLI path, with no hooked write before it. A file with tests of its own that chose another Target stays its own Target.
+test('G6: an explicit or stored choice of another Target keeps a file with tests of its own its own Target: register adds it, and run --sync runs both and folds their exit codes', async t => {
+  const CALC = 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n', files = r => r.targets.map(x => [x.file, x.tests]);
+  const repo = () => { const f = rustRepo(t); f.put('src/lib.rs', 'pub mod calc;\npub mod consts;\n'); f.put('src/calc.rs', CALC); f.put('src/consts.rs', 'pub const MAX: u32 = 10;\n'); return f; };
+  const {c} = repo(), both = [['src/consts.rs', ['src/calc.rs']], ['src/calc.rs', ['src/calc.rs']]];
+  assert.deepEqual(files(await m.register(c, 'src/calc.rs', 'src/consts.rs')), both, 'not yet registered: the chosen Target and the own Target');
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => [x.file, x.tests]), both);
+  assert.deepEqual(files(await m.register(c, 'src/calc.rs')), both, 'the stored choice');
+  assert.deepEqual(files(await m.register(c, 'src/calc.rs', 'src/calc.rs')), [['src/calc.rs', ['src/calc.rs']]], 'the file chose itself');
+  const {c: d, put} = repo(), out = [], keys = ['CLAUDE_PLUGIN_DATA', 'MUTAGATE_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'MUTAGATE_HOOK_SESSION', 'COPILOT_AGENT_SESSION_ID', 'COPILOT_CLI', 'CLAUDE_PROJECT_DIR'], old = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  t.after(() => { for (const k of keys) if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; });
+  for (const k of keys) delete process.env[k];
+  Object.assign(process.env, {CLAUDE_PLUGIN_DATA: d.root, MUTAGATE_SESSION: d.session});
+  put('.mutagate/config.json', JSON.stringify(rust));
+  const survivor = {file: 'src/calc.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
+  t.mock.method(m.runners(), 'cargoRunner', async (_, x) => ({raw: x.file === 'src/calc.rs' ? [survivor] : []}));
+  t.mock.method(console, 'log', s => out.push(s));
+  assert.equal(await m.main(['run', 'src/calc.rs', '--target', 'src/consts.rs', '--sync', '--repo', d.repo]), 1, 'the own Target is below');
+  assert.match(out.join('\n'), /src\/consts\.rs unscored: no mutants to test/);
+  assert.match(out.join('\n'), /src\/calc\.rs score 0\.00 \(0\/1\)/);
+  out.length = 0;
+  assert.equal(await m.main(['run', 'src/calc.rs', '--sync', '--repo', d.repo]), 1, 'the stored choice');
+  assert.match(out.join('\n'), /src\/calc\.rs score 0\.00 \(0\/1\)/);
+});
+
 test('G6: an explicit Target keeps the Registration of a file with itself when its own Target has mutants, no Result yet, a stale Result or another unscored Result', async t => {
   const survivor = {file: 'src/lib.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
   const runners = {mutants: async () => ({raw: [survivor]}), 'no Result': null, stale: async () => ({raw: []}), 'budget': async () => { throw Object.assign(Error('mutation run budget exceeded'), {unscored: true}); }};

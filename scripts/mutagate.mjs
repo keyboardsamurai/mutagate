@@ -226,12 +226,14 @@ export function resolveTargets(c, test, explicit) {
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   const src = read(abs); // a file with inline tests (profile hook inline) is its own test
   if (!isTest(test, c.config) && !languages.ownTests(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const chosen = explicit || state(c).choices[test], r = languages.resolve({ test, files: files(c.repo, c.config), config: c.config, chosen,
-    read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) });
+  const chosen = explicit || state(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
+    read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
     message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
-  return { test, targets: r.targets };
+  // A file with tests of its own that chose another Target stays its own Target too (own: register may leave it out, ADR-0026 D2).
+  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
+  return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
 }
 export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
 export function extractPaths(p) {
@@ -299,14 +301,16 @@ export async function register(c, test, explicit) {
     s.config = c.config;
     s.warnings = others(s);
     const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
-    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k) && o.tests.length > 1 && empty.get(k) === o.generation) {
+    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => !t.own && targetKey(t) === k) && o.tests.length > 1 && empty.get(k) === o.generation) {
       o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
       if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
     }
-    for (const t of r.targets) {
-      const key = targetKey(t),
-        old = s.targets[key],
-        tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
+    // The own Target of a file that chose another Target: added when new, kept as it is when registered with the file, gone when its Registration with the file went.
+    r.targets = r.targets.filter(t => !t.own || !s.targets[targetKey(t)] || s.targets[targetKey(t)].tests.includes(r.test));
+    for (const { own, ...t } of r.targets) {
+      const key = targetKey(t), old = s.targets[key];
+      if (own && old) continue;
+      const tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
         // Same tests keep fresh results; fingerprints cover contents.
         same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]) && !(rechosen && languages.byId(t.language)?.readsChoice);
       s.targets[key] = {
