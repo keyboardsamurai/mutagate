@@ -1,33 +1,32 @@
 // Preserve offsets while removing comments and literals. Nested Kotlin comments
 // and triple-quoted strings must not manufacture class or function declarations.
+// The scan jumps from one comment or literal start to the next and copies the code between them in one slice.
+const START = /\/[/*]|["']/g, COMMENT = /\/\*|\*\//g, blank = s => ' '.repeat(s.length);
 function kotlinCode(source) {
-  let out = '', i = 0;
-  while (i < source.length) {
-    const start = i;
-    if (source.startsWith('//', i)) {
-      i = source.indexOf('\n', i);
+  let out = '', i = 0, m;
+  while ((START.lastIndex = i, m = START.exec(source))) {
+    const start = m.index;
+    out += source.slice(i, start);
+    if (m[0] === '//') {
+      i = source.indexOf('\n', start);
       if (i < 0) i = source.length;
-    } else if (source.startsWith('/*', i)) {
-      i += 2;
-      let depth = 1;
-      while (i < source.length && depth) {
-        if (source.startsWith('/*', i)) { depth++; i += 2; }
-        else if (source.startsWith('*/', i)) { depth--; i += 2; }
-        else i++;
-      }
-    } else if (source.startsWith('"""', i)) {
-      const end = source.indexOf('"""', i + 3);
+    } else if (m[0] === '/*') {
+      let depth = 1, c;
+      for (COMMENT.lastIndex = start + 2; depth && (c = COMMENT.exec(source));) depth += c[0] === '/*' ? 1 : -1;
+      i = depth ? source.length : COMMENT.lastIndex;
+    } else if (source.startsWith('"""', start)) {
+      const end = source.indexOf('"""', start + 3);
       i = end < 0 ? source.length : end + 3;
-    } else if (source[i] === '"' || source[i] === "'") {
-      const quote = source[i++];
+    } else {
+      i = start + 1;
       while (i < source.length) {
         if (source[i] === '\\') i += 2;
-        else if (source[i++] === quote) break;
+        else if (source[i++] === m[0]) break;
       }
-    } else { out += source[i++]; continue; }
-    out += source.slice(start, i).replace(/[^\n]/g, ' ');
+    }
+    out += source.slice(start, i).replace(/[^\n]+/g, blank);
   }
-  return out;
+  return out + source.slice(i);
 }
 
 // Resolve only empty, top-level marker interfaces declared in the same file.
