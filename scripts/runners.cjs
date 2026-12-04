@@ -404,6 +404,22 @@ function parseCargo(outcomes, listed, repo, ws) {
   const raw = outcomes.outcomes.filter(o => o.scenario?.Mutant).map(o => { seen.add(o.scenario.Mutant.name); return mutant(o.scenario.Mutant, CARGO_STATUS[o.summary] || 'RUN_ERROR'); });
   return [...raw, ...(listed || []).filter(m => !seen.has(m.name)).map(m => mutant(m, 'PENDING'))];
 }
+// The cause of a failed cargo-mutants run: its first ERROR or error: line.
+const cargoCause = text => text.match(/^[ \t]*(?:ERROR|error:) (.+)/m)?.[1]?.trim();
+// The causes for agentCause (located) of a red baseline (red) or a build failure: the failing tests, and the compiler locations of errors
+// (not warnings) in the repo, repo-relative (rustc names them relative to the workspace root). Never the cargo "Compiling" and "Running"
+// lines: they name the files of dependencies (dep/src/lib.rs), and a substring match takes them for a session file.
+function cargoLocated(text, cause, red, repo, ws) {
+  const located = [];
+  if (red) { for (const x of text.matchAll(/^test \S+ \.\.\. FAILED$/gm)) located.push({ line: x[0] }); located.push({ line: cause || 'cargo test failed in an unmutated tree' }); } // a loop: a spread of 238,000 lines throws
+  let severity;
+  for (const l of text.split('\n')) {
+    severity = l.match(/^(error|warning)\b/)?.[1] || severity;
+    const x = severity === 'error' && l.match(/^\s*--> (.+?):(\d+):\d+/), r = x && slash(path.relative(repo, path.resolve(ws, x[1])));
+    if (r && !r.startsWith('..') && !path.isAbsolute(r)) located.push({ file: r, line: `--> ${r}:${x[2]}` });
+  }
+  return located;
+}
 async function cargoRunner(c, t, dir, opts) {
   // A failed install is an infrastructure error: its log names files of the cargo registry (.../src/main.rs), never a cause.
   const exe = await tool(c, 'cargo-mutants', toolInstall(c, 'cargo-mutants'), opts).catch(e => { throw Object.assign(e, { infra: true }); });
@@ -426,23 +442,13 @@ async function cargoRunner(c, t, dir, opts) {
   // A run cut at its deadline (`command` reports SIGKILL also when cargo-mutants exits 1 on the SIGTERM): a killed run, never a partial
   // score from the outcomes written so far (end_time null).
   if (run.signal) throw Error('mutation run budget exceeded');
-  const cause = (run.error + '\n' + run.output).match(/^[ \t]*(?:ERROR|error:) (.+)/m)?.[1]?.trim(), baseline = outcomes?.outcomes?.find(o => o.scenario === 'Baseline');
+  const cause = cargoCause(run.error + '\n' + run.output), baseline = outcomes?.outcomes?.find(o => o.scenario === 'Baseline');
   // 1 usage or interrupted, 70 internal: infrastructure errors fail open, also when the output names a session file (a MISSED line).
   if (![0, 2, 3, 4].includes(run.code)) throw Object.assign(Error(`cargo-mutants failed (${run.code})${cause ? ': ' + cause : ''}`), { infra: true });
   if (run.code === 4 || baseline && baseline.summary !== 'Success') {
-    // The cause for agentCause (located): the failing tests of a red baseline, and the compiler locations of errors (not warnings) in
-    // the repo, repo-relative (rustc names them relative to the workspace root). Never the cargo "Compiling" and "Running" lines: they
-    // name the files of dependencies (dep/src/lib.rs), and a substring match takes them for a session file.
-    const text = run.error + '\n' + run.output, located = [];
+    const text = run.error + '\n' + run.output;
     const red = baseline?.phase_results?.some(p => p.phase === 'Test' && p.process_status !== 'Success') || require('./languages.cjs').PROFILES.rust.baselineRed.some(p => p.test(text));
-    if (red) located.push(...[...text.matchAll(/^test \S+ \.\.\. FAILED$/gm)].map(x => ({ line: x[0] })), { line: cause || 'cargo test failed in an unmutated tree' });
-    let severity;
-    for (const l of text.split('\n')) {
-      severity = l.match(/^(error|warning)\b/)?.[1] || severity;
-      const x = severity === 'error' && l.match(/^\s*--> (.+?):(\d+):\d+/), r = x && slash(path.relative(repo, path.resolve(ws, x[1])));
-      if (r && !r.startsWith('..') && !path.isAbsolute(r)) located.push({ file: r, line: `--> ${r}:${x[2]}` });
-    }
-    throw Object.assign(Error(`cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}`), { located });
+    throw Object.assign(Error(`cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}`), { located: cargoLocated(text, cause, red, repo, ws) });
   }
   if (outcomes && outcomes.end_time == null) throw Object.assign(Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`), { infra: true });
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
@@ -476,5 +482,5 @@ async function cargoRunner(c, t, dir, opts) {
   if (kids.length) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and its modules ${kids.slice(0, 3).join(', ')}${kids.length > 3 ? ', ...' : ''} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
   return { raw: [] };
 }
-return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoRunner };
+return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoCause, cargoLocated, cargoRunner };
 };

@@ -189,6 +189,11 @@ async function runOwn(t, opts) {
   const [target] = (await m.register(f.c, 'src/lib.rs')).targets;
   return m.runTarget(f.c, m.targetKey(target), (cc, tt, dir, o) => m.runners().cargoRunner(cc, tt, dir, { ...o, env: f.env }));
 }
+test('cargoLocated keeps every FAILED line of a red baseline: 250,000 lines (a spread of them throws RangeError)', () => {
+  const located = m.runners().cargoLocated('test a::b ... FAILED\n'.repeat(250000), 'cargo test failed in an unmutated tree', true, '/r', '/r');
+  assert.deepEqual([located.length, located[0], located.at(-1)], [250001, { line: 'test a::b ... FAILED' }, { line: 'cargo test failed in an unmutated tree' }]);
+});
+
 test('runTarget: cargo-mutants exit 1 or 70 is no agent-caused error, also when its output has a MISSED line that names the Target', { skip: !posix }, async t => {
   for (const code of [1, 70]) {
     const r = await runOwn(t, { run: 'rust-inline-weak', code, stdout: 'MISSED   src/lib.rs:2:5: replace a -> u32 with 0 in 0s build + 0s test\n', stderr: 'ERROR internal\n' });
