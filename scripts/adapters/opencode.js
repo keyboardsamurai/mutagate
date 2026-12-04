@@ -20,7 +20,9 @@ export const Mutagate = async ({ client, directory }) => {
   const model = async (id) => { // keep the session's model on reprompts; fail open to the config default
     try { const m = (await client.session.messages({ path: { id } }))?.data?.findLast(x => x.info?.role === 'assistant' && x.info.providerID && x.info.modelID)?.info; return m && { model: { providerID: m.providerID, modelID: m.modelID } }; } catch { return undefined; }
   };
+  // noReply: true only stores the message; false also starts a reply when idle, or joins the running loop, which reads the message at its next step (#71).
   const prompt = async (sessionID, text, noReply) => client.session.prompt({ path: { id: sessionID }, body: { noReply, ...await model(sessionID), parts: [{ type: 'text', text }] } });
+  const stopping = new Map(); // per session, the count of its Stop gates that run (OpenCode does not await a plugin event, so two can overlap): it waits for the result and blocks with the same survivors, so a report that comes now starts no reply of its own
   return {
     // The bash tool merges output.env into its env, so the agent's own mutagate CLI calls join the hook session; user ! shells and PTYs have no sessionID.
     'shell.env': async (input, output) => { if (input.sessionID) { output.env.MUTAGATE_HOOK_SESSION = input.sessionID; output.env.MUTAGATE_HARNESS = 'opencode'; } },
@@ -34,7 +36,7 @@ export const Mutagate = async ({ client, directory }) => {
       const r = await call('PostToolUse', input.sessionID, input.tool, input.args);
       if (r.hookSpecificOutput?.additionalContext) output.output += '\n' + r.hookSpecificOutput.additionalContext;
       void call('PostToolUse', input.sessionID, input.tool, input.args, true).then(r => {
-        if (r.hookSpecificOutput?.additionalContext) return prompt(input.sessionID, r.hookSpecificOutput.additionalContext, true);
+        if (r.hookSpecificOutput?.additionalContext) return prompt(input.sessionID, r.hookSpecificOutput.additionalContext, !(r.wake === true && !stopping.get(input.sessionID))); // wake: below or agent-caused, as Claude
       }).catch(() => {});
     },
     event: async ({ event }) => {
@@ -45,9 +47,9 @@ export const Mutagate = async ({ client, directory }) => {
         if (r.systemMessage) await prompt(session, r.systemMessage, true);
       }
       if (event.type === 'session.idle') {
-        const r = await call('Stop', session);
-        if (r.decision === 'block') await prompt(session, r.reason, false);
-        else if (r.systemMessage) await prompt(session, r.systemMessage, true);
+        stopping.set(session, (stopping.get(session) ?? 0) + 1); // until the block prompt is out: a report that comes between the end of the gate and its block starts no reply of its own
+        try { const r = await call('Stop', session); if (r.decision === 'block') await prompt(session, r.reason, false); else if (r.systemMessage) await prompt(session, r.systemMessage, true); }
+        finally { const n = stopping.get(session) - 1; n ? stopping.set(session, n) : stopping.delete(session); }
       }
     },
   };
