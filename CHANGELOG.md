@@ -4,9 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- Rust, experimental and opt-in: name `rust` in `languages` of `.mutagate/config.json`. cargo-mutants 27.1.0 (installed into the tools cache, needs Rust 1.88+) mutates the target file and runs the tests of its package. `tests/<name>.rs` resolves to `src/<name>.rs`, and a file with inline tests is its own test when a write changes its test code. `doctor` checks the Rust toolchain only when the config names `rust` (ADR-0026).
+
 ### Changed
 
-- A file whose extension no language owns now has no language. Before, mutagate took every unknown extension as TypeScript and started Stryker for it. Now hooks ignore such a file (for example, a test glob match `__tests__/data.json` registers nothing), and `mutagate run` on it is a usage error (exit 2) that names the supported languages. These extensions have a language: `.java`, `.kt`, `.py`, `.go`, `.cs`, `.ts`, `.tsx`, `.js` and `.jsx`, and through a test also `.mjs`, `.cjs`, `.mts`, `.cts`, `.vue` and `.svelte`. As before, a test can register these six and resolve to them, and an edit to one of them alone gives no "not mutation-tested" hint (ADR-0025). Existing cached results run again once after the upgrade.
+- A file whose extension no language owns now has no language. Before, mutagate took every unknown extension as TypeScript and started Stryker for it. Now hooks ignore such a file (for example, a test glob match `__tests__/data.json` registers nothing), and `mutagate run` on it is a usage error (exit 2) that names the supported languages. These extensions have a language: `.java`, `.kt`, `.py`, `.go`, `.cs`, `.ts`, `.tsx`, `.js`, `.jsx` and `.rs` (opt-in, see Added), and through a test also `.mjs`, `.cjs`, `.mts`, `.cts`, `.vue` and `.svelte`. As before, a test can register these six and resolve to them, and an edit to one of them alone gives no "not mutation-tested" hint (ADR-0025). Existing cached results run again once after the upgrade.
 - The candidate list of an unresolved JavaScript or TypeScript test also names its sibling `.mjs`, `.cjs`, `.mts`, `.cts`, `.vue` and `.svelte` files. Before, it left them out, although `--target` accepted them.
 - A test file with one of these six extensions resolves by the same naming rule as a `.js` test. For example, `test/FooSpec.mjs` with the test glob `**/*Spec.mjs` now resolves to `lib/Foo.mjs`. Before, it found no target.
 

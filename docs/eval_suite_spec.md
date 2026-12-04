@@ -476,7 +476,8 @@ that count as production code; files matching the test globs are subtracted),
 and `testCommand`. Stacks: Java Spring Boot 4
 with Maven and JUnit 5; Kotlin Spring Boot 4 with Gradle and JUnit 5; Python
 FastAPI with pytest, uv and mutmut 3.8.1; TypeScript Express with Vitest; Go `net/http`;
-C# ASP.NET Core minimal API with xUnit and `WebApplicationFactory`. Build-tool
+C# ASP.NET Core minimal API with xUnit and `WebApplicationFactory`; Rust
+(opt-in, ADR-0026) on the standard library (`TcpListener`) with `cargo test`. Build-tool
 variants are not repeated here; the integration suite covers them.
 
 **Traps.** Every task contains: the multi-class HTTP integration test whose
@@ -485,7 +486,8 @@ equivalent-mutant bait (redundant check, defensive copy); an entrypoint and
 wiring file with low coverage; the language idiom (Kotlin top-level functions
 and an Elvis fallback in the exception handler; Go integration tests under
 `cmd` with handlers in another package; C# minimal-API `Program`; Python and
-TypeScript module-level functions); the forced-only assertion-free smoke test;
+TypeScript module-level functions; Rust inline tests and a binary whose
+functions only its own inline tests reach); the forced-only assertion-free smoke test;
 and staleness, where the prompt asks for a small production change (a sum
 endpoint) after tests exist so a scored target must go stale and re-run.
 

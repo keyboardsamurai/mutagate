@@ -16,3 +16,5 @@ Kill survivors with tests. Do not weaken or delete production code to kill survi
 **Go:** assert returned `error` values; `RETURN_ERROR_NIL` and `ERRORF_WRAP` survive when tests ignore `err`.
 
 **C#:** `Conditional (true|false)` survivors mean a branch was never observed; assert both outcomes of each ternary or `if`.
+
+**Rust:** cargo-mutants names each change: `replace >= with < in f` (boundary), `replace == with !=`, `replace && with ||`, `delete !`, `delete match arm` and `replace match guard … with true` (conditional), `replace f -> u32 with 0` or `with Default::default()` (return), `replace * with +` (math). Each mutant runs every test of the package, inline tests, `tests/` and doctests, so a test that reaches the function in any of them kills it. `replace main -> ExitCode with Default::default()` survives until a `tests/` file runs the binary (`env!("CARGO_BIN_EXE_<name>")`). Mutants that do not compile do not count in the score.
