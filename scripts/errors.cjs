@@ -18,8 +18,10 @@ const BASELINE_RED = of([]).red;
 
 // Returns the line that shows the cause, or '' when the error is not agent-caused. The runner log holds one JSON entry
 // per command; only failing commands count, and only their output, since arguments name the tests anyway.
-// languages: config.languages; an opt-in language counts only when it names it.
-function agentCause(message, files = [], log, isTest = () => false, { languages = [] } = {}) {
+// languages: config.languages; an opt-in language counts only when it names it. located: the causes that a Runner found itself
+// ([{ file, line }], no file for a red baseline); then only they count, and a file counts by its exact repo-relative path.
+function agentCause(message, files = [], log, isTest = () => false, { languages = [], located } = {}) {
+  if (located) return (located.find(x => !x.file || files.includes(x.file) || isTest(x.file))?.line || '').slice(0, 300);
   const { red, source } = of(languages);
   let text = String(message);
   // mutagate's own errors ("no .csproj above <test>") name tests without being their fault; command failures ("<exe> failed (1): ...") quote output.
@@ -33,8 +35,8 @@ function agentCause(message, files = [], log, isTest = () => false, { languages 
   // Any non-warning line naming a session file or a test-glob match is a cause.
   const cause = text.split('\n').map(l => l.trim()).find((l, i) => red.some(p => p.test(l)) ||
     i >= own && (files.some(f => l.includes(f)) || (l.match(source) || []).some(isTest)) && !/\bwarning\b|^w: /i.test(l));
-  // On a red baseline, pytest names the failing test in its FAILED line, cargo test in its "test <name> ... FAILED" line.
-  return (red.some(p => p.test(cause)) && text.match(/^FAILED \S+::.*|^test \S+ \.\.\. FAILED$/m)?.[0] || cause || '').slice(0, 300);
+  // pytest names the test on a red baseline.
+  return (red.some(p => p.test(cause)) && text.match(/^FAILED \S+::.*/m)?.[0] || cause || '').slice(0, 300);
 }
 
 // History skips undersized attempts; the advised wait (+1 s for gate setup) funds a full-budget attempt, which is final.

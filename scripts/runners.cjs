@@ -420,10 +420,21 @@ async function cargoRunner(c, t, dir, opts) {
   const cause = (run.error + '\n' + run.output).match(/^\s*(?:ERROR|error:) (.+)/m)?.[1]?.trim(), baseline = outcomes?.outcomes?.find(o => o.scenario === 'Baseline');
   // 1 usage or interrupted, 70 internal: infrastructure errors fail open, also when the output names a session file (a MISSED line).
   if (![0, 2, 3, 4].includes(run.code)) throw Object.assign(Error(`cargo-mutants failed (${run.code})${cause ? ': ' + cause : ''}`), { infra: true });
-  // rustc names files relative to the workspace root: the repo-relative form of each lets agentCause find a session file below it.
-  const named = [...new Set([...(run.error + '\n' + run.output).matchAll(/^\s*--> (.+?):\d+:\d+/gm)].map(x => [x[1], slash(path.relative(repo, path.resolve(ws, x[1])))])
-    .filter(([p, r]) => r !== p && !r.startsWith('..') && !path.isAbsolute(r)).map(([, r]) => r))];
-  if (run.code === 4 || baseline && baseline.summary !== 'Success') throw Error(`cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}${named.map(f => '\n--> ' + f).join('')}`);
+  if (run.code === 4 || baseline && baseline.summary !== 'Success') {
+    // The cause for agentCause (located): the failing tests of a red baseline, and the compiler locations of errors (not warnings) in
+    // the repo, repo-relative (rustc names them relative to the workspace root). Never the cargo "Compiling" and "Running" lines: they
+    // name the files of dependencies (dep/src/lib.rs), and a substring match takes them for a session file.
+    const text = run.error + '\n' + run.output, located = [];
+    const red = baseline?.phase_results?.some(p => p.phase === 'Test' && p.process_status !== 'Success') || require('./languages.cjs').PROFILES.rust.baselineRed.some(p => p.test(text));
+    if (red) located.push(...[...text.matchAll(/^test \S+ \.\.\. FAILED$/gm)].map(x => ({ line: x[0] })), { line: cause || 'cargo test failed in an unmutated tree' });
+    let severity;
+    for (const l of text.split('\n')) {
+      severity = l.match(/^(error|warning)\b/)?.[1] || severity;
+      const x = severity === 'error' && l.match(/^\s*--> (.+?):(\d+):\d+/), r = x && slash(path.relative(repo, path.resolve(ws, x[1])));
+      if (r && !r.startsWith('..') && !path.isAbsolute(r)) located.push({ file: r, line: `--> ${r}:${x[2]}` });
+    }
+    throw Object.assign(Error(`cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}`), { located });
+  }
   if (outcomes && outcomes.end_time == null) throw Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`);
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
   if (raw.length) return { raw };

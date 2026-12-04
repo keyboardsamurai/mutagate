@@ -46,7 +46,6 @@ if(${!!hang}){process.on('SIGTERM',()=>{if(${hang === 'deaf'})return;process.std
     return { dir, log, result: await m.runners().cargoRunner(c, tt, dir, { cwd: c.repo, env, log, deadline: Date.now() + 60000, ...extra }) }; };
   return { ...f, env, calls, go };
 }
-const rust = { languages: ['rust'] }; // agentCause counts the red-baseline line of an opt-in language only when config.languages names it
 const inline = { file: 'src/lib.rs', target: 'src/lib.rs', language: 'rust', module: '', tests: ['src/lib.rs'], testNames: ['src/lib.rs'] };
 
 test('parseCargo reads a recorded run: one raw mutant per outcome, statuses, operator mutators and the function start line', () => {
@@ -130,18 +129,17 @@ test('cargoRunner exit codes: 2 and 3 are results, 4 is a red baseline or a buil
   const e = await red.go(inline).catch(e => e);
   assert.equal(e.message, 'cargo-mutants failed (4): cargo test failed in an unmutated tree, so no mutants were tested');
   // The red baseline is agent-caused, and the failing test is named.
-  assert.equal(agentCause(e.message, [], path.join(red.c.repo, 'runner.log'), undefined, rust), 'test tests::discount_at_the_edges ... FAILED');
+  assert.equal(agentCause(e.message, [], path.join(red.c.repo, 'runner.log'), undefined, e), 'test tests::discount_at_the_edges ... FAILED');
   // A build failure of the unmutated tree is agent-caused only when a compiler line names a session file.
   const build = fakeCargo(t, { run: 'baseline-build-error', code: 4, stderr: 'ERROR cargo build failed in an unmutated tree, so no mutants were tested\n', stdout: 'error[E0308]: mismatched types\n --> src/lib.rs:3:9\n' });
   const b = await build.go(inline).catch(e => e), log = path.join(build.c.repo, 'runner.log');
   assert.equal(b.message, 'cargo-mutants failed (4): cargo build failed in an unmutated tree, so no mutants were tested');
-  assert.equal(agentCause(b.message, ['src/lib.rs'], log), '--> src/lib.rs:3:9'); assert.equal(agentCause(b.message, ['src/other.rs'], log), '');
-  // rustc names files relative to the workspace root; below the repo root the message adds their repo-relative form.
+  assert.equal(agentCause(b.message, ['src/lib.rs'], log, undefined, b), '--> src/lib.rs:3'); assert.equal(agentCause(b.message, ['src/other.rs'], log, undefined, b), '');
+  // rustc names files relative to the workspace root; below the repo root the cause is their repo-relative form.
   const sub = fakeCargo(t, { ws: 'rust', code: 4, stderr: 'ERROR cargo build failed in an unmutated tree, so no mutants were tested\n', stdout: 'error[E0308]: mismatched types\n --> a/src/lib.rs:3:9\n --> /home/x/.cargo/registry/dep/src/lib.rs:1:1\n' });
   sub.put('rust/a/Cargo.toml', '[package]\nname = "a"\n'); sub.put('rust/a/src/lib.rs', 'pub fn a() {}\n');
   const w = await sub.go({ ...inline, file: 'rust/a/src/lib.rs', target: 'rust/a/src/lib.rs', module: 'rust/a' }).catch(e => e);
-  assert.equal(w.message, 'cargo-mutants failed (4): cargo build failed in an unmutated tree, so no mutants were tested\n--> rust/a/src/lib.rs');
-  assert.equal(agentCause(w.message, ['rust/a/src/lib.rs'], path.join(sub.c.repo, 'runner.log')), '--> rust/a/src/lib.rs');
+  assert.equal(agentCause(w.message, ['rust/a/src/lib.rs'], path.join(sub.c.repo, 'runner.log'), undefined, w), '--> rust/a/src/lib.rs:3');
   // Exit 4 with no outcome files is no pass either.
   await assert.rejects(fakeCargo(t, { code: 4, stderr: 'ERROR cargo build failed in an unmutated tree, so no mutants were tested\n' }).go(inline), /^Error: cargo-mutants failed \(4\): cargo build failed/);
   // The outcome files decide: a failed baseline in outcomes.json is no score, whatever the exit code.
@@ -152,16 +150,49 @@ test('cargoRunner exit codes: 2 and 3 are results, 4 is a red baseline or a buil
   }
 });
 
+test('cargoRunner exit 4 on the real output: the cause is a failing test or a compiler error location, never a cargo Running or Compiling line', { skip: !posix }, async t => {
+  const real = (run, f) => fs.readFileSync(path.join(RECORDED, run, f + '.txt'), 'utf8'), go = async (run, opts = {}) => {
+    const f = fakeCargo(t, { run, code: 4, stdout: real(run, 'stdout'), stderr: real(run, 'stderr'), ...opts }), e = await f.go(inline).catch(e => e);
+    return (files, isTest) => agentCause(e.message, files, path.join(f.c.repo, 'runner.log'), isTest, e); };
+  const red = await go('baseline-red');
+  assert.equal(red([]), 'test tests::discount_at_the_edges ... FAILED');
+  const build = await go('baseline-build-error');
+  assert.equal(build(['src/lib.rs']), '--> src/lib.rs:3', 'not the "Running `rustc ... src/lib.rs`" line above it');
+  assert.equal(build(['src/other.rs']), '');
+  assert.equal(build([], f => f === 'src/lib.rs'), '--> src/lib.rs:3', 'a test-glob match counts');
+  // A build failure that the agent did not cause (a failing build.rs; a dependency whose path ends in src/lib.rs): no cause, also when a
+  // warning in a session file comes before it.
+  const foreign = await go('baseline-build-error', { stdout: ['   Compiling dep v0.1.0 (/r/dep)', '     Running `rustc --crate-name dep --edition=2021 dep/src/lib.rs --crate-type lib`',
+    'warning: unused variable: `x`', ' --> src/lib.rs:2:9', '', 'error: failed to run custom build command for `rs6 v0.1.0 (/r)`', '  --- stderr', '  libfoo was not found on this host', ''].join('\n') });
+  assert.equal(foreign(['src/lib.rs']), '');
+  assert.equal(foreign(['dep/src/lib.rs']), '', 'a Running line names no cause, also for an exact path');
+  // A compiler error in a path dependency in the repo: its path ends with a session file, but only the exact path counts.
+  const dep = await go('baseline-build-error', { stdout: 'error[E0425]: cannot find value `y` in this scope\n --> dep/src/lib.rs:2:5\n' });
+  assert.deepEqual([dep(['src/lib.rs']), dep(['dep/src/lib.rs'])], ['', '--> dep/src/lib.rs:2']);
+});
+
+// runTarget on src/lib.rs, its own test and a session file, with the fake tool.
+async function runOwn(t, opts) {
+  const f = fakeCargo(t, opts);
+  Object.assign(f.c, { session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [] });
+  f.c.config.exclude.push('calls.jsonl'); // the fake tool writes it into the repo: no input change during the run
+  f.put('src/lib.rs', 'pub fn a() -> u32 {\n    1\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n');
+  const [target] = (await m.register(f.c, 'src/lib.rs')).targets;
+  return m.runTarget(f.c, m.targetKey(target), (cc, tt, dir, o) => m.runners().cargoRunner(cc, tt, dir, { ...o, env: f.env }));
+}
 test('runTarget: cargo-mutants exit 1 or 70 is no agent-caused error, also when its output has a MISSED line that names the Target', { skip: !posix }, async t => {
   for (const code of [1, 70]) {
-    const f = fakeCargo(t, { run: 'rust-inline-weak', code, stdout: 'MISSED   src/lib.rs:2:5: replace a -> u32 with 0 in 0s build + 0s test\n', stderr: 'ERROR internal\n' });
-    Object.assign(f.c, { session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [] });
-    f.c.config.exclude.push('calls.jsonl'); // the fake tool writes it into the repo: no input change during the run
-    f.put('src/lib.rs', 'pub fn a() -> u32 {\n    1\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n');
-    const [target] = (await m.register(f.c, 'src/lib.rs')).targets;
-    const r = await m.runTarget(f.c, m.targetKey(target), (cc, tt, dir, opts) => m.runners().cargoRunner(cc, tt, dir, { ...opts, env: f.env }));
+    const r = await runOwn(t, { run: 'rust-inline-weak', code, stdout: 'MISSED   src/lib.rs:2:5: replace a -> u32 with 0 in 0s build + 0s test\n', stderr: 'ERROR internal\n' });
     assert.deepEqual([r.status, r.agent_caused, r.error.split(';')[0]], ['error', false, `cargo-mutants failed (${code}): internal`], r.error);
   }
+});
+
+test('runTarget: on exit 4 a build failure blocks only for a compiler error in a session file, not for a dependency path in a Running line', { skip: !posix }, async t => {
+  const stderr = 'ERROR cargo build failed in an unmutated tree, so no mutants were tested\n', running = '     Running `rustc --crate-name dep --edition=2021 dep/src/lib.rs --crate-type lib`\n';
+  const foreign = await runOwn(t, { run: 'baseline-build-error', code: 4, stderr, stdout: running + 'error: failed to run custom build command for `x v0.1.0 (/r)`\n' });
+  assert.deepEqual([foreign.status, foreign.agent_caused], ['error', false], foreign.error);
+  const own = await runOwn(t, { run: 'baseline-build-error', code: 4, stderr, stdout: running + 'error[E0308]: mismatched types\n --> src/lib.rs:2:5\n' });
+  assert.deepEqual([own.agent_caused, own.error.split('; ').at(-2)], [true, '--> src/lib.rs:2'], own.error);
 });
 
 test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mutants lists none in the Target', { skip: !posix }, async t => {
