@@ -408,7 +408,7 @@ mutagate sends no telemetry and uploads nothing. It downloads only missing tools
 | `mutagate inactive: hooks run Node …; need 22+` | The hooks found Node older than 22 | Set `MUTAGATE_NODE=/path/to/node22`, or run `install` again under Node 22+ |
 | `jar download failed` or `offline: missing …` | No access to Maven Central | See [Proxy and offline setup](#runners) |
 | C# result: run budget exceeded | Cold `dotnet` builds take 2–5 min | `"runBudgetSec": 600` in `.mutagate/config.json` |
-| Rust tests register nothing, or doctor fails `runner detected` in a Rust repo | Rust is opt-in | Add `"rust"` to `languages` in `.mutagate/config.json` |
+| Rust tests register nothing, `run` says `language disabled by configuration`, or doctor fails `runner detected` in a Rust repo | Rust is opt-in | Add `"rust"` to `languages` in `.mutagate/config.json` |
 | Rust result: run budget exceeded | The file has more mutants than the run budget allows | Raise `runBudgetSec`; `doctor` prints how many mutants fit |
 | Python with uv: mutmut missing or `uv run` fails | The project env is not synced | `uv add --dev mutmut pytest && uv sync` |
 | `WARN <harness> version: X differs from tested Y` | Your harness version differs from the one mutagate was tested with | Nothing to do; doctor still passes. Tested versions: `<skill>/references/versions.json` |

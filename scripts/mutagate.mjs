@@ -284,7 +284,8 @@ export function status(c, json) {
 const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)) atomic(f, c.repo); };
 export async function register(c, test, explicit) {
   const r = resolveTargets(c, test, explicit);
-  if (!c.config.languages.includes(language(test))) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' };
+  const id = language(test);
+  if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
   // Keep unresolved warnings per test for the gate.
   const others = s => s.warnings.filter(w => !w.startsWith(`mutagate: target unresolved for ${test}.`));
   if (r.ambiguous) { await updateState(c, s => { s.warnings = [...others(s), r.message]; }); return r; }
@@ -756,9 +757,8 @@ export async function handleHook(c, p, event, raw = p) {
   if (['Stop', 'SubagentStop', 'TaskCompleted'].includes(event)) return pf.stop(c, p);
   return {};
 }
-export function detect(c) {
-  const all = files(c.repo, c.config),
-    found = new Set(all.map(languages.watched)), languageFound = languages.DETECT.find(l => found.has(l) && (!languages.PROFILES[l].optIn || c.config.languages.includes(l))) ?? null; // an opt-in language counts only when named
+export function detect(c, all = files(c.repo, c.config)) { // all: the Repo file list, when the caller has it
+  const found = new Set(all.map(languages.watched)), languageFound = languages.DETECT.find(l => found.has(l) && (!languages.PROFILES[l].optIn || c.config.languages.includes(l))) ?? null; // an opt-in language counts only when named
   const buildTool = all.some(f => /build\.gradle(?:\.kts)?$/.test(f)) ? 'gradle' : all.some(f => f.endsWith('pom.xml')) ? 'maven' : exists(path.join(c.repo, 'uv.lock')) ? 'uv' : all.some(f => /(?:^|\/)go\.mod$/.test(f)) ? 'go' : all.some(f => /\.(csproj|sln)$/.test(f)) ? 'dotnet' : languageFound === 'rust' && all.some(f => /(?:^|\/)Cargo\.toml$/.test(f)) ? 'cargo' : exists(path.join(c.repo, 'package.json')) ? 'npm' : languageFound ===
     'python' ? 'pip' : null;
   return {
@@ -778,8 +778,8 @@ async function doctor(c) {
   const checks = [{ name: 'Node 22+', pass: Number(process.versions.node.split('.')[0]) >= 22, hint: 'Install Node 22 or later, or set MUTAGATE_NODE to its path.' }, {
     name: 'configuration', pass: !c.errors.length, hint: c.errors.join('; ')
   }],
-    d = detect(c); step('runner detected');
-  checks.push({ name: 'runner detected', pass: !!d.runner, hint: files(c.repo, c.config).some(f => languages.watched(f) === 'rust') // rust is not in languages, else a Rust file finds its runner
+    all = files(c.repo, c.config), d = detect(c, all); step('runner detected');
+  checks.push({ name: 'runner detected', pass: !!d.runner, hint: !d.runner && all.some(f => languages.watched(f) === 'rust') // rust is not in languages, else a Rust file finds its runner
     ? 'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.' : 'Run doctor inside a supported project.' });
   if (d.runner === 'pitest') { step('JDK and verified PIT jars');
     try {

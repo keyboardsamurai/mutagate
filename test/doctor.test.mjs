@@ -115,3 +115,13 @@ test('doctor asks for cargo only when the config names rust; a Rust repo without
  c=checks(tmp(t),{'notes.txt':'x\n'});assert.equal(c['runner detected'],'Run doctor inside a supported project.');
  c=checks(tmp(t),{...crate,...rust});assert.equal(c['runner detected'],true);assert.equal(c['Rust toolchain and cargo-mutants'],'cargo-mutants 27.1.0 needs rustc 1.88 or newer, found rustc 1.87.0; run rustup update');assert.match(c['Rust run budget'],/^cargo-mutants runs \d jobs? here/);
  c=checks(tmp(t),{'probe.py':'x = 1\n',...rust});assert.ok('Rust toolchain and cargo-mutants' in c,'a config that names rust: also before the first Rust file');});
+test('doctor lists the repo files once, also for the Rust opt-in hint',{skip:process.platform==='win32'},t=>{
+ const bin=tmp(t),log=path.join(bin,'log'),real=spawnSync('sh',['-c','command -v git'],{encoding:'utf8'}).stdout.trim();
+ fs.writeFileSync(path.join(bin,'git'),`#!/bin/sh\necho "$* @ $(pwd -P)" >> '${log}'\nexec '${real}' "$@"\n`,{mode:0o755});
+ for(const [files,hint] of [[{'Cargo.toml':'[package]\nname = "x"\n','src/lib.rs':'pub fn f() {}\n'},'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.'],[{'probe.py':'x = 1\n','test_probe.py':'def test_x():\n    pass\n'},null]]){
+  const repo=tmp(t);for(const [f,s] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);}
+  spawnSync(real,['init','-q'],{cwd:repo});fs.rmSync(log,{force:true});
+  const r=cli('mutagate.mjs',['doctor','--json','--repo',repo],{env:{...env,PATH:[bin,path.dirname(process.execPath),'/usr/bin','/bin'].join(path.delimiter),CLAUDE_PLUGIN_DATA:path.join(repo,'.data'),MUTAGATE_OFFLINE:'1'}});
+  const check=JSON.parse(r.stdout).checks.find(x=>x.name==='runner detected');
+  assert.equal(check.pass?null:check.hint,hint);
+  assert.equal(fs.readFileSync(log,'utf8').split('\n').filter(l=>l.startsWith('ls-files -z')&&l.endsWith(' @ '+repo)).length,1,Object.keys(files).join());}}); // the smoke lists its own temp repo

@@ -473,7 +473,10 @@ test('D8: with the default config a write to a .rs file registers nothing; with 
   assert.ok(!fs.existsSync(off.c.stateFile), 'a test of an opt-in language that the config does not name writes no state');
   assert.deepEqual(m.detect(off.c), {harness: 'claude', language: null, buildTool: null, runner: null, kotlinTier: null});
   const r = await m.register(off.c, 'src/lib.rs');
-  assert.deepEqual([r.disabled, r.targets], [true, []], 'disabled by configuration, not an unknown language');
+  assert.deepEqual([r.disabled, r.targets, r.message], [true, [], 'mutagate: language disabled by configuration; rust is opt-in: add "rust" to languages in .mutagate/config.json'], 'disabled by configuration, not an unknown language');
+  const py = fixture(t, {languages: ['java']});
+  py.put('calc.py'); py.put('test_calc.py');
+  assert.equal((await m.register(py.c, 'test_calc.py')).message, 'mutagate: language disabled by configuration', 'a language that is not opt-in gets no hint');
   assert.equal(languages.byId('rust'), languages.PROFILES.rust);
   const on = rustRepo(t);
   for (const [f, s] of [['src/lib.rs', LIB], ['src/calc.rs', ''], ['tests/calc.rs', '#[test]\nfn t() {}']]) { on.put(f, s); await write(on.c, f); }
