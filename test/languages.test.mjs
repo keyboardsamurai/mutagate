@@ -329,6 +329,9 @@ test('resolve: a Rust file with inline tests is its own Target; a test-only file
   const repo = {'Cargo.toml': '', 'src/lib.rs': LIB, 'src/calc.rs': '', 'tests/lib.rs': '#[test]\nfn t() {}'};
   assert.deepEqual(resolve(repo, 'src/lib.rs').targets, [{file: 'src/lib.rs', target: 'src/lib.rs', language: 'rust', module: '', tests: ['src/lib.rs'], testNames: ['src/lib.rs'], secondary: false}]);
   assert.deepEqual(resolve(repo, 'tests/lib.rs').targets.map(x => [x.file, x.tests]), [['src/lib.rs', ['tests/lib.rs']]]);
+  // No stem match needed: src/main.rs (stem src) and src/calc_test.rs (stem calc) are their own Targets.
+  assert.deepEqual(resolve({...repo, 'src/main.rs': LIB}, 'src/main.rs').targets.map(x => x.file), ['src/main.rs']);
+  assert.deepEqual(resolve({...repo, 'src/calc_test.rs': LIB}, 'src/calc_test.rs').targets.map(x => x.file), ['src/calc_test.rs']);
 });
 
 function rustRepo(t, config = rust, git = false) {
@@ -390,7 +393,8 @@ test('D8: with the default config a write to a .rs file registers nothing; with 
   const on = rustRepo(t);
   for (const [f, s] of [['src/lib.rs', LIB], ['src/calc.rs', ''], ['tests/calc.rs', '#[test]\nfn t() {}']]) { on.put(f, s); await write(on.c, f); }
   assert.deepEqual(Object.values(m.state(on.c).targets).map(x => [x.file, x.tests]), [['src/lib.rs', ['src/lib.rs']], ['src/calc.rs', ['tests/calc.rs']]]);
-  assert.deepEqual(m.detect(on.c), {harness: 'claude', language: 'rust', buildTool: 'cargo', runner: 'cargo-mutants', kotlinTier: null});
+  on.put('web/app.ts', '');
+  assert.deepEqual(m.detect(on.c), {harness: 'claude', language: 'rust', buildTool: 'cargo', runner: 'cargo-mutants', kotlinTier: null}, 'rust before typescript');
   on.c.config.languages = m.DEFAULTS.languages; // a stored Target of an opt-in language that the config does not name
   assert.deepEqual(JSON.parse(m.status(on.c, true)).map(x => x.file), ['src/lib.rs', 'src/calc.rs']);
 });
@@ -442,4 +446,37 @@ test('D2: under a harness with no async hook, each write to a Rust file that is 
   await write(u, 'src/lib.rs', 'b');
   const [key] = Object.keys(m.state(c).targets);
   assert.deepEqual([spawned, m.state(c).targets[key].generation], [[key, key], 2]);
+});
+
+test('D2 cost: the hook runs git only for a Rust file with inline tests that is not yet a Target, with rust in languages', {skip: process.platform === 'win32'}, async t => {
+  const bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-git-'))), log = path.join(bin, 'log'), real = spawnSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).stdout.trim();
+  t.after(() => fs.rmSync(bin, {recursive: true, force: true}));
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho "$*" >> '${log}'\nexec '${real}' "$@"\n`, {mode: 0o755});
+  const PATH = process.env.PATH;
+  process.env.PATH = bin + path.delimiter + PATH;
+  t.after(() => { process.env.PATH = PATH; });
+  const diffs = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n') : []).filter(l => /^diff |--error-unmatch/.test(l)).length;
+  const off = rustRepo(t, {});
+  off.put('src/lib.rs', LIB);
+  await write(off.c, 'src/lib.rs');
+  assert.equal(diffs(), 0, 'rust is not in languages');
+  const {c, put} = rustRepo(t);
+  put('src/plain.rs', 'pub fn p() {}\n');
+  put('src/lib.rs', LIB);
+  await write(c, 'src/plain.rs');
+  assert.equal(diffs(), 0, 'no inline tests');
+  await write(c, 'src/lib.rs', 'a');
+  assert.equal(diffs(), 1, 'outside Git: one diff call, then it registers');
+  assert.equal(Object.keys(m.state(c).targets).length, 1);
+  await write(c, 'src/lib.rs', 'a');
+  await write(c, 'src/lib.rs', 'b');
+  assert.equal(diffs(), 1, 'a Target reruns with no diff');
+  const g = rustRepo(t, rust, true);
+  g.put('src/same.rs', LIB);
+  g.git('add', '.'); g.git('commit', '-qm', 'base');
+  await write(g.c, 'src/same.rs', 's');
+  assert.equal(diffs(), 3, 'a tracked file with no change: the diff and ls-files');
+  await write(g.c, 'src/same.rs', 's');
+  assert.equal(diffs(), 3, 'the same event again runs no git');
+  assert.deepEqual(Object.keys(m.state(g.c).targets), []);
 });
