@@ -288,11 +288,14 @@ export function status(c, json) {
 // prune.cjs removes a data dir whose marked repo path is gone.
 const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)) atomic(f, c.repo); };
 // The Session base (ADR-0029, base.cjs). carries: a file that can carry tests; the language first, as the globs of 15k files cost 90 ms. sessionRef: R, else 'HEAD' (no base, an error).
-const baseFile = c => path.join(c.data, 'base', c.session + '.json'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
-const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { trace(c, 'base', { decision: 'error', error: clean(e.message) }); return 'HEAD'; } };
-// Writes the base once and gives {base, created}; null outside Git and on an error, which is traced (fails open).
+// baseOff: the marker of a Git call of the base with no answer in 3 s; the session then has no base, so a hung Git costs it once (baseError).
+const baseFile = c => path.join(c.data, 'base', c.session + '.json'), baseOff = c => path.join(c.data, 'base', c.session + '.off'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
+const baseError = (c, e) => { trace(c, 'base', { decision: 'error', error: clean(e.message) }); if (e.code === 'ETIMEDOUT') try { atomic(baseOff(c), e.message); } catch {} };
+const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = !exists(baseOff(c)) && b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { baseError(c, e); return 'HEAD'; } };
+// Writes the base once and gives {base, created}; null outside Git, after a marker, and on an error, which is traced (fails open).
 function sessionBase(c) {
-  try { const r = runtimeRequire('./base.cjs').record(c.repo, baseFile(c), carries(c)); if (r?.created) markRepo(c); return r; } catch (e) { trace(c, 'base', { decision: 'error', error: clean(e.message) }); return null; }
+  if (exists(baseOff(c))) return null;
+  try { const r = runtimeRequire('./base.cjs').record(c.repo, baseFile(c), carries(c)); if (r?.created) markRepo(c); return r; } catch (e) { baseError(c, e); return null; }
 }
 // The root Stop and check register each test changed in the session that no hook saw, as a PostToolUse write does (ADR-0029 D4 to D6),
 // at most 20 a call. With no base yet, the call records it and registers nothing. Gives the hint lines for the gate output; fails open.
@@ -301,23 +304,28 @@ async function discover(c) {
   if (!r || r.created) { if (r) trace(c, 'base', { decision: 'recorded' }); return out; }
   try {
     // all: the Repo file list, once for the look-up and each Registration in it; a file that it drops (exclude, node_modules, a hidden dir) does not count.
+    // real: the path that register stores (a symlink: its target), null outside the repo. A test with the unresolved hint is tried again, after the others.
     const { ref, files: changed, unsure } = runtimeRequire('./base.cjs').changed(c.repo, r.base, carries(c)), s = state(c), on = f => c.config.languages.includes(language(f)),
-      known = new Set([...Object.values(s.targets).flatMap(t => t.tests), ...s.warnings.map(unresolved)]), text = f => readOrEmpty(path.join(c.repo, f));
+      known = new Set(Object.values(s.targets).flatMap(t => t.tests)), warned = new Set(s.warnings.map(unresolved)), text = f => readOrEmpty(path.join(c.repo, f)),
+      real = f => { const a = safePath(c.repo, f); return a && slash(path.relative(c.repo, a)); }, ok = f => on(f) && (isTest(f, c.config) ? !languages.matches(f, 'support') : !!languages.profile(f).inline);
     let all, set; const inList = f => (set ??= new Set(all = files(c.repo, c.config))).has(f);
-    const found = changed.filter(f => !known.has(f) && on(f) && (isTest(f, c.config) ? !languages.matches(f, 'support') :
-        !!languages.profile(f).inline && languages.ownTests(f, text(f)).length > 0 && testsChanged(c, f, languages.inline(f, text(f)), ref)) && inList(f)), doubt = unsure.filter(f => on(f) && carries(c)(f) && inList(f));
+    const cand = [...new Set(changed.filter(ok).map(real))].filter(f => f && !known.has(f) && ok(f) && (isTest(f, c.config) || languages.ownTests(f, text(f)).length > 0) && inList(f)),
+      pre = manyHunks(c, cand.filter(f => !isTest(f, c.config)), ref), // one git diff for the files with inline tests, not one each
+      found = cand.filter(f => isTest(f, c.config) || testsChanged(c, f, languages.inline(f, text(f)), ref, pre.get(f))).sort((a, b) => warned.has(a) - warned.has(b)),
+      doubt = unsure.filter(f => on(f) && carries(c)(f) && inList(f));
     if (doubt.length) trace(c, 'base', { decision: 'unsure', file: doubt.slice(0, 20), count: doubt.length }); // dirty at the base, not kept (scope): no Registration
     for (const f of found.slice(0, 20)) try { const x = await register(c, f, undefined, all); trace(c, 'base', { decision: x.ambiguous ? 'unresolved' : 'registered', file: f }); if (x.ambiguous) out.push(x.message); }
     catch (e) { trace(c, 'base', { decision: 'error', file: f, error: clean(e.message) }); }
     const rest = found.slice(20);
     if (rest.length) out.push(`mutagate: ${rest.length} more test files changed in this session have no Registration yet: ${rest.slice(0, 8).join(', ')}${rest.length > 8 ? ', ...' : ''}. The next Stop or check registers them, or run ${cliName(c)} run <test>.`);
-  } catch (e) { trace(c, 'base', { decision: 'error', error: clean(e.message) }); }
+  } catch (e) { baseError(c, e); }
   return out;
 }
-// The gate of the root Stop, the Copilot agentStop and check: discover first, inside the hook gate budget (ADR-0029 D7). The gate output
+// The gate of the root Stop, the Copilot agentStop and check: discover first; a hook gate gets its budget less the look-up (ADR-0029 D7) and
+// starts a worker for a pending Target (schedulePending), as no --mutate handler runs a Target that discover registered. The gate output
 // gets each hint line of discover that it does not have (the cap; an unresolved test at the no-targets exit of check).
 export async function rootGate(c, o = {}) {
-  const start = Date.now(), more = await discover(c), g = await gate(c, o.hook ? { ...o, budget: (o.budget ?? c.config.gateBudgetSec) - (Date.now() - start) / 1000 } : o),
+  const start = Date.now(), more = await discover(c), g = await gate(c, o.hook ? { ...o, schedulePending: true, budget: (o.budget ?? c.config.gateBudgetSec) - (Date.now() - start) / 1000 } : o),
     add = text => [text, ...more.filter(l => !text.includes(l))].filter(Boolean);
   return more.length ? { ...g, reason: joinReports(add(g.reason), 1800), report: add(g.report).join('\n'), warnings: [...g.warnings, ...more.filter(l => !g.warnings.includes(l))] } : g;
 }
@@ -399,10 +407,21 @@ export function plainMutation(m, c) {
 const diffHead = (c, file, ref) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', ref, '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 // [start, count] of each hunk of a --unified=0 diff, on the new side; count 0: lines were removed after line start (0: at the top).
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
+// The look-up at Stop (ADR-0029 D6): the hunks of many files in one git diff, as a Map of file to hunks; null (counts as changed) for an untracked
+// file and for each file when the diff fails. A file that the diff does not name as expected (a quoted path) is not in it: testsChanged runs its diff.
+const manyHunks = (c, files, ref, m = new Map()) => { const git = a => spawnSync('git', a, { cwd: c.repo, encoding: 'utf8', timeout: 2000, maxBuffer: 2 ** 28 });
+  if (!files.length) return m;
+  const d = git(['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', '--no-renames', '--relative', '--src-prefix=a/', '--dst-prefix=b/', ref, '--unified=0', '--', ...files]);
+  if (d.status !== 0) return new Map(files.map(f => [f, null]));
+  const by = new Map(files.map(f => [`diff --git a/${f} b/${f}`, f]));
+  for (const part of d.stdout.split(/^(?=diff --git )/m)) { const f = by.get(part.slice(0, part.indexOf('\n'))); if (f) m.set(f, hunks(part)); }
+  const rest = files.filter(f => !m.has(f)), tracked = rest.length ? git(['ls-files', '-z', '--', ...rest]) : null, known = new Set(tracked?.stdout?.split('\0'));
+  if (tracked?.status === 0) for (const f of rest) if (!known.has(f)) m.set(f, null);
+  return m; };
 // True when a write changed the test code (line ranges of the profile hook inline) of a file that is not yet a Target: a hunk
 // against ref meets a range, or removed lines between two of its lines. An untracked file, no commit or no Git count as changed.
-// ref: R of the Session base (ADR-0029 D8), else HEAD. ponytail: a test change made before the session counts (#30).
-const testsChanged = (c, file, ranges, ref = sessionRef(c)) => { const d = diffHead(c, file, ref), h = d.status === 0 ? hunks(d.stdout) : null;
+// ref: R of the Session base (ADR-0029 D8), else HEAD; h: the hunks of manyHunks, null for an untracked file. ponytail: a test change made before the session counts (#30).
+const testsChanged = (c, file, ranges, ref = sessionRef(c), h = (d => d.status === 0 ? hunks(d.stdout) : null)(diffHead(c, file, ref))) => {
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };

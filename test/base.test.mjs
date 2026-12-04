@@ -182,11 +182,12 @@ function engine(t, config = {}) {
   const f = fixture(t), root = path.join(f.dir, 'cache'), data = path.join(root, 'repos', m.hash(f.repo));
   f.put('build.gradle', "plugins { id 'java' }"); f.put('src/main/java/acme/Foo.java', java('Foo')); f.put('src/main/java/acme/Bar.java', java('Bar')); f.put('src/test/java/acme/FooTest.java', 'package acme; class FooTest {}');
   f.git('config', 'user.name', 't'); f.git('config', 'user.email', 't@example.invalid'); f.git('config', 'commit.gpgsign', 'false'); f.commit('base');
-  const c = {repo: f.repo, root, data, session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [], unknown: [],
-    config: {...structuredClone(m.DEFAULTS), gateBudgetSec: 0, ...config}, stateFile: path.join(data, 'state/test.json')};
+  const spawned = [], c = {repo: f.repo, root, data, session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [], unknown: [],
+    config: {...structuredClone(m.DEFAULTS), gateBudgetSec: 0, ...config}, stateFile: path.join(data, 'state/test.json'),
+    spawn: (cmd, args) => { spawned.push(args.slice(1)); return {on() { return this; }, unref() {}}; }}; // the detached workers: recorded, not started
   const hook = (event, p = {}) => m.handleHook(c, p, event), tests = () => Object.values(m.state(c).targets).flatMap(x => x.tests).sort();
   const write = file => hook('PostToolUse', {tool_use_id: file, tool_name: 'Write', tool_input: {file_path: path.join(f.repo, file)}});
-  return {...f, c, hook, tests, write, baseFile: path.join(data, 'base/test.json')};
+  return {...f, c, hook, tests, write, spawned, baseFile: path.join(data, 'base/test.json')};
 }
 const traced = (t, c) => { const old = process.env.MUTAGATE_TRACE; process.env.MUTAGATE_TRACE = '1'; t.after(() => { if (old === undefined) delete process.env.MUTAGATE_TRACE; else process.env.MUTAGATE_TRACE = old; });
   return () => { try { return fs.readFileSync(path.join(c.data, 'trace.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).filter(e => e.event === 'base'); } catch { return []; } }; };
@@ -280,16 +281,16 @@ test('SubagentStop and TaskCompleted do not look for tests; the root Stop does',
   assert.match((await f.hook('Stop')).block, /acme\.Bar results pending/);
 });
 
-test('one call registers at most 20 tests; one hint line names the others, and the next Stop registers them', async t => {
+test('one call registers at most 20 tests; one hint line names the others (8 of them), also in the warnings, and the next Stop registers them', async t => {
   const f = engine(t), n = i => `T${String(i).padStart(2, '0')}`;
-  for (let i = 0; i < 23; i++) f.put(`src/main/java/acme/${n(i)}.java`, java(n(i)));
+  for (let i = 0; i < 30; i++) f.put(`src/main/java/acme/${n(i)}.java`, java(n(i)));
   f.commit('classes'); await f.hook('SessionStart');
-  for (let i = 0; i < 23; i++) f.put(`src/test/java/acme/${n(i)}Test.java`, `package acme; class ${n(i)}Test {}`);
-  const stop = await f.hook('Stop');
+  for (let i = 0; i < 30; i++) f.put(`src/test/java/acme/${n(i)}Test.java`, `package acme; class ${n(i)}Test {}`);
+  const g = await m.rootGate(f.c, {hook: true}), hint = `mutagate: 10 more test files changed in this session have no Registration yet: ${[20, 21, 22, 23, 24, 25, 26, 27].map(i => `src/test/java/acme/${n(i)}Test.java`).join(', ')}, .... The next Stop or check registers them, or run mutagate run <test>.`;
   assert.equal(f.tests().length, 20);
-  assert.match(stop.block, /mutagate: 3 more test files changed in this session have no Registration yet: src\/test\/java\/acme\/T20Test\.java, src\/test\/java\/acme\/T21Test\.java, src\/test\/java\/acme\/T22Test\.java\. The next Stop or check registers them, or run mutagate run <test>\.$/);
+  assert.ok(g.reason.endsWith(hint), g.reason); assert.ok(g.warnings.includes(hint), 'check --json prints the warnings');
   await f.hook('Stop');
-  assert.equal(f.tests().length, 23);
+  assert.equal(f.tests().length, 30);
 });
 
 test('a Rust file whose test code changed in the session, also in a commit, is its own Target; testsChanged compares with R; rust must be enabled', async t => {
@@ -337,18 +338,22 @@ function slowGit(t, dir, match, sec = 'hang') {
   process.env.PATH = `${bin}${path.delimiter}${old}`; t.after(() => { process.env.PATH = old; });
 }
 
-test('each Git call of the base has 3 s: a hung git ends there, SessionStart and Stop fail open and trace it', {skip: process.platform === 'win32'}, async t => {
-  const f = engine(t), events = traced(t, f.c);
+test('each Git call of the base has 3 s: a hung git ends there, SessionStart and Stop fail open, trace it once and skip the base for the session', {skip: process.platform === 'win32'}, async t => {
+  const f = engine(t), events = traced(t, f.c), timed = async (fn, ms) => { const t0 = Date.now(), r = await fn(); assert.ok(Date.now() - t0 < ms, `took ${Date.now() - t0} ms`); return r; };
   slowGit(t, f.dir, 'status --porcelain=v2');
-  let t0 = Date.now();
-  assert.match((await f.hook('SessionStart')).notice, /active/);
-  assert.ok(Date.now() - t0 < 5000, `SessionStart took ${Date.now() - t0} ms`); assert.equal(fs.existsSync(f.baseFile), false);
+  assert.match((await timed(() => f.hook('SessionStart'), 5000)).notice, /active/);
+  assert.equal(fs.existsSync(f.baseFile), false);
   assert.deepEqual(events().map(e => [e.decision, e.error]), [['error', 'git status failed: no answer in 3 s']]);
-  process.env.PATH = process.env.PATH.split(path.delimiter).slice(1).join(path.delimiter); await f.hook('SessionStart');
-  slowGit(t, path.join(f.dir, 'b'), 'merge-base');
-  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}'); t0 = Date.now();
-  assert.deepEqual(await f.hook('Stop'), {}, 'no empty tree as R'); assert.ok(Date.now() - t0 < 5000, `Stop took ${Date.now() - t0} ms`);
-  assert.deepEqual(events().slice(1).map(e => [e.decision, e.error]), [['error', 'git merge-base failed: no answer in 3 s']]);
+  assert.match((await timed(() => f.hook('SessionStart'), 1500)).notice, /active/, 'a resume skips the base');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  assert.deepEqual(await timed(() => f.hook('Stop'), 1500), {}); assert.equal(events().length, 1, 'traced once');
+  const g = engine(t), more = traced(t, g.c);
+  process.env.PATH = process.env.PATH.split(path.delimiter).slice(1).join(path.delimiter); await g.hook('SessionStart');
+  slowGit(t, path.join(g.dir, 'b'), 'merge-base');
+  g.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  assert.deepEqual(await timed(() => g.hook('Stop'), 5000), {}, 'no empty tree as R');
+  assert.deepEqual(more().map(e => [e.decision, e.error]), [['error', 'git merge-base failed: no answer in 3 s']]);
+  assert.deepEqual(await timed(() => g.hook('Stop'), 1500), {}); assert.equal(more().length, 1, 'the look-up is off for the session too');
 });
 
 test('the gate of the root Stop gets the hook gate budget less the time of the look-up (ADR-0029 D7)', {skip: process.platform === 'win32'}, async t => {
@@ -389,4 +394,157 @@ test('the Copilot agentStop looks for tests that no hook saw: it registers one a
   const c = {...f.c, harness: 'copilot', spawn: (cmd, args) => { spawned.push(args); return {on() { return this; }, unref() {}}; }};
   assert.match((await m.copilot().agentStop(c, {})).block, /acme\.Bar results pending/);
   assert.deepEqual(f.tests(), ['src/test/java/acme/BarTest.java']); assert.equal(spawned.length, 1); assert.ok(spawned[0].includes('worker'));
+});
+
+// A git on PATH that runs the real one and logs the arguments of each call, one line each.
+function gitLog(t, dir) {
+  const bin = path.join(dir, 'log-bin'), log = path.join(dir, 'git.log'), real = spawnSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).stdout.trim(), old = process.env.PATH;
+  fs.mkdirSync(bin, {recursive: true}); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nexec "${real}" "$@"\n`, {mode: 0o755});
+  process.env.PATH = `${bin}${path.delimiter}${old}`; t.after(() => { process.env.PATH = old; });
+  return () => { try { return fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+}
+
+test('each Git call of the base has --no-optional-locks and core.fileMode=false; status and diff skip submodules', {skip: process.platform === 'win32'}, t => {
+  const f = fixture(t), calls = gitLog(t, f.dir);
+  f.put('a.test.js'); f.commit(); f.put('u.test.js', 'u'); f.commit('user'); f.record();
+  f.git('reset', '-q', 'HEAD~1'); f.put('n.test.js'); // R is not the base commit: differ runs too
+  const before = calls().length;
+  assert.deepEqual(f.changed().files, ['n.test.js']);
+  const base = calls().filter(l => !/^-c user\.name/.test(l)); // the fixture's own calls
+  assert.ok(calls().length > before && base.length >= 8, base.join('\n'));
+  for (const l of base) assert.match(l, /^--no-optional-locks -c core\.fileMode=false /, l);
+  for (const l of base.filter(l => / (status|diff) /.test(l))) assert.match(l, / --ignore-submodules=all /, l);
+  assert.equal(base.filter(l => / diff /.test(l)).length, 2, 'the diff against R and the diff against the base commit');
+});
+
+test('a mode-only change (chmod +x) does not count', {skip: process.platform === 'win32'}, t => {
+  const f = fixture(t);
+  f.put('a.test.js'); f.put('b.test.js'); f.commit(); f.record();
+  fs.chmodSync(path.join(f.repo, 'a.test.js'), 0o755);
+  assert.deepEqual(f.changed().files, []);
+  f.put('b.test.js', 'b2'); fs.chmodSync(path.join(f.repo, 'b.test.js'), 0o755);
+  assert.deepEqual(f.changed().files, ['b.test.js'], 'a change of the bytes counts');
+});
+
+test('a file over 10 MB gets a null SHA-1 and is not read; the look-up reads only the dirty files that keep accepts', t => {
+  const f = fixture(t), reads = [], read = fs.readFileSync;
+  f.put('a.test.js'); f.put('data.bin', 'd'); f.commit();
+  f.put('data.bin', 'd2'); f.put('big.test.js'); fs.truncateSync(path.join(f.repo, 'big.test.js'), base.BIG + 1); // sparse: nothing is written
+  fs.readFileSync = function (p, ...a) { reads.push(path.basename(String(p))); return read.call(this, p, ...a); }; t.after(() => { fs.readFileSync = read; });
+  const {base: b} = f.record();
+  assert.equal(b.dirty['big.test.js'], null); assert.match(b.dirty['data.bin'], /^[0-9a-f]{40}$/); assert.ok(!reads.includes('big.test.js'), reads.join());
+  reads.length = 0; f.put('data.bin', 'd3');
+  assert.deepEqual(f.changed(), {ref: f.git('rev-parse', 'HEAD'), files: [], unsure: ['data.bin']}, 'a big file with a null SHA-1 does not count');
+  assert.deepEqual(reads.filter(r => r !== 's.json'), [], 'no dirty file is read: data.bin is not a test file, big.test.js is too big');
+});
+
+test('the base file has mode 0600 and schema 1; load refuses another schema or scope', t => {
+  const f = fixture(t);
+  f.put('a.test.js'); f.commit(); f.record();
+  if (process.platform !== 'win32') assert.equal(fs.statSync(f.file).mode & 0o777, 0o600);
+  const b = base.load(f.file);
+  for (const bad of [{...b, schema: 2}, {...b, scope: 'some'}, {...b, schema: undefined}]) { fs.writeFileSync(f.file, JSON.stringify(bad)); assert.throws(() => base.load(f.file), /is not a session base/); }
+});
+
+test('a base commit that Git no longer has: the look-up compares with R only', t => {
+  const f = fixture(t);
+  f.put('a.test.js'); f.commit(); f.record();
+  const b = base.load(f.file); b.head = '0'.repeat(40); // gone (gc after a rebase)
+  f.put('n.test.js');
+  assert.deepEqual(base.changed(f.repo, b, isTest), {ref: f.git('rev-parse', 'HEAD'), files: ['n.test.js'], unsure: []});
+});
+
+test('a Git failure other than "not a git repository" (dubious ownership) is traced at each call and fails open', async t => {
+  const f = engine(t), events = traced(t, f.c), old = process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
+  process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = '1'; t.after(() => { if (old === undefined) delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER; else process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = old; });
+  assert.match((await f.hook('SessionStart')).notice, /active/);
+  assert.deepEqual(await f.hook('Stop'), {});
+  assert.deepEqual(events().map(e => [e.decision, /^git rev-parse failed: .*dubious ownership/.test(e.error)]), [['error', true], ['error', true]]);
+  assert.equal(fs.existsSync(f.baseFile), false);
+});
+
+test('a Target that the root Stop registers gets a worker when its run does not fit; the next Stop blocks on its score (each profile)', async t => {
+  const runner = async () => ({raw: [{file: 'Bar.java', class: 'acme.Bar', line: 1, method: 'f', mutator: 'CONDITIONALS_BOUNDARY', description: 'changed conditional boundary', status: 'SURVIVED'}]});
+  for (const name of ['claude', 'codex', 'opencode', 'pi']) {
+    const f = engine(t); Object.assign(f.c, {profile: m.harness().profiles[name], harness: name});
+    await f.hook('SessionStart');
+    f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+    assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar results pending/, name);
+    const [key] = Object.keys(m.state(f.c).targets);
+    assert.deepEqual(f.spawned, [['worker', '--repo', f.repo, '--session', 'test', '--key', key]], name);
+    await m.runTarget(f.c, key, runner); // what the worker does, with a stub runner
+    assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Bar score 0\.00/, name);
+    assert.equal(f.spawned.length, 1, `${name}: a Target with a Result gets no worker`);
+  }
+});
+
+test('a test with the unresolved hint is tried again at each Stop, after the others: once its Target exists, it registers', async t => {
+  const f = engine(t), events = traced(t, f.c);
+  await f.hook('SessionStart');
+  f.put('src/test/java/acme/BazTest.java', 'package acme; class BazTest {}');
+  const hint = /^mutagate: target unresolved for src\/test\/java\/acme\/BazTest\.java\./;
+  assert.match((await f.hook('Stop')).warn, hint);
+  assert.match((await f.hook('Stop')).warn, hint, 'the same hint');
+  assert.equal(m.state(f.c).warnings.length, 1, 'one warning'); assert.deepEqual(events().map(e => e.decision), ['unresolved', 'unresolved'], 'one trace a Stop');
+  f.put('src/main/java/acme/Baz.java', java('Baz')); f.put('src/test/java/acme/BazTest.java', 'package acme; class BazTest { int x; }');
+  assert.match((await f.hook('Stop')).block, /^mutagate: acme\.Baz results pending/);
+  assert.deepEqual(f.tests(), ['src/test/java/acme/BazTest.java']); assert.deepEqual(m.state(f.c).warnings, []);
+});
+
+test('the 20 Registrations of a call go first to tests that have no unresolved hint', async t => {
+  const f = engine(t), n = i => `src/test/java/acme/Nope${String(i).padStart(2, '0')}Test.java`;
+  f.put('src/main/java/acme/Zed.java', java('Zed')); f.commit('zed'); await f.hook('SessionStart');
+  for (let i = 0; i < 20; i++) f.put(n(i), 'package acme; class X {}');
+  await f.hook('Stop'); assert.equal(m.state(f.c).warnings.length, 20);
+  f.put('src/test/java/acme/ZedTest.java', 'package acme; class ZedTest {}');
+  assert.match((await f.hook('Stop')).block, /acme\.Zed results pending/); assert.deepEqual(f.tests(), ['src/test/java/acme/ZedTest.java']);
+});
+
+test('a symlinked test registers once, under its real path; a symlink out of the repo is skipped', {skip: process.platform === 'win32'}, async t => {
+  const f = engine(t), events = traced(t, f.c), out = path.join(f.dir, 'out');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}'); f.commit('bar test'); await f.hook('SessionStart');
+  fs.mkdirSync(out); fs.writeFileSync(path.join(out, 'OutTest.java'), 'package acme; class OutTest {}');
+  fs.symlinkSync('BarTest.java', path.join(f.repo, 'src/test/java/acme/LinkTest.java')); fs.symlinkSync(path.join(out, 'OutTest.java'), path.join(f.repo, 'src/test/java/acme/OutTest.java'));
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest { int x; }');
+  assert.match((await f.hook('Stop')).block, /acme\.Bar results pending/); await f.hook('Stop');
+  assert.deepEqual(f.tests(), ['src/test/java/acme/BarTest.java']);
+  assert.deepEqual(events().map(e => [e.decision, e.file]), [['registered', 'src/test/java/acme/BarTest.java']]);
+});
+
+test('the look-up runs one git diff for many changed files with inline tests, with the same result', {skip: process.platform === 'win32'}, async t => {
+  const LIB = 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn adds() {\n        assert_eq!(add(1, 2), 3);\n    }\n}\n';
+  const f = engine(t, {languages: [...m.DEFAULTS.languages, 'rust']}), r = i => `src/m${String(i).padStart(2, '0')}.rs`;
+  f.put('Cargo.toml', '[package]\nname = "x"\n'); f.put('src/lib.rs', LIB); for (let i = 0; i < 25; i++) f.put(r(i), LIB); f.commit('crate'); await f.hook('SessionStart');
+  for (let i = 0; i < 25; i++) f.put(r(i), LIB.replace('a + b', 'b + a')); // production code only
+  f.put(r(24), LIB.replace('(1, 2), 3', '(2, 2), 4')); f.put('src/new.rs', LIB); // a test change; a new file
+  const calls = gitLog(t, f.dir);
+  await f.hook('Stop');
+  assert.deepEqual(f.tests(), ['src/m24.rs', 'src/new.rs']);
+  assert.equal(calls().filter(l => /^-c core\.quotePath=false diff .*--unified=0/.test(l)).length, 1, calls().join('\n'));
+  assert.equal(calls().filter(l => /^diff .*--unified=0/.test(l)).length, 0, 'no diff for each file');
+});
+
+test('carries counts the files with inline tests: a repo with no commit keeps them in its base', async t => {
+  const f = engine(t, {languages: [...m.DEFAULTS.languages, 'rust']});
+  f.put('Cargo.toml', '[package]\nname = "x"\n'); f.put('src/lib.rs', 'pub fn a() {}\n#[cfg(test)]\nmod tests {}\n'); f.git('update-ref', '-d', 'HEAD');
+  await f.hook('SessionStart');
+  const b = base.load(f.baseFile);
+  assert.equal(b.scope, 'tests'); assert.ok(Object.hasOwn(b.dirty, 'src/lib.rs') && Object.hasOwn(b.dirty, 'src/test/java/acme/FooTest.java'), Object.keys(b.dirty).join());
+  assert.ok(!Object.hasOwn(b.dirty, 'src/main/java/acme/Foo.java'));
+});
+
+test('a changed test that the base cannot compare (scope none) is traced as unsure and not registered', async t => {
+  const f = engine(t), events = traced(t, f.c);
+  await f.hook('SessionStart');
+  fs.writeFileSync(f.baseFile, JSON.stringify({...base.load(f.baseFile), scope: 'none'}));
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  assert.deepEqual(await f.hook('Stop'), {}); assert.deepEqual(f.tests(), []);
+  assert.deepEqual(events().map(e => [e.decision, e.file, e.count]), [['unsure', ['src/test/java/acme/BarTest.java'], 1]]);
+});
+
+test('SessionStart writes no base when the profile says no state can be kept (ready)', async t => {
+  const f = engine(t);
+  f.c.profile = {...f.c.profile, ready: () => 'mutagate inactive: no state'};
+  assert.deepEqual(await f.hook('SessionStart'), {notice: 'mutagate inactive: no state'});
+  assert.equal(fs.existsSync(f.baseFile), false);
 });

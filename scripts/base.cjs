@@ -3,23 +3,27 @@
 // since then. Paths are relative to repo, with '/', also when repo is below the Git top. No I/O at load.
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), { spawnSync } = require('node:child_process');
 
-const CAP = 1000; // dirty files that a base keeps
+const CAP = 1000, BIG = 10 * 2 ** 20; // dirty files that a base keeps; a file over BIG bytes gets no SHA-1
 // Each Git call has 3 s: a hung Git (a lock, a slow disk) costs SessionStart and Stop at most that much. A call that Git did not finish (a
-// timeout, no git) throws, so the caller fails open and traces it (ADR-0029 D3); an exit status other than 0 is an answer.
-const git = (repo, args, input) => { const r = spawnSync('git', ['--no-optional-locks', ...args], { cwd: repo, encoding: 'utf8', maxBuffer: 2 ** 28, timeout: 3000, input });
-  if (r.error) throw new Error(`git ${args[0]} failed: ${r.error.code === 'ETIMEDOUT' ? 'no answer in 3 s' : r.error.message}`);
+// timeout, no git) throws with its code (ETIMEDOUT, ENOENT), so the caller fails open and traces it (ADR-0029 D3); an exit status other
+// than 0 is an answer. core.fileMode=false: a mode-only change (chmod +x) is no change; LC_ALL=C: messages that snapshot can read.
+const git = (repo, args, input) => { const r = spawnSync('git', ['--no-optional-locks', '-c', 'core.fileMode=false', ...args], { cwd: repo, encoding: 'utf8', maxBuffer: 2 ** 28, timeout: 3000, input, env: { ...process.env, LC_ALL: 'C' } });
+  if (r.error) throw Object.assign(new Error(`git ${args[0]} failed: ${r.error.code === 'ETIMEDOUT' ? 'no answer in 3 s' : r.error.message}`), { code: r.error.code });
   return r; };
 const out = (repo, args, input) => { const r = git(repo, args, input);
   if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${String(r.stderr).trim().split('\n')[0] || `exit ${r.status}`}`);
   return r.stdout; };
 const list = text => text.split('\0').filter(f => f && !f.endsWith('/')); // a nested repo is listed as 'dir/'
-const sha1 = file => { try { return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
+// null for a file that cannot be read (deleted) or that is over BIG bytes, which is not read: two nulls are equal, so such a file does not count.
+const sha1 = file => { try { return fs.statSync(file).size > BIG ? null : crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
 
 // The HEAD commit (null with no commit) and the files that differ from it or that Git does not track and does not ignore, or null outside
-// Git. Porcelain paths are relative to the Git top; the pathspec '.' keeps those below repo and the prefix is cut off.
+// Git (also with no git). Another failure of Git (dubious ownership, a broken repo) throws. Porcelain paths are relative to the Git top; the
+// pathspec '.' keeps those below repo and the prefix is cut off.
 function snapshot(repo) {
-  const pre = git(repo, ['rev-parse', '--show-prefix']);
-  if (pre.status !== 0) return null;
+  let pre; try { pre = git(repo, ['rev-parse', '--show-prefix']); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  if (pre.status !== 0 && /not a git repository/i.test(pre.stderr)) return null;
+  if (pre.status !== 0) throw new Error(`git rev-parse failed: ${String(pre.stderr).trim().split('\n')[0] || `exit ${pre.status}`}`);
   const prefix = pre.stdout.trim(), entries = out(repo, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all', '--no-renames', '--ignore-submodules=all', '--', '.']).split('\0');
   let head = null; const files = [];
   for (let i = 0; i < entries.length; i++) {
@@ -37,14 +41,14 @@ function snapshot(repo) {
 function load(file) {
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
   const b = JSON.parse(text);
-  if (!b || typeof b.dirty !== 'object' || !['all', 'tests', 'none'].includes(b.scope) || !(b.head === null || typeof b.head === 'string')) throw new Error(`${file} is not a session base`);
+  if (!b || b.schema !== 1 || typeof b.dirty !== 'object' || !['all', 'tests', 'none'].includes(b.scope) || !(b.head === null || typeof b.head === 'string')) throw new Error(`${file} is not a session base`);
   return b;
 }
 
 // Writes the base of the session to file once: when file exists, it is kept and returned (resume, compact). Null outside Git.
 // keep(path): a file that can carry tests. With no commit (every file is new) or more than CAP dirty files, the base keeps only the dirty
 // files that keep accepts (scope 'tests'); with more than CAP of those, none (scope 'none'). Each kept file has the SHA-1 of its bytes,
-// null when it cannot be read (deleted).
+// null when it cannot be read (deleted) or is over BIG bytes.
 function record(repo, file, keep = () => true) {
   const old = load(file);
   if (old) return { base: old, created: false };
@@ -56,7 +60,7 @@ function record(repo, file, keep = () => true) {
   const base = { schema: 1, head: s.head, scope, dirty: Object.fromEntries(kept.map(f => [f, sha1(path.join(repo, f))])) };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
-  fs.writeFileSync(tmp, JSON.stringify(base));
+  fs.writeFileSync(tmp, JSON.stringify(base), { mode: 0o600 });
   try { // the file appears whole and once: a hard link fails when another call wrote it first; with no hard links, rename over nothing
     try { fs.linkSync(tmp, file); } catch (e) { if (e.code === 'EEXIST') return { base: load(file), created: false }; if (fs.existsSync(file)) return { base: load(file), created: false }; fs.renameSync(tmp, file); }
   } finally { fs.rmSync(tmp, { force: true }); }
@@ -90,17 +94,18 @@ function differ(repo, commit, files, untracked) {
 
 // The files changed in the session that exist now: the files that differ from R and the untracked files; when R is not the base commit
 // (moved), only those that also differ from it. A file that was dirty at the base counts only when its SHA-1 changed. unsure: changed files
-// that the base cannot compare (a file that it did not keep, as scope says).
+// that the base cannot compare (a file that it did not keep, as scope says), and the dirty ones that keep rejects, which are not read.
 function changed(repo, base, keep = () => true) {
   const { ref, moved } = refs(repo, base), files = [], unsure = [], untracked = new Set(list(out(repo, ['ls-files', '-z', '-o', '--exclude-standard'])));
   let all = [...new Set([...list(out(repo, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--ignore-submodules=all', '--diff-filter=d', '--relative', ref, '--'])), ...untracked])].sort();
   if (moved && all.length) { const d = differ(repo, moved, all, untracked); all = all.filter(f => d.has(f)); }
   for (const f of all) {
-    if (Object.hasOwn(base.dirty, f)) { if (sha1(path.join(repo, f)) !== base.dirty[f]) files.push(f); }
+    if (Object.hasOwn(base.dirty, f) && keep(f)) { if (sha1(path.join(repo, f)) !== base.dirty[f]) files.push(f); }
+    else if (Object.hasOwn(base.dirty, f)) unsure.push(f);
     else if (base.scope === 'all' || base.scope === 'tests' && keep(f)) files.push(f);
     else unsure.push(f);
   }
   return { ref, files, unsure };
 }
 
-module.exports = { CAP, snapshot, load, record, reference, changed };
+module.exports = { CAP, BIG, snapshot, load, record, reference, changed };
