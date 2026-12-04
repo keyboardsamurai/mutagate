@@ -230,6 +230,27 @@ test('resolve: a JVM test targets the class of its stem, and an imported class o
   assert.deepEqual(resolve(app, 'src/test/java/acme/FooTest.java', {config: {testGlobs: [], mainRoots: ['app']}}).targets.map(x => x.target), ['acme.Foo']);
 });
 
+// #82: the JVM class scan reads only top-level declarations outside comments and string literals.
+test('resolve: a JVM Target is a top-level class; a class word in a comment or a string and a nested class are no Target', () => {
+  const at = (files, test) => resolve(Object.fromEntries([...Object.entries(files).map(([f, s]) => ['src/main/java/a/' + f, 'package a;\r\n' + s]),
+    ['src/test/java/a/' + test + '.java', `package a;\nclass ${test} {}`]]), 'src/test/java/a/' + test + '.java');
+  const target = r => r.targets?.map(x => x.target) ?? r;
+  assert.deepEqual(target(at({'Foo.java': 'class Foo {}', 'Bar.java': '// Bar calls the class Foo\nclass Bar {}'}, 'FooTest')), ['a.Foo']);
+  assert.deepEqual(target(at({'Foo.java': 'class Foo {}', 'Bar.java': 'class Bar { String s = "class Foo"; char c = \'{\'; }'}, 'FooTest')), ['a.Foo']);
+  assert.deepEqual(at({'Bar.java': '/** This class handles input. An object that parses. */\nclass Bar {}'}, 'ParserTest'), {candidates: ['a.Bar']});
+  // a nested class gives no Target: the Target of its outer class covers it (pitTargets adds a.Order$*)
+  const order = {'Order.java': 'public class Order {\r\n  public static class Builder {\r\n    interface Step {}\r\n  }\r\n}\r\nclass Line {}\r\n'};
+  assert.deepEqual(at(order, 'BuilderTest'), {candidates: ['a.Order', 'a.Line']});
+  assert.deepEqual(target(at(order, 'OrderTest')), ['a.Order']);
+  assert.deepEqual(target(at(order, 'OrderBuilderTest')), ['a.Order']);
+  // a file with only nested declarations at the top of its body falls back to its base name; an enum is no declaration of the scan
+  assert.deepEqual(target(at({'Color.java': 'public enum Color { RED; static class Helper {} }'}, 'ColorTest')), ['a.Color']);
+  // Kotlin: nested /* */ comments, a raw string, a char literal, a companion object and a nested data class
+  const kt = {'src/main/kotlin/a/Shop.kt': 'package a\n/* outer /* class Ghost */ still a comment class Ghost2 */\nclass Shop {\n  val s = """\nclass Raw {\n"""\n  val c = \'}\'\n  companion object Factory\n  data class Item(val n: Int)\n}\nobject Registry\n',
+    'src/test/kotlin/a/ItemTest.kt': 'package a\nclass ItemTest'};
+  assert.deepEqual(resolve(kt, 'src/test/kotlin/a/ItemTest.kt'), {candidates: ['a.Shop', 'a.Registry']});
+});
+
 test('resolve: a Python test targets the module of its stem; a dotted import names a Secondary target', () => {
   const repo = {'matrix/api.py': '', 'matrix/core.py': '', 'matrix/__init__.py': '', 'tests/test_api.py': 'from matrix.api import get\nimport matrix.core\n'};
   const r = resolve(repo, 'tests/test_api.py');
@@ -512,7 +533,9 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'from import ( lines': rep('from a import (\n', 2 * N),
     // mod x; over more lines: the open end of a line goes on with the next line that is not blank
     'mod lines': rep('pub mod\n'), 'mod r# lines': rep('mod r#\n'), 'mod and name lines': rep('mod\n    a\n'), 'mod, blank lines, then a name': 'mod' + rep('\n', N - 10) + '\n  a;\n',
-    'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2)
+    'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2),
+    // the JVM class scan: declarations, braces, raw strings and class literals
+    'class lines': rep('class A {\n'), 'class and spaces lines': rep('class' + ' '.repeat(200) + '\n'), 'class literal lines': rep('A.class x\n'), 'triple quotes': rep('"""'), 'unterminated """': '"""' + rep('a')
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
@@ -525,7 +548,7 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     rustPublic: s => { const l = s.split('\n'); return m.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
     cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage,
     // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
-    pkg: languages.pkg, importsOf: languages.importsOf, goTests,
+    pkg: languages.pkg, importsOf: languages.importsOf, goTests, 'JVM targets': s => languages.PROFILES.java.targets('src/main/java/a/A.java', () => s),
     // the package clause of the Kotlin filter
     facadeClass: s => kotlin.facadeClass('A.kt', s), dataClassRule: s => kotlin.dataClassRule({file: 'A.kt', method: 'equals', class: 'a.B'}, s),
     continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s)
