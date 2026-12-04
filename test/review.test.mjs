@@ -176,6 +176,7 @@ data class Transitive(val value: Int) : Derived
 test('installed hook runtime is generated from the core and used by every installer', async t => {
   const { hookRuntime } = await import('./generate-hook-runtime.mjs');
   assert.equal(fs.readFileSync(new URL('../scripts/mutagate-hook.cjs', import.meta.url), 'utf8'), hookRuntime());
+  assert.deepEqual(Object.keys(createRequire(import.meta.url)('../scripts/mutagate-hook.cjs')).sort(), Object.keys(m).sort(), 'the runtime exports the names of mutagate.mjs (#58)');
   assert.match(hookRuntime(), /'export function eligible/); // Preserve embedded runner source.
   const { c } = fixture(t);
   for (const harness of ['claude', 'codex']) {

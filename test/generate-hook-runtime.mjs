@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 export function hookRuntime() {
   let source = fs.readFileSync(new URL('../scripts/mutagate.mjs', import.meta.url), 'utf8');
   // The package has no mutagate.mjs (#58): the runtime exports the same names, for scripts/cache-jars.mjs and tests.
+  // Only the first name of an `export const a = 1, b = 2` matches; test/review.test.mjs compares the export names of both files.
   const names = [...source.matchAll(/^export (?:(?:async )?function\*? |const )(\w+)|^export \{ (\w+) \} from/gm)].map(m => m[1] || m[2]);
   // Comment-only lines become empty lines: line numbers stay those of mutagate.mjs.
   // ponytail: a line starting with // inside a multi-line template literal would be blanked too; mutagate.mjs has none.
