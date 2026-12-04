@@ -528,7 +528,7 @@ Codex requires the user to review and trust hooks via `/hooks`. Trust is recorde
 | OpenCode hook | Maps to | Reaction |
 |---|---|---|
 | `tool.execute.before` for `edit`/`write` | PreToolUse | throw on deny |
-| `tool.execute.after` for `edit`/`write` | PostToolUse | append `additionalContext` to `output.output`, spawn detached mutate, on completion inject via SDK client session prompt (VERIFY: `client.session.prompt` with `noReply`-style option if available, else a normal prompt) |
+| `tool.execute.after` for `edit`/`write` | PostToolUse | append `additionalContext` to `output.output`, spawn detached mutate, on completion `client.session.prompt(report)` with `noReply: !wake`; `noReply` is true while the Stop gate of the session runs (idle: starts a reply; busy: the running loop reads it at its next step, #71) |
 | `event` `session.created` | SessionStart | buffer banner, deliver with first message |
 | `event` `session.idle` | Stop | on block, re-prompt with `reason`, honoring round cap in the CLI |
 
