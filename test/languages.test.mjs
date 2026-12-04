@@ -604,7 +604,9 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     // literals and comments that end at a line end, text block escapes, quote runs and Kotlin `names`
     '""" and escapes': '"""' + rep('\\"'), 'quote run lines': rep('""""\n'), 'open literal lines': rep('"a\\\n\'b\n'), '// lines': rep('// a\n'), 'backtick lines': rep('fun `a\'\n'), 'backticks': rep('`'),
     // a Java /* in a comment, a keyword before a comment, ::class
-    '/* in /** lines': '/**' + rep(' /* a\n'), 'class /* lines': rep('class /*\n'), '::class lines': rep('A::class\n')
+    '/* in /** lines': '/**' + rep(' /* a\n'), 'class /* lines': rep('class /*\n'), '::class lines': rep('A::class\n'),
+    // patch headers with no path after the colon (#81)
+    'patch headers and spaces': rep('*** Add File:' + ' '.repeat(100) + '\n'), 'a patch header, then spaces': '*** Update File:' + ' '.repeat(N), 'patch header runs': rep('*** Move to:'), 'patch headers and tabs': rep('*** Delete File:\t\n')
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
@@ -623,7 +625,9 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'JVM targets, no wanted name': s => languages.PROFILES.java.targets('src/main/java/a/A.java', () => s, () => false),
     // the package clause of the Kotlin filter
     facadeClass: s => kotlin.facadeClass('A.kt', s), dataClassRule: s => kotlin.dataClassRule({file: 'A.kt', method: 'equals', class: 'a.B'}, s),
-    continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s)
+    continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s),
+    // the file headers of a patch (PATCH_HEADER, #81): extractPaths on each hook call with a patch, and the Copilot rewrite against cwd
+    extractPaths: s => m.extractPaths({tool_name: 'apply_patch', tool_input: {command: s, patchText: s}}), 'Copilot patch rewrite': s => m.copilot().normalize({toolName: 'apply_patch', toolArgs: s, cwd: '/r'})
   };
   const slow = [];
   for (const [fn, f] of Object.entries(fns)) for (const [name, s] of Object.entries(inputs)) {
@@ -1010,7 +1014,7 @@ test('D2 cost: the hook runs git only for a Rust file with inline tests that is 
   const PATH = process.env.PATH;
   process.env.PATH = bin + path.delimiter + PATH;
   t.after(() => { process.env.PATH = PATH; });
-  const diffs = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n') : []).filter(l => /^diff |--error-unmatch/.test(l)).length;
+  const diffs = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n') : []).filter(l => /^(--no-optional-locks )?diff |--error-unmatch/.test(l)).length;
   const off = rustRepo(t, {}, true);
   off.put('src/lib.rs', LIB);
   off.put('tests/zzz.rs', '#[test]\nfn t() {}\n');

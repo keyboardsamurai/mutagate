@@ -9,7 +9,7 @@ const TOOLS = { create: 'Write', edit: 'Edit', str_replace_editor: 'Edit', apply
   KEYS = { path: 'file_path', file_text: 'content', old_str: 'old_string', new_str: 'new_string' };
 const progress = message => JSON.stringify({ type: 'progress', message }); // a display-only stdout line; the model never sees it (#35 D10)
 const DRAIN = new Set([...Object.keys(TOOLS), 'read_bash']); // delivery points (ADR-0019): read_bash ends a backgrounded bash command (S13)
-module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }) => {
+module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, rootGate, detached, spawn }) => {
   const link = (data, id) => path.join(data, 'agents', hash(id));
   const cp = {
     // 'spawned' (the --mutate handler; never installed, so never Local), 'local' (a VS Code Local payload) or 'cloud' (ADR-0021), or 'native'.
@@ -54,14 +54,15 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, 
         return sent;
       });
     },
-    // The native agentStop (ADR-0018). A subagent's own agentStop never gates: the root agentStop gates the subagent's writes (ADR-0020).
+    // The native agentStop (ADR-0018). A subagent's own agentStop never gates: the root agentStop gates the subagent's writes (ADR-0020) and
+    // looks for the tests that no hook saw (rootGate, ADR-0029 D5).
     // No gate without a writable state dir (ADR-0021). stop_hook_active false resets the stored block streak.
     agentStop(c, p) {
       if (p.agentId) return {};
       const off = cp.probe(path.join(c.data, 'state'));
       if (off) return cp.stop({ reason: off });
       const { T, G, W } = cp.clamp(c.args.timeout, c.config.gateBudgetSec), old = state(c).stopStreak || 0, streak = p.stop_hook_active ? old : 0;
-      return cp.watchdog((async () => { if (streak !== old) await updateState(c, s => { s.stopStreak = 0; }); return cp.stop(await gate(c, { ...cp.gateOptions, budget: G, streak })); })(), T, W);
+      return cp.watchdog((async () => { if (streak !== old) await updateState(c, s => { s.stopStreak = 0; }); return cp.stop(await rootGate(c, { ...cp.gateOptions, budget: G, streak })); })(), T, W);
     },
     // agentStop's gate options (see gate): ADR-0018, ADR-0019.
     gateOptions: { hook: true, schedulePending: true, blocksOnly: true },

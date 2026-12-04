@@ -31,6 +31,8 @@ module.exports = async function prune(root, { lock, abandoned }, now = Date.now(
       }
       // Production edits keep a session's state fresh without rewriting its results: results go only with their state.
       for (const f of list(path.join(d, 'results'))) if (old(IDLE, 'results', f) && !stat(path.join(d, 'state', f + '.json'))) rm(path.join(d, 'results', f));
+      // A Session base (base/<session>.json, ADR-0029) goes with its state; a live session can have no state yet, so the base is idle too.
+      for (const f of list(path.join(d, 'base'))) if (old(IDLE, 'base', f) && !stat(path.join(d, 'state', f))) rm(path.join(d, 'base', f));
       const trace = path.join(d, 'trace.jsonl');
       if ((stat(trace)?.size ?? 0) > TRACE_BYTES) fs.renameSync(trace, trace + '.1');
     } catch {} // one unreadable data dir does not stop the others
