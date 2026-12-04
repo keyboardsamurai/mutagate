@@ -307,7 +307,10 @@ test('B2: 0 mutants is no pass for a named Target that only declares modules: th
   const real = { text: '#[path = "imp/real.rs"]\npub mod real;\npub use real::*;\n' };
   assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'], real), facade('src/api.rs', 'tests/api.rs', 'mod real'), '#[path] module in another directory');
   assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'core/calc.rs'], { text: '#[path = "../core/calc.rs"]\npub(crate) mod calc;\n' }), facade('src/lib.rs', 'tests/lib.rs', 'mod calc'), '#[path] module outside src/');
-  for (const text of ['pub const A: u32 = 1;\n#[cfg(test)]\nmod tests;\n', 'pub const A: u32 = 1;\npub mod inner {\n}\n// mod ops;\n'])
+  // A raw identifier, and a declaration over more than one line.
+  for (const text of ['#[path = "imp/real.rs"]\npub mod r#real;\npub use r#real::*;\n', '#[path = "imp/real.rs"]\npub mod\n    real;\npub use real::*;\n', '#[path = "imp/real.rs"]\npub mod // the code\n\n    real\n    ;\n'])
+    assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'], { text }), facade('src/api.rs', 'tests/api.rs', 'mod real'), JSON.stringify(text));
+  for (const text of ['pub const A: u32 = 1;\n#[cfg(test)]\nmod tests;\n', 'pub const A: u32 = 1;\npub mod inner {\n}\n// mod ops;\n', 'pub const A: u32 = 1;\npub mod inner\n{\n}\n'])
     assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs'], { text }), { raw: [] }, `no module file: ${JSON.stringify(text)}`);
   assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/imp/real.rs'], { ...real, all: ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
   assert.deepEqual(await go('src/calc/mod.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc/ops.rs'], { all: ['src/lib.rs', 'src/calc/mod.rs', 'src/calc/ops.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');

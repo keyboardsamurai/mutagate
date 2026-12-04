@@ -460,6 +460,12 @@ test('a nested /* */ comment in the head, or a cfg(test) item that does not end 
   assert.deepEqual(languages.inline('src/a.rs', '#[test]\nfn t() { let p = "/x"; let c = \'/\'; /* } */ if p {\n    }\n}\npub fn f() {}\n'), [[1, 4]], 'a / in a string or char, a } in a /* */');
 });
 
+test('mods: the mod x; declarations of a Rust file outside its test code, also with a raw identifier and over more than one line', () => {
+  const src = 'pub mod a;\n#[path = "x.rs"] pub mod r#type;\npub(crate) mod\n    b\n    ;\nmod /* c */ c; mod d {\n}\npub mod e\n{\n}\nmod\n\n// f\nf;\nmod g // no ;\nfn h() {}\n#[cfg(test)]\nmod tests;\n';
+  assert.deepEqual(languages.mods('src/a.rs', src), ['a', 'type', 'b', 'c', 'f']);
+  assert.deepEqual(languages.mods('src/a.rs', src.replaceAll('\n', '\r\n')), ['a', 'type', 'b', 'c', 'f'], 'CRLF');
+});
+
 test('A6: src/tests.rs goes to the one of src/lib.rs and src/main.rs that declares mod tests;, else it is unresolved', () => {
   const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub fn l(a: i32) -> i32 { a + 1 }\n', 'src/main.rs': 'fn m(a: i32) -> i32 { a * 2 }\nfn main() {}\n#[cfg(test)]\nmod tests;\n', 'src/tests.rs': 'use super::*;\n#[test]\nfn t() {}\n'};
   assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/main.rs']);
@@ -498,7 +504,10 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'mod and spaces': rep('mod' + ' '.repeat(500) + '\n'), 'mod names with no ;': rep('mod ' + 'a'.repeat(500) + '\n'), 'a line of spaces': ' '.repeat(N), 'spaces then x': rep(' ') + 'x',
     'chars and lifetimes': rep("'a' &'b x '\\'' "), 'pub and spaces': rep('pub' + ' '.repeat(200) + '\n'), 'fn lines': rep('pub fn f() {\n'),
     'error --> lines': 'error\n' + rep('  --> src/a.rs:1:1\n'), '--> with colons': 'error\n --> ' + rep(':1'), 'FAILED lines': rep('test a::b ... FAILED\n'), 'test ... dots': rep('test a ... ... ... \n'), 'ERROR then spaces': rep('ERROR' + ' '.repeat(100) + '\n'),
-    '[ and spaces lines': rep(' [' + ' '.repeat(100) + '\n'), 'blank lines with spaces': rep('  \n')
+    '[ and spaces lines': rep(' [' + ' '.repeat(100) + '\n'), 'blank lines with spaces': rep('  \n'),
+    // mod x; over more lines: the open end of a line goes on with the next line that is not blank
+    'mod lines': rep('pub mod\n'), 'mod r# lines': rep('mod r#\n'), 'mod and name lines': rep('mod\n    a\n'), 'mod, blank lines, then a name': 'mod' + rep('\n', N - 10) + '\n  a;\n',
+    'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2)
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);

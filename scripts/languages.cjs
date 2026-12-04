@@ -198,8 +198,10 @@ const testCode = (file, source) => { const r = inline(file, source); return r.le
 const ownTests = (file, source) => { const lines = source.split('\n');
   return inline(file, source).filter(([a, b]) => !/^(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+\w+|use\s[^;]*);$/.test(lines.slice(a - 1, b).join('\n').replace(/\/\/.*|#!?\[[^[\]]*\]/g, '').trim())); };
 // The modules that a Rust file declares outside its test code: mod x; with or without pub and attributes (#[path] too), not an inline mod x { }.
-const MOD = /\bmod\s+(\w+)\s*;/g, mods = (file, source) => { const ranges = inline(file, source), st = {d: 0}, out = []; let r = 0;
-  source.split('\n').forEach((l, i) => { const code = strip(l, st); while (ranges[r]?.[1] <= i) r++; if (!(ranges[r]?.[0] <= i + 1)) for (const m of code.matchAll(MOD)) out.push(m[1]); });
+// A raw identifier (mod r#type;) gives type. A declaration over more lines: the open end of a line (mod, mod x) goes on with the next line that is not blank.
+const MOD = /\bmod\s+(?:r#)?(\w+)\s*;/g, OPEN = /\bmod(?:\s+(?:r#)?\w+)?\s*$/, mods = (file, source) => { const ranges = inline(file, source), st = {d: 0}, out = []; let r = 0, open = '';
+  source.split('\n').forEach((l, i) => { const code = strip(l, st); while (ranges[r]?.[1] <= i) r++; if (ranges[r]?.[0] <= i + 1) return void (open = ''); if (!code.trim()) return;
+    const text = open + ' ' + code; for (const m of text.matchAll(MOD)) out.push(m[1]); open = OPEN.exec(text)?.[0].replace(/\s+/g, ' ') ?? ''; });
   return out; };
 // True when the test matches the Target by name (the stem, prefix or guess rule of resolve): not as the lone source file of its
 // package (packageScoped), and not by a stem that reads other files (src/tests.rs -> the crate root).
