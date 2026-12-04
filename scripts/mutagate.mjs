@@ -677,7 +677,8 @@ export async function handleHook(c, p, event, raw = p) {
     const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
     if (src.length) await updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...src])].slice(-200); });
     const inlined = paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(language(f)) && languages.profile(f).inline); // can carry their own tests
-    if (!Object.keys(state(c).targets).length && !paths.some(f => isTest(f, c.config)) && !inlined.length) return {};
+    const tests = paths.filter(f => isTest(f, c.config) && (!languages.byId(language(f))?.optIn || c.config.languages.includes(language(f)))); // an opt-in language counts once named
+    if (!Object.keys(state(c).targets).length && !tests.length && !inlined.length) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
     let seen = false;
     await updateState(c, s => {
@@ -700,7 +701,7 @@ export async function handleHook(c, p, event, raw = p) {
       const abs = path.join(c.repo, f), ranges = known.has(f) || seen || !exists(abs) ? [] : languages.inline(f, readOrEmpty(abs));
       if (known.has(f)) keys.push(known.get(f)); else if (ranges.length && testsChanged(c, f, ranges)) own.push(f);
     }
-    for (const file of [...paths.filter(f => isTest(f, c.config) && language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
+    for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
       let r;
       if (!seen) r = await register(c, file);
       else r = resolveTargets(c, file);

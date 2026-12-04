@@ -424,6 +424,7 @@ test('D8: with the default config a write to a .rs file registers nothing; with 
   const off = rustRepo(t, {});
   for (const [f, s] of [['src/lib.rs', LIB], ['src/calc.rs', ''], ['tests/calc.rs', '#[test]\nfn t() {}']]) { off.put(f, s); await write(off.c, f); }
   assert.deepEqual([Object.keys(m.state(off.c).targets), m.state(off.c).edited ?? []], [[], []]);
+  assert.ok(!fs.existsSync(off.c.stateFile), 'a test of an opt-in language that the config does not name writes no state');
   assert.deepEqual(m.detect(off.c), {harness: 'claude', language: null, buildTool: null, runner: null, kotlinTier: null});
   const r = await m.register(off.c, 'src/lib.rs');
   assert.deepEqual([r.disabled, r.targets], [true, []], 'disabled by configuration, not an unknown language');
@@ -494,10 +495,18 @@ test('D2 cost: the hook runs git only for a Rust file with inline tests that is 
   process.env.PATH = bin + path.delimiter + PATH;
   t.after(() => { process.env.PATH = PATH; });
   const diffs = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n') : []).filter(l => /^diff |--error-unmatch/.test(l)).length;
-  const off = rustRepo(t, {});
+  const off = rustRepo(t, {}, true);
   off.put('src/lib.rs', LIB);
+  off.put('tests/zzz.rs', '#[test]\nfn t() {}\n');
+  const before = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
   await write(off.c, 'src/lib.rs');
-  assert.equal(diffs(), 0, 'rust is not in languages');
+  await write(off.c, 'tests/zzz.rs');
+  assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', before, 'rust is not in languages: no git call');
+  off.put('calc.py', ''); off.put('test_calc.py', '');
+  await m.register(off.c, 'test_calc.py');
+  const known = fs.readFileSync(log, 'utf8');
+  assert.deepEqual([await write(off.c, 'tests/zzz.rs', 'z'), await write(off.c, 'tests/zzz.rs', 'z')], [{}, {}], 'also with a Target of another language and a seen event');
+  assert.equal(fs.readFileSync(log, 'utf8'), known);
   const {c, put} = rustRepo(t);
   put('src/plain.rs', 'pub fn p() {}\n');
   put('src/lib.rs', LIB);
