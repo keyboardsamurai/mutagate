@@ -372,7 +372,7 @@ test('python pbt prompt variant is the natural prompt plus the Hypothesis nudge,
 test('evidence records carry no home paths, API keys or GitHub tokens', () => {
   const dir = new URL('evidence/', import.meta.url), leak = /\/Users\/[^/;\s\]]+\/|\/home\/[a-z]|sk-[A-Za-z0-9-]{10,}|github_pat_\w{20,}|\bgh[opsur]_[A-Za-z0-9]{20,}/;
   for (const t of [`github_pat_${'11AB0'.repeat(5)}_${'x'.repeat(40)}`, ...['ghp', 'gho', 'ghs', 'ghu', 'ghr'].map(p => `${p}_${'A1b2'.repeat(9)}`), `sk-or-v1-${'f00d'.repeat(4)}`]) assert.match(`key ${t}`, leak, t);
-  const files = fs.readdirSync(dir, { recursive: true }).map(String).filter(f => f.endsWith('.json'));
+  const files = fs.readdirSync(dir, { recursive: true }).map(String).map(f => f.split(path.sep).join('/')).filter(f => f.endsWith('.json'));
   assert.ok(files.includes('codex-async.json') && files.some(f => f.startsWith('live/')));
   for (const f of files) assert.doesNotMatch(fs.readFileSync(new URL(f, dir), 'utf8'), leak, f);
 });

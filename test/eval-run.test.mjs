@@ -53,7 +53,7 @@ test('planSweep memoizes preflight per harness, lang and task and skips whole ce
 });
 
 test('runRepo uses unpredictable siblings beneath the sweep directory', () => {
-  assert.equal(runRepo('s', 'r', '/home/u', '0123456789abcdef'), '/home/u/.cache/mutagate-eval/s/r-0123456789abcdef');
+  assert.equal(runRepo('s', 'r', '/home/u', '0123456789abcdef'), path.join('/home/u/.cache/mutagate-eval/s/r-0123456789abcdef'));
   const a = runRepo('s', 'r'), b = runRepo('s', 'r');
   assert.notEqual(a, b);
   for (const p of [a, b]) { assert.equal(path.dirname(p), path.join(os.homedir(), '.cache/mutagate-eval/s')); assert.match(path.basename(p), /^r-[a-f0-9]{16}$/); }
