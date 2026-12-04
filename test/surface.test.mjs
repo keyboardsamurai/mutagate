@@ -181,6 +181,10 @@ test('unknown config key: reported for the project and the user file, ignored, a
  const r=m.configFor(repo,cache,{},{});
  assert.deepEqual([r.errors,r.unknown,r.config.threshold,r.config.mode,'treshold' in r.config],[[],[`unknown config key: maxRound in ${user}`,`unknown config key: treshold in ${project}`],0.6,'advise',false]);
 });
+test('config: a config file whose JSON is not an object is invalid, as one that does not parse',t=>{
+ const d=repoDir(t),repo=path.join(d,'repo'),file=path.join(repo,'.mutagate/config.json');
+ for(const s of ['{','[1,2]','"abc"','5','true','null']){put(file,s);const r=m.configFor(repo,path.join(d,'cache'),{threshold:'0.5'},{});assert.deepEqual([r.errors,r.unknown,r.config],[[`invalid config: ${file}`],[],{...m.DEFAULTS}],s);}
+});
 test('unknown config key: check and doctor name it with the exit code they give without it; hooks say nothing',t=>{
  const d=repoDir(t),repo=path.join(d,'repo'),file=path.join(repo,'.mutagate/config.json'),line=`unknown config key: treshold in ${file}`,env={PATH:path.dirname(process.execPath)};
  const runs=()=>({check:cli(d,['check','--repo',repo],env),json:cli(d,['check','--json','--repo',repo],env),doctor:cli(d,['doctor','--json','--repo',repo],env),

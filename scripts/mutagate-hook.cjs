@@ -69,7 +69,7 @@ function cacheRoot(env = process.env) {
 function configFor(repo, root, args = {}, env = process.env) {
   const errors = [], unknown = [],
     cfg = { ...DEFAULTS };
-  for (const p of [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')]) { try { for (const [k, v] of Object.entries(json(p) ?? {})) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
+  for (const p of [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')]) { try { const o = json(p); if (!o || typeof o !== 'object' || Array.isArray(o)) throw Error('not an object'); for (const [k, v] of Object.entries(o)) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
   for (const k of Object.keys(DEFAULTS)) {
     const ek = 'MUTAGATE_' + k.replace(/[A-Z]/g, m => '_' + m).toUpperCase(),
       fk = k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
