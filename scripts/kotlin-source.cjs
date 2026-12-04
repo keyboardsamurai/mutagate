@@ -1,33 +1,38 @@
 // Preserve offsets while removing comments and literals. Nested Kotlin comments
 // and triple-quoted strings must not manufacture class or function declarations.
-function kotlinCode(source) {
-  let out = '', i = 0;
-  while (i < source.length) {
-    const start = i;
-    if (source.startsWith('//', i)) {
-      i = source.indexOf('\n', i);
-      if (i < 0) i = source.length;
-    } else if (source.startsWith('/*', i)) {
-      i += 2;
+// The scan jumps from one comment or literal start to the next and copies the code between them in one slice.
+// A // comment and a ' or " literal end at a line end (CR or LF): only a raw string or a text block goes past one. A Kotlin
+// `name` is code. A raw string ends at the last 3 quotes of a run. java (a .java file): a /* comment ends at the first */ (only
+// Kotlin comments nest), and \ escapes the next character in a text block; a Kotlin raw string has no escapes.
+// ponytail: a string template with a quote or a brace in it is read as strings and code; a brace in it then miscounts.
+const START = /\/[/*]|["'`]/g, EOL = /[\r\n]/g, COMMENT = /\/\*|\*\//g, RAW = /"""+/g, TEXT = /\\[\s\S]|"""+/g, blank = s => ' '.repeat(s.length),
+  LITERAL = {'"': /(?:[^"\\\r\n]|\\[^\r\n])*"?/y, "'": /(?:[^'\\\r\n]|\\[^\r\n])*'?/y, '`': /[^`\r\n]*`?/y};
+function kotlinCode(source, java) {
+  let out = '', i = 0, m, c;
+  while ((START.lastIndex = i, m = START.exec(source))) {
+    const start = m.index;
+    out += source.slice(i, start);
+    if (m[0] === '//') {
+      EOL.lastIndex = start;
+      i = EOL.exec(source)?.index ?? source.length;
+    } else if (m[0] === '/*') {
       let depth = 1;
-      while (i < source.length && depth) {
-        if (source.startsWith('/*', i)) { depth++; i += 2; }
-        else if (source.startsWith('*/', i)) { depth--; i += 2; }
-        else i++;
-      }
-    } else if (source.startsWith('"""', i)) {
-      const end = source.indexOf('"""', i + 3);
-      i = end < 0 ? source.length : end + 3;
-    } else if (source[i] === '"' || source[i] === "'") {
-      const quote = source[i++];
-      while (i < source.length) {
-        if (source[i] === '\\') i += 2;
-        else if (source[i++] === quote) break;
-      }
-    } else { out += source[i++]; continue; }
-    out += source.slice(start, i).replace(/[^\n]/g, ' ');
+      for (COMMENT.lastIndex = start + 2; depth && (c = COMMENT.exec(source));) depth += c[0] === '/*' ? (java ? 0 : 1) : -1;
+      i = depth ? source.length : COMMENT.lastIndex;
+    } else if (source.startsWith('"""', start)) {
+      const end = java ? TEXT : RAW;
+      for (end.lastIndex = start + 3; (c = end.exec(source)) && c[0][0] === '\\';);
+      i = c ? end.lastIndex : source.length;
+    } else {
+      const literal = LITERAL[m[0]];
+      literal.lastIndex = start + 1;
+      literal.exec(source);
+      i = literal.lastIndex;
+      if (m[0] === '`') { out += source.slice(start, i); continue; }
+    }
+    out += source.slice(start, i).replace(/[^\n]+/g, blank);
   }
-  return out;
+  return out + source.slice(i);
 }
 
 // Resolve only empty, top-level marker interfaces declared in the same file.
