@@ -276,7 +276,21 @@ test('isModule checks each build file name once, also when two profiles share it
   const {c: {repo}} = fixture(t), checked = [];
   t.mock.method(fs, 'existsSync', f => { checked.push(path.basename(f)); return false; });
   assert.equal(languages.isModule(repo), false);
+  assert.deepEqual(checked.sort(), ['build.gradle', 'build.gradle.kts', 'go.mod', 'pom.xml']);
+  checked.length = 0;
+  assert.equal(languages.isModule(repo, 'rust'), false);
   assert.deepEqual(checked.sort(), ['Cargo.toml', 'build.gradle', 'build.gradle.kts', 'go.mod', 'pom.xml']);
+});
+
+test('a Cargo.toml marks a module root only for a Rust file: a Go test beside a crate keeps its module and Target key', t => {
+  const {c, put} = fixture(t, {languages: [...m.DEFAULTS.languages, 'rust']});
+  put('go.mod', 'module x\n'); put('ffi/ffi.go', 'package ffi\n'); put('ffi/ffi_test.go', 'package ffi\n'); put('ffi/src/lib.rs', 'pub fn f() {}\n');
+  const before = m.resolveTargets(c, 'ffi/ffi_test.go').targets;
+  put('ffi/Cargo.toml', '[package]\nname = "ffi"\n');
+  const after = m.resolveTargets(c, 'ffi/ffi_test.go').targets;
+  assert.deepEqual(after.map(x => [x.file, x.module]), [['ffi/ffi.go', '']]);
+  assert.equal(m.targetKey(after[0]), m.targetKey(before[0]));
+  assert.equal(path.relative(c.repo, m.moduleRoot(c.repo, 'ffi/src/lib.rs')), 'ffi', 'a Rust file still finds its crate');
 });
 
 // Rust (issue #64): opt-in (D8), inline tests (D1, D2), Target resolution by name (D3).

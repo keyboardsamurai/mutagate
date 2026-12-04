@@ -209,9 +209,9 @@ const files = (repo, cfg = DEFAULTS) => runtimeRequire('./inputs.cjs').files(rep
 const language = languages.language; // undefined when no Language profile owns the extension
 const RUNNER = languages.RUNNER;
 function moduleRoot(repo, file) {
-  let d = path.dirname(path.resolve(repo, file));
+  let d = path.dirname(path.resolve(repo, file)); const id = language(file);
   while (d !== repo) {
-    if (languages.isModule(d)) return d;
+    if (languages.isModule(d, id)) return d;
     const next = path.dirname(d);
     if (next === d) break;
     d = next;

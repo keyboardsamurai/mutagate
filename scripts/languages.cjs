@@ -176,12 +176,13 @@ let glob;
 // True when the repo-relative path matches the test globs (config.testGlobs, else the default globs of all profiles).
 const isTest = (file, testGlobs = []) => (testGlobs.length ? testGlobs : TESTS).some(g => (glob ??= require('./glob.cjs').glob)(g).test(file));
 
-const modules = [...new Set(all.flatMap(p => p.module ?? []))], suffixes = all.flatMap(p => p.moduleSuffix ?? []);
-// True when dir is a module root: it holds a build file of a profile (an existence check, so the file system decides on
-// case and a broken symlink does not count) or a file that ends with a module suffix (.csproj).
-const isModule = (dir) => {
-  const fs = require('node:fs'), { join } = require('node:path');
-  return modules.some(f => fs.existsSync(join(dir, f))) || fs.readdirSync(dir).some(f => suffixes.some(s => f.endsWith(s)));
+const modules = [...new Set(all.filter(p => !p.optIn).flatMap(p => p.module ?? []))], suffixes = all.flatMap(p => p.moduleSuffix ?? []);
+// True when dir is a module root for a file of language id: it holds a build file of a profile that is not opt-in or of
+// the profile id (an existence check, so the file system decides on case and a broken symlink does not count) or a file
+// that ends with a module suffix (.csproj). The build file of an opt-in profile (Cargo.toml) marks no module of another language.
+const isModule = (dir, id) => {
+  const fs = require('node:fs'), { join } = require('node:path'), own = byId(id)?.optIn ? byId(id).module ?? [] : [];
+  return [...modules, ...own.filter(f => !modules.includes(f))].some(f => fs.existsSync(join(dir, f))) || fs.readdirSync(dir).some(f => suffixes.some(s => f.endsWith(s)));
 };
 
 // The rules of a profile that omits them: a Target is a file, local means the same directory.
