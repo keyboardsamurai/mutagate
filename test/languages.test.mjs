@@ -463,6 +463,7 @@ test('a nested /* */ comment in the head, or a cfg(test) item that does not end 
 test('A6: src/tests.rs goes to the one of src/lib.rs and src/main.rs that declares mod tests;, else it is unresolved', () => {
   const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub fn l(a: i32) -> i32 { a + 1 }\n', 'src/main.rs': 'fn m(a: i32) -> i32 { a * 2 }\nfn main() {}\n#[cfg(test)]\nmod tests;\n', 'src/tests.rs': 'use super::*;\n#[test]\nfn t() {}\n'};
   assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/main.rs']);
+  assert.deepEqual(resolve({...repo, 'src/main.rs': repo['src/main.rs'].replaceAll('\n', '\r\n')}, 'src/tests.rs').targets.map(x => x.file), ['src/main.rs'], 'CRLF');
   assert.deepEqual(resolve({...repo, 'src/main.rs': 'fn main() {}\n'}, 'src/tests.rs'), {candidates: ['src/lib.rs', 'src/main.rs']}, 'neither declares it');
   assert.deepEqual(resolve({...repo, 'src/lib.rs': 'pub fn l() {}\n#[cfg(test)] mod tests;\n'}, 'src/tests.rs'), {candidates: ['src/lib.rs', 'src/main.rs']}, 'both declare it');
 });
@@ -498,6 +499,8 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'chars and lifetimes': rep("'a' &'b x '\\'' "), 'pub and spaces': rep('pub' + ' '.repeat(200) + '\n'), 'fn lines': rep('pub fn f() {\n'),
     'error --> lines': 'error\n' + rep('  --> src/a.rs:1:1\n'), '--> with colons': 'error\n --> ' + rep(':1'), 'FAILED lines': rep('test a::b ... FAILED\n'), 'test ... dots': rep('test a ... ... ... \n'), 'ERROR then spaces': rep('ERROR' + ' '.repeat(100) + '\n')
   };
+  // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
+  for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
   const rust = languages.PROFILES.rust, {cargoCause, cargoLocated} = m.runners();
   const fns = {
     inline: s => languages.inline('src/a.rs', s), testCode: s => languages.testCode('src/a.rs', s), 'testOnly, no range': s => languages.testOnly(s, []),
