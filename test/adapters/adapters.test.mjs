@@ -55,6 +55,12 @@ test('OpenCode apply_patch and patch (the patch in patchText, as OpenCode 1.18.3
   await assert.rejects(hooks['tool.execute.before']({tool,sessionID,callID:'c'},{args:{patchText:patch('Add','.mutagate/waivers.json','+{}')}}),/human approval/); // the fake CLI denies every PreToolUse; the engine decides below
   const pre=await m.runHook(['hook','PreToolUse'],sent('PreToolUse',sessionID),process.env);assert.equal(pre.code,0);
   assert.equal(JSON.parse(pre.stdout).hookSpecificOutput?.permissionDecision,'deny',tool+' on waivers.json is denied');assert.match(JSON.parse(pre.stdout).hookSpecificOutput.permissionDecisionReason,/Add File: \.mutagate\/waivers\.json/);
+  // OpenCode also takes a header with no space after the colon, or a tab, a CR, U+2028 or NBSP there, and trims the path
+  for(const gap of ['','\t',' \r',' \u2028','\u00a0']){
+   const d=JSON.parse(sent('PreToolUse',sessionID)),r=JSON.parse(post);d.tool_input.patchText=`*** Begin Patch\n*** Add File:${gap}.mutagate/waivers.json\n+{}\n*** End Patch`;r.session_id+=JSON.stringify(gap);r.tool_input.patchText=`*** Begin Patch\n*** Update File:${gap}src/test/java/acme/FooTest.java\n@@\n-a\n+b\n*** End Patch`;
+   assert.equal(JSON.parse((await m.runHook(['hook','PreToolUse'],JSON.stringify(d),process.env)).stdout||'{}').hookSpecificOutput?.permissionDecision,'deny',tool+JSON.stringify(gap));
+   assert.equal((await m.runHook(['hook','PostToolUse'],JSON.stringify(r),process.env)).code,0);assert.deepEqual(Object.values(m.state(m.context({},r)).targets).map(x=>x.target),['acme.Foo'],tool+JSON.stringify(gap));
+  }
  }
 });
 test('Pi maps session and tool inputs, blocks waivers, injects reports; an async report with wake starts a turn when idle, not while the Stop gate runs (#34)',async t=>{
