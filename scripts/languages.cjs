@@ -62,14 +62,21 @@ const jvm = {
   module: ['build.gradle', 'build.gradle.kts', 'pom.xml'],
   // The top-level class, interface and object declarations, in the code without comments and string literals (kotlinCode keeps
   // the offsets); a nested one is no Target, the Target of its outer class covers it. One pass counts the braces before each.
-  targets: (file, read) => {
-    const source = read(file), code = require('./kotlin-source.cjs').kotlinCode(source, file.endsWith('.java')), names = [];
+  // want(package, name) (resolve): a file with a plain file name and no comment or literal right after a keyword is stripped only
+  // when its file name or a name after a keyword in its raw text is wanted. These names hold all names of the scan, so a file that
+  // it skips gives no Target that resolve uses, and a test edit does not strip each JVM file of the repo (hook latency).
+  targets: (file, read, want) => {
+    const source = read(file), p = pkg(source), b = baseName(file), target = name => [p, name].filter(Boolean).join('.');
+    if (want && /^[A-Za-z_$][\w$]*$/.test(b) && !want(p, b) && !/\b(?:class|interface|object)\s*[/"']/.test(source) &&
+      !source.matchAll(/\b(?:class|interface|object)(?=\s+([A-Za-z_$][\w$]*))/g).some(m => want(p, m[1]))) return [];
+    const code = require('./kotlin-source.cjs').kotlinCode(source, file.endsWith('.java')), names = [];
     let depth = 0, k = 0;
-    for (const m of code.matchAll(/(?<!\.)\b(?:class|interface|object)\s+([A-Za-z_$][\w$]*)/g)) {
+    // not after . or : (Foo.class, Foo::class)
+    for (const m of code.matchAll(/(?<![.:])\b(?:class|interface|object)\s+([A-Za-z_$][\w$]*)/g)) {
       for (; k < m.index; k++) depth += code[k] === '{' ? 1 : code[k] === '}' ? -1 : 0;
       if (depth <= 0) names.push(m[1]);
     }
-    return [...new Set(names.length ? names : [baseName(file)])].map(name => [pkg(source), name].filter(Boolean).join('.'));
+    return [...new Set(names.length ? names : [b])].map(target);
   },
   main: (file, mainRoots) => /(^|\/)src\/main\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
   name: (target) => target.split('.').at(-1),
@@ -280,8 +287,12 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
     inModule = x => { let d = x.file; do d = posix.dirname(d); while (d !== '.' && !roots.has(d)); return (d === '.' ? '' : d) === module; };
   const name = x => r.name(x.target);
   const readable = x => r.local !== 'module' || inModule(x) || x.file === chosen || x.target === chosen;
-  const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f))
-    .flatMap(file => r.targets(file, read).map(target => ({ file, target }))).filter(x => r.main(x.file, mainRoots));
+  // The Targets (package q, plain name n) that a step below can use (JVM targets): in the package of the test, by a name rule, or
+  // as the chosen Target or an import (picked).
+  const imports = r.secondary ? importsOf(src) : [], own0 = pkg(src), picked = new Set([...imports, chosen].filter(Boolean)), ends = new Set([...picked].map(r.name));
+  const want = (q, n) => q === own0 || n === stem || ends.has(n) && picked.has(q ? q + '.' + n : n) || r.prefix(stem, n) || !!(r.guess && stem && r.guess(stem, n));
+  const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f) && r.main(f, mainRoots))
+    .flatMap(file => r.targets(file, read, file !== chosen && want).map(target => ({ file, target })));
   // testCode reads a file: once, only when a step needs it, and for local 'module' only in the module of the test or chosen.
   const code = new Map(), ok = x => x.file === test ? own : !profile(x.file).inline || !readable(x) ||
     (code.has(x.file) ? code.get(x.file) : code.set(x.file, !testCode(x.file, read(x.file))).get(x.file));
@@ -306,8 +317,7 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   if (chosen) primary = main.filter(x => (x.target === chosen || x.file === chosen) && (p.inline || ok(x)));
   if (chosen && !primary.length) return { unmatched: true };
   if (primary.length !== 1) return { candidates: (primary.length ? primary : take(r.unresolved(main, src, take(siblings, 10)), 10)).map(x => x.target) };
-  const imports = r.secondary ? importsOf(src) : [],
-    secondary = main.filter(x => x.file !== primary[0].file && imports.some(i => i === x.target || r.imports?.(i, x.file, test)) && ok(x)), testName = r.testName(test, src);
+  const secondary = main.filter(x => x.file !== primary[0].file && imports.some(i => i === x.target || r.imports?.(i, x.file, test)) && ok(x)), testName = r.testName(test, src);
   return {
     targets: [primary[0], ...secondary].map((x, i) => ({ ...x, language: language(x.file), module, tests: [test], testNames: [testName], secondary: i > 0 }))
   };

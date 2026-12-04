@@ -265,6 +265,34 @@ test('resolve: the JVM class scan reads a text block escape, a raw string end, a
   assert.deepEqual(at('src/main/java/a/S.java', 'package a;\r// note\rclass Foo {}\rclass Bar {}\r'), ['a.Bar']);
 });
 
+// #82 final review: a Java /* comment ends at the first */ (only Kotlin comments nest), and Foo::class is no declaration.
+test('resolve: a /* in a Java comment does not nest, a Kotlin one does; a Kotlin Foo::class before class Foo gives a.Foo', () => {
+  const at = (file, source, name) => { const test = file.replace('/main/', '/test/').replace(/\/\w+(\.\w+)$/, `/${name}Test$1`), r = resolve({[file]: source, [test]: `package a\nclass ${name}Test`}, test); return r.targets?.map(x => x.target) ?? r; };
+  // JDK java/io/FilePermission.java: a "/*" in the Javadoc of a class hid the class after it
+  const perm = 'package a;\npublic final class FilePermission {\n  /**\n   * "/*" names all files of a directory.\n   */\n  int mask;\n}\nfinal class FilePermissionCollection {}\n';
+  assert.deepEqual(at('src/main/java/a/FilePermission.java', perm, 'FilePermissionCollection'), ['a.FilePermissionCollection']);
+  assert.deepEqual(at('src/main/java/a/Api.java', 'package a;\ninterface Mapper { }\n/** Maps /api/* */\npublic class ApiServlet {}\n', 'ApiServlet'), ['a.ApiServlet']);
+  // the same text in Kotlin: the comment nests and goes on to the end of the file, so the scan finds Mapper only
+  assert.deepEqual(at('src/main/kotlin/a/Api.kt', 'package a\ninterface Mapper\n/** Maps /api/* */\nclass ApiServlet\n', 'ApiServlet'), {candidates: ['a.Mapper']});
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\n/* a /* class Ghost */ class Ghost2 */\nclass Bar\n', 'Bar'), ['a.Bar']);
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nval k = Foo::class\nclass Foo\n', 'Foo'), ['a.Foo']);
+  assert.deepEqual(at('src/main/java/a/S.java', 'package a;\nclass S { Object k = Foo.class\n; }\nclass Foo {}\n', 'Foo'), ['a.Foo']);
+});
+
+// Hook latency: a test edit strips (kotlinCode) only the JVM files that can give a Target of the test, not each JVM file of the repo.
+test('resolve: the JVM class scan strips the files of the package of the test and the files with a wanted name, not the others', () => {
+  const repo = n => { const r = {'src/main/java/a/Foo.java': 'package a;\nclass Foo {}', 'src/main/java/a/Help.java': 'package a;\nclass Help {}',
+    'src/main/java/b/Bar.java': 'package b;\nclass Bar {}', 'src/main/java/c/FooImpl.java': '/* class Foo */ package c;\nclass FooImpl {}',
+    'src/test/java/a/FooTest.java': 'package a;\nimport b.Bar;\nclass FooTest {}'};
+    for (let i = 0; i < n; i++) r[`src/main/java/p${i}/C${i}.java`] = `package p${i};\nimport a.Foo;\n/** The class C${i} calls a Foo. */\npublic class C${i} { String s = "a Foo"; Foo foo; }\n`;
+    return r; };
+  const strips = n => { const real = kotlin.kotlinCode; let calls = 0; kotlin.kotlinCode = (...a) => (calls++, real(...a));
+    try { const r = resolve(repo(n), 'src/test/java/a/FooTest.java'); return [calls, r.targets.map(x => x.target)]; } finally { kotlin.kotlinCode = real; } };
+  // a.Foo and a.Help (package a), b.Bar (import) and c.FooImpl (guess); 0 and 500 other files strip the same 4
+  assert.deepEqual(strips(0), [4, ['a.Foo', 'b.Bar']]);
+  assert.deepEqual(strips(500), strips(0));
+});
+
 test('resolve: a Python test targets the module of its stem; a dotted import names a Secondary target', () => {
   const repo = {'matrix/api.py': '', 'matrix/core.py': '', 'matrix/__init__.py': '', 'tests/test_api.py': 'from matrix.api import get\nimport matrix.core\n'};
   const r = resolve(repo, 'tests/test_api.py');
@@ -569,7 +597,9 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     // the JVM class scan: declarations, braces, raw strings and class literals
     'class lines': rep('class A {\n'), 'class and spaces lines': rep('class' + ' '.repeat(200) + '\n'), 'class literal lines': rep('A.class x\n'), 'triple quotes': rep('"""'), 'unterminated """': '"""' + rep('a'),
     // literals and comments that end at a line end, text block escapes, quote runs and Kotlin `names`
-    '""" and escapes': '"""' + rep('\\"'), 'quote run lines': rep('""""\n'), 'open literal lines': rep('"a\\\n\'b\n'), '// lines': rep('// a\n'), 'backtick lines': rep('fun `a\'\n'), 'backticks': rep('`')
+    '""" and escapes': '"""' + rep('\\"'), 'quote run lines': rep('""""\n'), 'open literal lines': rep('"a\\\n\'b\n'), '// lines': rep('// a\n'), 'backtick lines': rep('fun `a\'\n'), 'backticks': rep('`'),
+    // a Java /* in a comment, a keyword before a comment, ::class
+    '/* in /** lines': '/**' + rep(' /* a\n'), 'class /* lines': rep('class /*\n'), '::class lines': rep('A::class\n')
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
@@ -584,6 +614,8 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
     pkg: languages.pkg, importsOf: languages.importsOf, goTests, 'JVM targets': s => languages.PROFILES.java.targets('src/main/java/a/A.java', () => s),
     'Kotlin targets': s => languages.PROFILES.kotlin.targets('src/main/kotlin/a/A.kt', () => s),
+    // the raw name scan of resolve that skips a file with no wanted name (a want that takes no name scans all names)
+    'JVM targets, no wanted name': s => languages.PROFILES.java.targets('src/main/java/a/A.java', () => s, () => false),
     // the package clause of the Kotlin filter
     facadeClass: s => kotlin.facadeClass('A.kt', s), dataClassRule: s => kotlin.dataClassRule({file: 'A.kt', method: 'equals', class: 'a.B'}, s),
     continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s)

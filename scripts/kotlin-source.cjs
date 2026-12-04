@@ -2,8 +2,8 @@
 // and triple-quoted strings must not manufacture class or function declarations.
 // The scan jumps from one comment or literal start to the next and copies the code between them in one slice.
 // A // comment and a ' or " literal end at a line end (CR or LF): only a raw string or a text block goes past one. A Kotlin
-// `name` is code. A raw string ends at the last 3 quotes of a run. java (a .java file): \ escapes the next character in a text
-// block; a Kotlin raw string has no escapes.
+// `name` is code. A raw string ends at the last 3 quotes of a run. java (a .java file): a /* comment ends at the first */ (only
+// Kotlin comments nest), and \ escapes the next character in a text block; a Kotlin raw string has no escapes.
 // ponytail: a string template with a quote or a brace in it is read as strings and code; a brace in it then miscounts.
 const START = /\/[/*]|["'`]/g, EOL = /[\r\n]/g, COMMENT = /\/\*|\*\//g, RAW = /"""+/g, TEXT = /\\[\s\S]|"""+/g, blank = s => ' '.repeat(s.length),
   LITERAL = {'"': /(?:[^"\\\r\n]|\\[^\r\n])*"?/y, "'": /(?:[^'\\\r\n]|\\[^\r\n])*'?/y, '`': /[^`\r\n]*`?/y};
@@ -17,7 +17,7 @@ function kotlinCode(source, java) {
       i = EOL.exec(source)?.index ?? source.length;
     } else if (m[0] === '/*') {
       let depth = 1;
-      for (COMMENT.lastIndex = start + 2; depth && (c = COMMENT.exec(source));) depth += c[0] === '/*' ? 1 : -1;
+      for (COMMENT.lastIndex = start + 2; depth && (c = COMMENT.exec(source));) depth += c[0] === '/*' ? (java ? 0 : 1) : -1;
       i = depth ? source.length : COMMENT.lastIndex;
     } else if (source.startsWith('"""', start)) {
       const end = java ? TEXT : RAW;
