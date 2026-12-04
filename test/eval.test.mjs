@@ -315,13 +315,16 @@ test('README matrix: 5 harnesses × 6 languages of ✅/⏳/❌, every ✅ backed
 });
 test('README matrix from 1.0, release candidates included: both records of a ✅ pair have the major.minor of VERSION and the harness pin; 0.9.x checks passed only', () => {
   assert.ok(axes.harness.every(h => /^\d+\.\d+\.\d+$/.test(pins[h])), JSON.stringify(pins));
-  const ok = { passed: true, mutagate: '1.0.0-rc.1', version: pins.codex, package: 'a'.repeat(64) }, rows = [['codex', ['✅', '✅', '✅', '✅', '⏳', '❌']]];
+  const ok = { passed: true, mutagate: '1.0.0-rc.1', version: pins.codex, package: 'a'.repeat(64) }, rows = [['codex', ['✅', '✅', '✅', '✅', '✅', '❌']]];
   const records = { 'codex-java-natural': ok, 'codex-java-forced': { ...ok, mutagate: '1.0.3' },
     'codex-kotlin-natural': ok, 'codex-kotlin-forced': { ...ok, mutagate: '1.1.0' }, // another minor line
     'codex-python-natural': { ...ok, version: '0.153.0' }, 'codex-python-forced': ok, // another harness version
-    'codex-typescript-natural': ok, 'codex-typescript-forced': { passed: true, version: pins.codex } }; // no mutagate and no package field
-  for (const version of ['1.0.0-rc.1', '1.0.0']) assert.deepEqual(unbacked(rows, records, version, pins), ['codex-kotlin', 'codex-python', 'codex-typescript'], version);
-  assert.deepEqual(unbacked(rows, records, '0.9.5', pins), []);
+    'codex-typescript-natural': ok, 'codex-typescript-forced': { passed: true, version: pins.codex }, // no mutagate and no package field
+    'codex-go-natural': { ...ok, passed: false }, 'codex-go-forced': ok }; // not passed
+  for (const version of ['1.0.0-rc.1', '1.0.0']) assert.deepEqual(unbacked(rows, records, version, pins), ['codex-kotlin', 'codex-python', 'codex-typescript', 'codex-go'], version);
+  assert.deepEqual(unbacked(rows, records, '0.9.5', pins), ['codex-go']);
+  // 1.10 is another minor line than 1.1.
+  assert.deepEqual(unbacked([['codex', ['✅', '⏳', '⏳', '⏳', '⏳', '⏳']]], { 'codex-java-natural': { ...ok, mutagate: '1.10.0' }, 'codex-java-forced': { ...ok, mutagate: '1.1.0' } }, '1.1.0', pins), ['codex-java']);
 });
 test('every live evidence record holds both runs of its cell (ADR-0011)', () => {
   const dir = new URL('evidence/live/', import.meta.url);
