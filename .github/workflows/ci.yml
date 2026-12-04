@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MUTAGATE_TEST_ENTRY: mutagate-hook.cjs
-      MUTAGATE_FIXTURES: python-pip,python-uv,ts-jest,ts-vitest,go-module,dotnet-xunit,rust-inline,rust-tests-dir,rust-workspace
+      MUTAGATE_FIXTURES: python-pip,python-uv,python-conftest,ts-jest,ts-vitest,go-module,dotnet-xunit,rust-inline,rust-tests-dir,rust-workspace
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -96,6 +96,8 @@ jobs:
       - run: |
           uv venv test/.cache/py2 --python 3.12
           uv pip install --python test/.cache/py2/bin/python 'mutmut==2.5.1' 'pytest==9.2.0'
+          uv venv test/.cache/py3 --python 3.12
+          uv pip install --python test/.cache/py3/bin/python 'mutmut==3.8.1' 'pytest==9.2.0'
           uv sync --project test/fixtures/python-uv --python 3.12 --frozen
           npm ci --prefix test/fixtures/ts-jest
           npm ci --prefix test/fixtures/ts-vitest

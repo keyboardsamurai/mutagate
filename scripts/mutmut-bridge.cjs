@@ -8,9 +8,12 @@ const list = JSON.stringify;
 
 function tomlConfig(major, minor, t, inputs = []) {
   if (major < 3) return '';
-  // Preserve the scoped package around a single mutated file; editable installs otherwise win over its namespace copy.
-  const dirs = t.file.split('/').slice(0, -1), root = dirs.map((_, i) => dirs.slice(0, i + 1).join('/')).find(d => inputs.includes(d + '/__init__.py'));
-  const copy = root ? inputs.filter(f => f !== t.file && f.startsWith(root + '/')) : [];
+  // mutmut 3 runs the tests in its own mutants/ copy, which has only the mutated file, also_copy and a few defaults (#84). also_copy
+  // gives it all other scoped inputs: each conftest.py, pytest.ini and tox.ini above the tests, the tests, data files and the package
+  // around the file (else an editable install wins over a namespace copy). mutmut copies a file only into a directory that mutants/
+  // has, so a file outside the directories of t.file goes in with its top directory outside them.
+  const dirs = f => f.split('/').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join('/')), own = dirs(t.file);
+  const copy = [...new Set(inputs.filter(f => f !== t.file).map(f => dirs(f).find(d => !own.includes(d)) || f))];
   const extra = copy.length ? `also_copy = ${list(copy)}\n` : '';
   return modern(major, minor)
     ? `\n[tool.mutmut]\nsource_paths = ${list([t.file])}\npytest_add_cli_args_test_selection = ${list(t.tests)}\nuse_setproctitle = false\n${extra}`
