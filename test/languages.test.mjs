@@ -540,15 +540,14 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
 
 // The C# test filter reads a file, so it is not in the H10 matrix: its namespace scan on 300 KB of blank lines, the same bound.
 test('H10: the namespace scan of the C# test filter stays linear on blank lines: each input ends in 2,000 ms', t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-h10-')), slow = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-h10-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   for (const eol of ['\n', '\r\n', '\r', '\u2028', '\u2029']) for (const blank of [eol, '  ' + eol]) {
-    fs.writeFileSync(path.join(dir, 'A.cs'), blank.repeat(Math.ceil(300000 / blank.length)) + 'namespace N;\nclass C {}\n');
+    fs.writeFileSync(path.join(dir, 'A.cs'), blank.repeat(Math.ceil(300000 / blank.length)) + 'using X;\nnamespace N;\nclass C {}\n'); // the using line: with the namespace right after the blank lines, the old scan matched at offset 0 in linear time
     const start = performance.now(), filter = dotnet.testFilter(dir, ['A.cs']), ms = performance.now() - start;
     assert.equal(filter, 'FullyQualifiedName~N.C');
-    if (ms > 2000) slow.push(`${JSON.stringify(blank)}: ${ms.toFixed(0)} ms`);
+    assert.ok(ms <= 2000, `${JSON.stringify(blank)}: ${ms.toFixed(0)} ms`); // at the first slow input: the old scan took over 10 s for each
   }
-  assert.deepEqual(slow, []);
 });
 
 test('A6: a crate-root src/tests.rs belongs to src/lib.rs, else to src/main.rs', () => {
