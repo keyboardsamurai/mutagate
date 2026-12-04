@@ -405,6 +405,8 @@ function parseCargo(outcomes, listed, repo, ws) {
   const raw = outcomes.outcomes.filter(o => o.scenario?.Mutant).map(o => { seen.add(o.scenario.Mutant.name); return mutant(o.scenario.Mutant, CARGO_STATUS[o.summary] || 'RUN_ERROR'); });
   return [...raw, ...(listed || []).filter(m => !seen.has(m.name)).map(m => mutant(m, 'PENDING'))];
 }
+// True when a Cargo.toml has a [package] table: TOML white space is a space or a tab, so no class crosses a line end (a BOM may lead).
+const cargoPackage = text => /^\uFEFF?[ \t]*\[[ \t]*package[ \t]*\]/m.test(text);
 // The cause of a failed cargo-mutants run: its first ERROR or error: line.
 const cargoCause = text => text.match(/^[ \t]*(?:ERROR|error:) (.+)/m)?.[1]?.trim();
 // The causes for agentCause (located) of a red baseline (red) or a build failure: the failing tests, and the compiler locations of errors
@@ -431,7 +433,7 @@ async function cargoRunner(c, t, dir, opts) {
   while (!exists(path.join(crate, 'Cargo.toml')) && path.relative(c.repo, crate) && !path.relative(c.repo, crate).startsWith('..')) crate = path.dirname(crate);
   if (crate !== mod) throw Object.assign(Error(`cargo-mutants tests the package in ${where}, and ${t.file} is in another package; put the test in the package of its Target`), { unscored: true });
   const manifest = path.join(mod, 'Cargo.toml');
-  if (exists(manifest) && !/^\s*\[\s*package\s*\]/m.test(readOrEmpty(manifest))) throw Object.assign(Error(`${slash(path.relative(c.repo, manifest))} has no [package], so cargo builds no test there; put the test in the package of its Target`), { unscored: true });
+  if (exists(manifest) && !cargoPackage(readOrEmpty(manifest))) throw Object.assign(Error(`${slash(path.relative(c.repo, manifest))} has no [package], so cargo builds no test there; put the test in the package of its Target`), { unscored: true });
   // No shared target dir: each copy builds in its own target/ (a shared one is slower, and parallel jobs would share it).
   const env = { ...(opts.env || process.env), TMPDIR: path.join(dir, 'tmp'), CARGO_TERM_COLOR: 'never' }; delete env.CARGO_TARGET_DIR; delete env.CARGO_BUILD_TARGET_DIR;
   mkdir(env.TMPDIR);
@@ -485,5 +487,5 @@ async function cargoRunner(c, t, dir, opts) {
   if (kids.length) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and its modules ${kids.slice(0, 3).join(', ')}${kids.length > 3 ? ', ...' : ''} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
   return { raw: [] };
 }
-return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoCause, cargoLocated, cargoRunner };
+return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoPackage, cargoCause, cargoLocated, cargoRunner };
 };

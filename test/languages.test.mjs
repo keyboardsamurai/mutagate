@@ -497,18 +497,19 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'a long use list': 'use a::{\n' + rep('    b,\n') + '};\n', 'use lines': rep('use a::b;\n'), 'use; on one line': rep('use a;'), 'pub( with no )': 'pub(' + rep('a'),
     'mod and spaces': rep('mod' + ' '.repeat(500) + '\n'), 'mod names with no ;': rep('mod ' + 'a'.repeat(500) + '\n'), 'a line of spaces': ' '.repeat(N), 'spaces then x': rep(' ') + 'x',
     'chars and lifetimes': rep("'a' &'b x '\\'' "), 'pub and spaces': rep('pub' + ' '.repeat(200) + '\n'), 'fn lines': rep('pub fn f() {\n'),
-    'error --> lines': 'error\n' + rep('  --> src/a.rs:1:1\n'), '--> with colons': 'error\n --> ' + rep(':1'), 'FAILED lines': rep('test a::b ... FAILED\n'), 'test ... dots': rep('test a ... ... ... \n'), 'ERROR then spaces': rep('ERROR' + ' '.repeat(100) + '\n')
+    'error --> lines': 'error\n' + rep('  --> src/a.rs:1:1\n'), '--> with colons': 'error\n --> ' + rep(':1'), 'FAILED lines': rep('test a::b ... FAILED\n'), 'test ... dots': rep('test a ... ... ... \n'), 'ERROR then spaces': rep('ERROR' + ' '.repeat(100) + '\n'),
+    '[ and spaces lines': rep(' [' + ' '.repeat(100) + '\n'), 'blank lines with spaces': rep('  \n')
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
-  const rust = languages.PROFILES.rust, {cargoCause, cargoLocated} = m.runners();
+  const rust = languages.PROFILES.rust, {cargoCause, cargoLocated, cargoPackage} = m.runners();
   const fns = {
     inline: s => languages.inline('src/a.rs', s), testCode: s => languages.testCode('src/a.rs', s), 'testOnly, no range': s => languages.testOnly(s, []),
     'testOnly, all lines': s => languages.testOnly(s, [[1, s.split('\n').length]]), ownTests: s => languages.ownTests('src/a.rs', s),
     strip: s => { const st = {d: 0}; for (const l of s.split('\n')) languages.strip(l, st); return languages.strip(s, {d: 0}); }, mods: s => languages.mods('src/a.rs', s),
     'stem of src/tests.rs': s => rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => s), named: s => languages.named('tests/' + s + '.rs', 'src/' + s + '.rs'),
     rustPublic: s => { const l = s.split('\n'); return m.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
-    cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r')
+    cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage
   };
   const slow = [];
   for (const [fn, f] of Object.entries(fns)) for (const [name, s] of Object.entries(inputs)) {

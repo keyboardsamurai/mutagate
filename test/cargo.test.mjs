@@ -328,6 +328,8 @@ test('G2: a module root whose Cargo.toml has no [package] is unscored before the
   const v = await f.go({ ...inline, file: 'ws/src/x.rs', target: 'ws/src/x.rs', module: 'ws', tests: ['ws/tests/calc.rs'] }).catch(e => e);
   assert.deepEqual([v.message, v.unscored], ['ws/Cargo.toml has no [package], so cargo builds no test there; put the test in the package of its Target', true]);
   assert.ok(!fs.existsSync(path.join(f.c.repo, 'calls.jsonl')), 'no run');
+  const {cargoPackage} = m.runners(), yes = ['[package]', '\n\n  [ package ]\t\n', '\uFEFF[package]', '[workspace]\r\n\r\n[package]\r\n'], no = ['[workspace]\n', '# [package]\n', '[package.metadata]\n', 'x = 1 [package]\n', '\n\n'];
+  assert.deepEqual([yes.map(cargoPackage), no.map(cargoPackage)], [yes.map(() => true), no.map(() => false)]);
 });
 
 test('G4: a failed install of cargo-mutants is an infrastructure error, also when its log names a session file', { skip: !posix }, async t => {
