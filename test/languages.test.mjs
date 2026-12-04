@@ -133,7 +133,7 @@ test('the engine and errors.cjs read file extensions from the Language profiles'
       written.push(f);
       // A failing Runner line that names a test path with this extension is agent-caused.
       const line = `x failed (1): /tmp/r/test/zz${e}:3: error`;
-      assert.equal(errors.agentCause(line, [], undefined, f => f === '/tmp/r/test/zz' + e), line, e);
+      assert.equal(errors.agentCause(line, [], undefined, f => f === '/tmp/r/test/zz' + e, all), line, e);
     }
     const one = fixture(t, all);
     one.put('src/zz' + p.extensions[0], 'x');
@@ -514,6 +514,21 @@ test('runTarget: a Rust file whose inline tests are gone counts as a deleted tes
   fs.rmSync(path.join(c.repo, 'tests/lib.rs'));
   const r = await m.runTarget(c, key, runner);
   assert.deepEqual([r.status, r.tests_deleted, seen.length], ['unscored', true, 1]);
+});
+
+test('D8: a failing Runner line that names a tests/*.rs path is agent-caused only when config.languages names rust', async t => {
+  const line = '--> native/tests/smoke.rs:3:5', entry = {exe: 'python', args: [], code: 1, signal: null, output: `Building native extension\nerror[E0308]: mismatched types\n  ${line}\n`, error: ''};
+  for (const [config, caused] of [[{}, false], [{languages: [...m.DEFAULTS.languages, 'rust']}, true]]) {
+    const {c, put} = fixture(t, config);
+    put('calc.py', ''); put('tests/test_calc.py', '');
+    const [target] = (await m.register(c, 'tests/test_calc.py')).targets;
+    const r = await m.runTarget(c, m.targetKey(target), async (cc, tt, dir, opts) => { fs.appendFileSync(opts.log, JSON.stringify(entry) + '\n'); throw Error('python failed (1): build of the extension failed'); });
+    assert.deepEqual([r.agent_caused, r.error.includes(line)], [caused, caused], JSON.stringify(config));
+    const log = path.join(c.repo, 'x.log');
+    fs.writeFileSync(log, JSON.stringify(entry) + '\n');
+    assert.equal(errors.agentCause('python failed (1): x', ['tests/test_calc.py'], log, f => languages.isTest(f, []), {languages: c.config.languages}), caused ? line : '');
+    if (!caused) assert.equal(errors.agentCause('python failed (1): x', ['tests/test_calc.py'], log, f => languages.isTest(f, [])), '', 'with no languages: the profiles that are not opt-in');
+  }
 });
 
 test('runTarget asks the inline hook only for a profile that has it: a registered test of another language that no test glob matches now stays', async t => {

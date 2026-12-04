@@ -46,6 +46,7 @@ if(${!!hang}){process.on('SIGTERM',()=>{if(${hang === 'deaf'})return;process.std
     return { dir, log, result: await m.runners().cargoRunner(c, tt, dir, { cwd: c.repo, env, log, deadline: Date.now() + 60000, ...extra }) }; };
   return { ...f, env, calls, go };
 }
+const rust = { languages: ['rust'] }; // agentCause counts the red-baseline line of an opt-in language only when config.languages names it
 const inline = { file: 'src/lib.rs', target: 'src/lib.rs', language: 'rust', module: '', tests: ['src/lib.rs'], testNames: ['src/lib.rs'] };
 
 test('parseCargo reads a recorded run: one raw mutant per outcome, statuses, operator mutators and the function start line', () => {
@@ -129,7 +130,7 @@ test('cargoRunner exit codes: 2 and 3 are results, 4 is a red baseline or a buil
   const e = await red.go(inline).catch(e => e);
   assert.equal(e.message, 'cargo-mutants failed (4): cargo test failed in an unmutated tree, so no mutants were tested');
   // The red baseline is agent-caused, and the failing test is named.
-  assert.equal(agentCause(e.message, [], path.join(red.c.repo, 'runner.log')), 'test tests::discount_at_the_edges ... FAILED');
+  assert.equal(agentCause(e.message, [], path.join(red.c.repo, 'runner.log'), undefined, rust), 'test tests::discount_at_the_edges ... FAILED');
   // A build failure of the unmutated tree is agent-caused only when a compiler line names a session file.
   const build = fakeCargo(t, { run: 'baseline-build-error', code: 4, stderr: 'ERROR cargo build failed in an unmutated tree, so no mutants were tested\n', stdout: 'error[E0308]: mismatched types\n --> src/lib.rs:3:9\n' });
   const b = await build.go(inline).catch(e => e), log = path.join(build.c.repo, 'runner.log');
