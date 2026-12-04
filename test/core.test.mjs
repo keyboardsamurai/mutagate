@@ -9,6 +9,8 @@ import * as m from '../scripts/mutagate.mjs';
 import {inputFiles} from '../scripts/inputs.cjs';
 import {tomlConfig,bridgeSource} from '../scripts/mutmut-bridge.cjs';
 import {scrubEnv,recordedPayload} from './scratch.mjs';
+import {packageSkill} from './package.mjs';
+import {createRequire} from 'node:module';
 function fixture(t, config={}) {const repo=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-')));t.after(()=>fs.rmSync(repo,{recursive:true,force:true}));const put=(f,s)=>{fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);};put('src/main/java/acme/Foo.java','package acme; public class Foo { public int price(int n) { return n >= 5 ? 10 : 20; }}');put('src/test/java/acme/FooTest.java','package acme; public class FooTest {}');put('build.gradle',"plugins { id 'java' }");const root=path.join(repo,'.cache'),data=path.join(root,'repos',m.hash(repo));const c={repo,root,data,session:'test',sid:'test',harness:'claude',profile:m.harness().profiles.claude,args:{},config:{...structuredClone(m.DEFAULTS),...config},errors:[],stateFile:path.join(data,'state/test.json')};return {c,put,test:'src/test/java/acme/FooTest.java',source:'src/main/java/acme/Foo.java'};}
 // A handleHook intent encoded by the context's profile, as runHook does, read back: {code, out (one JSON object), text (other stdout), err, block}.
 const decode=(w,i={})=>{const s=w.stdout.replace(/\n$/,''),r={code:w.code};let o;try{o=JSON.parse(s);}catch{}if(o&&typeof o==='object'&&o.type!=='progress')r.out=o;else if(s)r.text=s;if(w.stderr)r.err=w.stderr.replace(/\n$/,'');if(i.block)r.block=true;return r;};
@@ -461,3 +463,12 @@ test('hooks fail open at the executable boundary when a profile helper does not 
   for(const flags of tags){for(const event of [...m.harness().base.events,'SubagentStart'])assert.deepEqual(run('mutagate-hook.cjs','hook',event,...flags),silent,`${helper}: ${event} ${flags.join(' ')}`);
    assert.deepEqual(run('mutagate.mjs','hook','Stop',...flags),silent,`${helper}: the core ${flags.join(' ')}`);
    const cli=run('mutagate-hook.cjs','status',...flags);assert.equal(cli.status,3,`${helper} is broken in this copy`);assert.match(cli.stderr,/broken helper/);}}});
+// #58: the package ships mutagate-hook.cjs only. Every Result before it hashed mutagate.mjs; m (mutagate.mjs) makes one here.
+test('fingerprint hashes the engine file that runs: a Result that hashed mutagate.mjs is stale for the package CLI, and a change of the packaged mutagate-hook.cjs stales a Result (#58)',{skip:process.platform==='win32'},async t=>{
+ const f=fixture(t),sid='engine',key=m.hash('acme.Foo'),pkg=path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-pkg-'))),'skill');t.after(()=>fs.rmSync(path.dirname(pkg),{recursive:true,force:true}));
+ Object.assign(f.c,{sid,session:m.hash(sid),stateFile:path.join(f.c.data,'state',m.hash(sid)+'.json')});await m.register(f.c,f.test);await m.runTarget(f.c,key,async()=>({raw:raw()}));packageSkill(pkg);
+ const env={...scrubEnv(),CLAUDE_PLUGIN_DATA:f.c.root,MUTAGATE_SESSION:sid,MUTAGATE_NODE:process.execPath},stale=(exe,...pre)=>{const r=spawnSync(exe,[...pre,'status','--json','--repo',f.c.repo],{env,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout).map(x=>x.stale);};
+ assert.deepEqual(stale(process.execPath,path.resolve(import.meta.dirname,'../scripts/mutagate.mjs')),[false],'fresh for the engine that made it');
+ assert.deepEqual(stale(path.join(pkg,'scripts/mutagate')),[true],'stale for the CLI wrapper of the package');
+ const engine=path.join(pkg,'scripts/mutagate-hook.cjs'),e=createRequire(import.meta.url)(engine),target=m.state(f.c).targets[key],before=e.fingerprint(f.c,target);
+ fs.appendFileSync(engine,'\n');assert.notEqual(e.fingerprint(f.c,target),before,'the packaged engine hashes itself, not a mutagate.mjs that the package does not have');});

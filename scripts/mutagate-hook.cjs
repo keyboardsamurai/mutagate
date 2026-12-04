@@ -11,7 +11,7 @@ const { fileURLToPath } = require('node:url');
 const { createRequire } = require('node:module');
 const runtimeRequire = createRequire(__filename);
 const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O at load
-const HERE = path.dirname(__filename),
+const ENGINE = __filename, HERE = path.dirname(ENGINE), // the file that runs: mutagate-hook.cjs in the package (ADR-0027)
   ROOT = path.dirname(HERE);
 const VERSION = '0.9.5';
 const DEFAULTS = {
@@ -241,7 +241,7 @@ function extractPaths(p) {
     for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
-const implementation = ['mutagate.mjs', 'languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'].map(f => path.join(HERE, f)), references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f));
+const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
 function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs');
   return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, c.config, files.map(f => [f, fileDigest(path.join(c.repo,f))])])); }
 
@@ -577,7 +577,7 @@ const pendingText = (c, t, needed, s = `mutagate: ${t.target} results pending${n
   c.profile?.bashWait ? s.replace(/check --wait (\d+)/, (w, n) => `${w} (set bash initial_wait >= ${+n + 30})`) : s;
 
 
-const detached = (run, args, env, input) => { const ch = run(process.execPath, [path.join(HERE, 'mutagate.mjs'), ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
+const detached = (run, args, env, input) => { const ch = run(process.execPath, [ENGINE, ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
 function schedule(c, key, run = spawn) {
   detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
 }
@@ -1050,3 +1050,4 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === __filename) main().then(code => { process.exitCode = code; });
+module.exports = { glob, VERSION, DEFAULTS, hash, atomic, safePath, parseArgs, cacheRoot, configFor, context, state, updateState, trace, isTest, files, language, RUNNER, moduleRoot, resolveTargets, PATCH_HEADER, extractPaths, fingerprint, targetKey, buildRunning, status, register, junkRule, plainMutation, cliName, NO_MUTANTS, normalize, joinReports, report, runners, copilot, harness, runTarget, loadResult, verdict, exitCode, schedule, schedulePrune, gate, handleHook, detect, hookConfig, install, runHook, main };

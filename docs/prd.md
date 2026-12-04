@@ -151,8 +151,9 @@ mutagate/
   README.md
   LICENSE
   scripts/
-    mutagate.mjs                   # single-file CLI, ESM, zero deps, Node 22+
-    hook                           # POSIX shim: exec node "$(dirname "$0")/mutagate.mjs" hook "$@"
+    mutagate-hook.cjs              # single-file CLI, CommonJS, zero deps, Node 22+; generated from the repo's mutagate.mjs
+    mutagate                       # POSIX CLI shim: exec node "$(dirname "$0")/mutagate-hook.cjs" "$@"
+    hook                           # POSIX hook shim: exec node "$(dirname "$0")/mutagate-hook.cjs" hook "$@"
     hook.cmd                       # Windows shim
     hooks.json                     # shared Claude Code + Codex hook config
     adapters/
@@ -318,7 +319,7 @@ Session identity comes from `session_id` in the payload. If absent (bare CLI use
 
 Numbered for traceability. Priority P0 blocks release, P1 should ship in v1, P2 may slip.
 
-### 9.1 CLI (`scripts/mutagate.mjs`)
+### 9.1 CLI (`scripts/mutagate`, `scripts/mutagate.cmd`)
 
 | ID | Requirement | Pri |
 |---|---|---|
@@ -552,7 +553,7 @@ Pi has no permission system, so waiver protection is a hard block in `tool_call`
 | ID | Requirement |
 |---|---|
 | NFR-1 | Runtime: Node 22 LTS or later. Also runs under Bun (OpenCode) for the adapter path. No `package.json` dependencies. No build step. No Python for the core. |
-| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 350 KB excluding `test/`. The limit was 300 KB until 2026-11-10, when the harness profiles (ADR-0022) brought the package to that limit. |
+| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 300 KB excluding `test/`. The package ships the engine once, as `mutagate-hook.cjs`, without its source `mutagate.mjs` (#58: 266.7 KB, from 348.6 KB). The limit was 350 KB from 2026-11-10 until then. |
 | NFR-3 | Portability: macOS, Linux, Windows (Git Bash and PowerShell shims). CI runs Ubuntu and macOS, Windows smoke only. |
 | NFR-4 | Performance: sync hook paths under 80 ms p95. Scoped pitest on the Java fixture under 90 s cold, under 30 s warm (history) on a GitHub-hosted 4-core runner. Report generation under 50 ms. |
 | NFR-5 | Security: the CLI never executes strings taken from tool payloads. File paths from payloads are resolved and must stay inside the repo root or they are ignored. Jar downloads are pinned by SHA-256 and fetched only from `https://repo1.maven.org/maven2`. No other network access. `MUTAGATE_OFFLINE=1` disables downloads. Hook stdout never includes secrets or environment dumps. |

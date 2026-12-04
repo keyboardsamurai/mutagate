@@ -4,7 +4,9 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
-import {context,hookConfig,register,runTarget,hash,updateState,DEFAULTS} from '../scripts/mutagate.mjs';
+import {createRequire} from 'node:module';
+// The engine the hooks below run: a Result is fresh only for the engine file that made it (#58).
+const {context,hookConfig,register,runTarget,hash,updateState,DEFAULTS}=createRequire(import.meta.url)('../scripts/mutagate-hook.cjs');
 const repo=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-perf-')),big=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-perf-big-')),root=path.resolve(import.meta.dirname,'..');
 try {
  // The installed project command: sh wrapper plus git rev-parse, as Claude and Codex run it.

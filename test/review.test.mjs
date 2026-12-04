@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import * as m from '../scripts/mutagate.mjs';
 import { dataClassRule } from '../scripts/kotlin-source.cjs';
 import { inputFiles } from '../scripts/inputs.cjs';
@@ -100,10 +101,10 @@ test('waived timeouts and uncovered mutants do not inflate eligible counters', t
 
 for (const executable of ['mutagate.mjs', 'mutagate-hook.cjs']) for (const harness of ['claude', 'codex', 'opencode', 'pi']) {
   test(executable + ' ' + harness + ' executable completion blocks, honors cap and permits a repaired result', async t => {
-    const { c, invoke } = fixture(t, executable);
-    await m.register(c, 'src/test/java/acme/FooTest.java');
-    const key = Object.keys(m.state(c).targets)[0];
-    await m.runTarget(c, key, async () => ({ raw: [mutant] }));
+    const { c, invoke } = fixture(t, executable), e = executable === 'mutagate.mjs' ? m : createRequire(import.meta.url)('../scripts/mutagate-hook.cjs'); // a Result is fresh only for the engine file that made it (#58)
+    await e.register(c, 'src/test/java/acme/FooTest.java');
+    const key = Object.keys(e.state(c).targets)[0];
+    await e.runTarget(c, key, async () => ({ raw: [mutant] }));
     for (const event of harness === 'claude' ? ['TaskCompleted', 'SubagentStop'] : ['Stop', 'SubagentStop']) {
       const result = invoke(['hook', event], { harness, stop_hook_active: true });
       assert.equal(result.status, 2, result.stderr);
@@ -112,7 +113,7 @@ for (const executable of ['mutagate.mjs', 'mutagate-hook.cjs']) for (const harne
     const capped = invoke(['hook', 'Stop'], { harness });
     assert.equal(capped.status, 0);
     assert.match(capped.stdout, /round cap/);
-    await m.runTarget(c, key, async () => ({ raw: [{ ...mutant, status: 'KILLED' }] }));
+    await e.runTarget(c, key, async () => ({ raw: [{ ...mutant, status: 'KILLED' }] }));
     const repaired = invoke(['hook', 'Stop'], { harness });
     assert.equal(repaired.status, 0);
     assert.equal(repaired.stdout, '');
@@ -197,15 +198,16 @@ test('hook installation remains idempotent when the package path has no skill na
   const installed = path.join(parent, 'runtime'), repo = path.join(parent, 'project');
   packageSkill(installed);
   fs.mkdirSync(repo);
+  assert.ok(!fs.existsSync(path.join(installed, 'scripts/mutagate.mjs')), 'the package ships the engine once, as mutagate-hook.cjs (#58)');
   for (const operation of ['install', 'install', 'uninstall']) {
-    const result = spawnSync(process.execPath, [path.join(installed, 'scripts/mutagate.mjs'), operation, '--agent', 'claude', '--repo', repo], { encoding: 'utf8' });
+    const result = spawnSync(path.join(installed, 'scripts/mutagate'), [operation, '--agent', 'claude', '--repo', repo], { encoding: 'utf8' }); // the CLI wrapper of the package
     assert.equal(result.status, 0, result.stderr);
     const config = JSON.parse(fs.readFileSync(path.join(repo, '.claude/settings.json')));
     assert.equal(config.hooks.Stop?.length || 0, operation === 'uninstall' ? 0 : 1);
     if (operation === 'install') { assert.match(result.stdout, /machine-local/); assert.equal(config.hooks.Stop[0].hooks[0].command, `f='${installed}/scripts/hook' && [ -f "$f" ] && sh "$f" Stop # mutagate`); } // skill outside the repo: absolute wrapper, no Node path
   }
   // A removed Node in scripts/.node-path (nvm uninstall, brew cleanup) falls back to PATH; a removed skill dir fails open, also under dash.
-  assert.equal(spawnSync(process.execPath, [path.join(installed, 'scripts/mutagate.mjs'), 'install', '--agent', 'claude', '--repo', repo]).status, 0);
+  assert.equal(spawnSync(path.join(installed, 'scripts/mutagate'), ['install', '--agent', 'claude', '--repo', repo]).status, 0);
   fs.writeFileSync(path.join(installed, 'scripts/.node-path'), path.join(parent, 'gone/bin/node'));
   const hooks = JSON.parse(fs.readFileSync(path.join(repo, '.claude/settings.json'))).hooks, env = { ...process.env, PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH, CLAUDE_PLUGIN_DATA: path.join(parent, 'data') };
   delete env.MUTAGATE_NODE;
@@ -227,13 +229,13 @@ test('project install with the skill inside the Git repo writes the same repo-re
     const own = ['sh "$CLAUDE_PROJECT_DIR/.claude/scripts/hook" lint', 'sh "$(git rev-parse --show-toplevel)/.claude/scripts/hook" Stop'].map(command => ({ type: 'command', command })); // unrelated wrappers survive install and uninstall
     fs.mkdirSync(path.join(repo, '.claude')); fs.writeFileSync(path.join(repo, '.claude/settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: own }] } }));
     for (const operation of ['install', 'install', 'uninstall', 'install']) for (const agent of ['claude', 'codex', 'opencode', 'pi']) {
-      const result = spawnSync(process.execPath, [path.join(skill, 'scripts/mutagate.mjs'), operation, '--agent', agent, '--repo', repo], { encoding: 'utf8' });
+      const result = spawnSync(process.execPath, [path.join(skill, 'scripts/mutagate-hook.cjs'), operation, '--agent', agent, '--repo', repo], { encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       assert.doesNotMatch(result.stdout, /machine-local/);
     }
     const texts = files.map(f => fs.readFileSync(path.join(repo, f), 'utf8'));
     for (const d of ['.opencode', '.pi']) fs.rmSync(path.join(repo, d), { recursive: true }); // doctor must find the native hooks alone
-    const doctor = spawnSync(process.execPath, [path.join(skill, 'scripts/mutagate.mjs'), 'doctor', '--repo', repo], { encoding: 'utf8', env: { // no user install counts
+    const doctor = spawnSync(process.execPath, [path.join(skill, 'scripts/mutagate-hook.cjs'), 'doctor', '--repo', repo], { encoding: 'utf8', env: { // no user install counts
       ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE_|CODEX_)/.test(k))), HOME: path.join(parent, 'home'), XDG_CONFIG_HOME: path.join(parent, 'home/.config'), CLAUDE_PLUGIN_DATA: path.join(parent, 'data') } });
     assert.match(doctor.stdout, /PASS adapter installed/, doctor.stdout + doctor.stderr);
     return texts;
@@ -271,7 +273,7 @@ test('portable hook identity survives skill relocation and Git failure', { skip:
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify({ hooks: { Stop: [{ hooks: [own] }] } }));
     const invoke = (skill, operation, env = process.env) => {
-      const result = spawnSync(process.execPath, [path.join(skill, 'scripts/mutagate.mjs'), operation, '--agent', agent, '--repo', repo], { env, encoding: 'utf8' });
+      const result = spawnSync(process.execPath, [path.join(skill, 'scripts/mutagate-hook.cjs'), operation, '--agent', agent, '--repo', repo], { env, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
     };
     const stop = () => JSON.parse(fs.readFileSync(file, 'utf8')).hooks.Stop.flatMap(g => g.hooks);

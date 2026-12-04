@@ -65,7 +65,7 @@ for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])test(executable+' C
  const recorded=path.join(cache,'recorded','copilot'),raw=fs.readdirSync(recorded).sort().map(f=>[f.split('-')[0],JSON.parse(fs.readFileSync(path.join(recorded,f),'utf8'))]);assert.deepEqual(raw.map(([e])=>e).sort(),['PostToolUse','PostToolUse','PostToolUse','PostToolUse','SubagentStart'],'one raw payload per call, none from the --mutate handler');assert.ok(raw.every(([,p])=>!('session_id' in p)&&!('tool_input' in p)),'raw, not normalized');
 });
 test('every result-affecting helper is hashed into fingerprint',()=>{
- const list=JSON.parse(fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').match(/const implementation = (\[[^\]]*\])/)[1].replaceAll("'",'"'));
+ const list=JSON.parse(fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').match(/const helpers = (\[[^\]]*\])/)[1].replaceAll("'",'"'));
  for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')&&!['install.cjs','doctor.cjs','prune.cjs','copilot.cjs','harness.cjs','mutagate-hook.cjs'].includes(f)))assert.ok(list.includes(f),f);
 });
 test('size limits and Kotlin labeled-corpus precision',()=>{

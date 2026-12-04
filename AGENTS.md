@@ -41,7 +41,7 @@ npm run test:performance                          # hook p95 <= 80 ms; 15k-file 
 npm run test:installer
 npm run generate:runtime                          # regenerate scripts/mutagate-hook.cjs
 npm run generate:hooks                            # regenerate scripts/hooks.json
-node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 350 KB)
+node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 300 KB)
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
 node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to runTarget, loadResult, verdict, gate, claimBlock, register or the --mutate handler
 node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState
@@ -98,7 +98,10 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     async rerun branch (ADR-0005, ADR-0019).
 - Hook path: on POSIX the harness runs the `scripts/hook` wrapper, which picks
   Node and runs `mutagate-hook.cjs hook <Event>` with the JSON payload on stdin;
-  on Windows the command is the absolute Node and runtime (ADR-0013). `install`
+  on Windows the command is the absolute Node and runtime (ADR-0013). The CLI
+  wrappers `scripts/mutagate` and `mutagate.cmd` run it too; the package has no
+  `mutagate.mjs`. `fingerprint` and detached spawns use `ENGINE`, the file
+  that runs (ADR-0027). `install`
   stamps `--installed <VERSION>:<scope>` into the SessionStart command and
   `__MUTAGATE_INSTALLED__` into the adapters (payload `installed`);
   `rerunNotice` and `installStamp` read it (ADR-0017). A payload `timestamp`
@@ -187,8 +190,10 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   generator converts ESM to CJS with regexes and blanks comment-only lines (line numbers stay aligned), so `mutagate.mjs` can use only
   top-level single-line `import x from '...'` statements and
   `export function`/`export const`. Any other module syntax makes the generator
-  throw.
-- Every `scripts/*.cjs` that affects results is in the `fingerprint` helper list;
+  throw. The runtime ends with `module.exports` of the same names, so package
+  code (`cache-jars.mjs`) and tests can `require` it.
+- Every `scripts/*.cjs` that affects results is in the `fingerprint` helper list
+  (`helpers`; the engine itself is `ENGINE`, the file that runs);
   helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`) are listed as exceptions in
   `test/protocol.test.mjs`.
 - `scripts/hooks.json` is generated from `hookConfig('codex')`. Regenerate it
@@ -198,8 +203,8 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   new logic in a lazily required `.cjs` helper.
 - The `## Architecture` section of this file stays under 1,100 words
   (`test/protocol.test.mjs`): a code map with ADR pointers, no ADR text.
-- The packaged skill (`SKILL.md`, `README.md`, `LICENSE`, `scripts/`,
-  `references/`) must stay under 350 KB.
+- The packaged skill (`SKILL.md`, `README.md`, `LICENSE`, `scripts/` without
+  `mutagate.mjs`, `references/`) must stay under 300 KB.
 - Every ✅ in the README harness × language matrix needs passing `natural`
   and `forced` records in `test/evidence/live/` (`test/eval.test.mjs`).
 - Hooks fail open: exceptions and malformed payloads exit 0. Hook exit 2 is only

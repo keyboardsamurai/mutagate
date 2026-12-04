@@ -49,6 +49,14 @@ jobs:
       - run: npm run test:integration
       - run: npm run test:driver
         if: runner.os != 'Windows'
+      - name: mutagate.cmd of a package runs mutagate-hook.cjs (the package has no mutagate.mjs)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node test/package.mjs "$env:RUNNER_TEMP\pkg"; if ($LASTEXITCODE) { exit 1 }
+          $cli = "$env:RUNNER_TEMP\pkg\scripts\mutagate.cmd"
+          $v = & $cli --version; if ($LASTEXITCODE -or "$v" -notmatch '^mutagate \d') { exit 1 }
+          & $cli --help; if ($LASTEXITCODE) { exit 1 }
   tier2:
     runs-on: ubuntu-latest
     env:
