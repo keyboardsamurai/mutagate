@@ -59,7 +59,7 @@ Copilot also runs the hooks in `.claude/settings.json`. mutagate keeps those cal
 | Copilot sandbox (CLI `--sandbox`, VS Code `chat.agent.sandbox.enabled`) | Not supported. When the cache root is not writable, SessionStart and each `agentStop` say `mutagate inactive: cannot write <path>`. |
 | Windows | Experimental, no claim. Only an install made on Windows writes a real PowerShell command; a project file from macOS or Linux does nothing there. |
 | Remote hosts, dev containers, Codespaces | Not tested. Install and run `doctor` where the agent runtime runs. |
-| Tests written by a shell command | Not seen. The agent registers them with `mutagate run <test>`. |
+| Tests written by a shell command | Registered at the root `agentStop` and by `check` in a Git repo (ADR-0029). Outside Git, the agent registers them with `mutagate run <test>`. |
 
 ## Troubleshooting
 

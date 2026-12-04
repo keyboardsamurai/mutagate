@@ -55,7 +55,7 @@ function parseArgs(args) {
     if (!a.startsWith('--')) out._.push(a);
     else {
       const [k, v] = a.slice(2).split(/=(.*)/s);
-      out[k] = v ?? (args[i + 1] && !args[i + 1].startsWith('--') && !['sync', 'json', 'apply', 'mutate', 'record', 'version'].includes(k) ? args[++i] : true);
+      out[k] = v ?? (args[i + 1] && !args[i + 1].startsWith('--') && !['sync', 'json', 'apply', 'mutate', 'record', 'version', 'found'].includes(k) ? args[++i] : true);
     }
   }
   return out;
@@ -220,14 +220,14 @@ function moduleRoot(repo, file) {
   }
   return repo;
 }
-function resolveTargets(c, test, explicit) {
+function resolveTargets(c, test, explicit, all) { // all: the Repo file list, when the caller has it
   const abs = safePath(c.repo, test);
   if (!abs || !fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) throw usageError('test file is missing, not a file or outside repository');
   test = slash(path.relative(c.repo, abs));
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   const src = read(abs); // a file with inline tests (profile hook inline) is its own test
   if (!isTest(test, c.config) && !languages.ownTests(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const chosen = explicit || state(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
+  const chosen = explicit || state(c).choices[test], opts = { test, files: all ?? files(c.repo, c.config), config: c.config,
     read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
@@ -264,7 +264,7 @@ function buildRunning(c) {
   return ps.split('\n').some(l => [c.repo + '/', c.repo + ' '].some(p => (l + ' ').includes(p)) && /plexus\.classworlds\.launcher\.Launcher|gradle-wrapper\.jar/.test(l));
 }
 
-const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1]; return !f || exists(path.join(c.repo, f)); });
+const unresolved = w => w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1], liveWarnings = c => state(c).warnings.filter(w => { const f = unresolved(w); return !f || exists(path.join(c.repo, f)); });
 
 
 const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f || t.tests.includes(f)) && exists(path.join(c.repo, f)) &&
@@ -289,8 +289,52 @@ function status(c, json) {
 }
 
 const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)) atomic(f, c.repo); };
-async function register(c, test, explicit) {
-  const r = resolveTargets(c, test, explicit);
+
+
+const baseFile = c => path.join(c.data, 'base', c.session + '.json'), baseOff = c => path.join(c.data, 'base', c.session + '.off'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
+const baseError = (c, e) => { trace(c, 'base', { decision: 'error', error: clean(e.message) }); if (e.code === 'ETIMEDOUT') try { atomic(baseOff(c), e.message); } catch {} };
+const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = !exists(baseOff(c)) && b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { baseError(c, e); return 'HEAD'; } };
+
+function sessionBase(c) {
+  if (exists(baseOff(c))) return null;
+  try { const r = runtimeRequire('./base.cjs').record(c.repo, baseFile(c), carries(c)); if (r?.created) markRepo(c); return r; } catch (e) { baseError(c, e); return null; }
+}
+
+
+async function discover(c) {
+  const r = sessionBase(c), out = [];
+  if (!r || r.created) { if (r) trace(c, 'base', { decision: 'recorded' }); return out; }
+  try {
+
+
+
+    const { ref, files: changed, unsure } = runtimeRequire('./base.cjs').changed(c.repo, r.base, carries(c)), s = state(c), on = f => c.config.languages.includes(language(f)),
+      fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toLowerCase() : f, known = new Set(Object.values(s.targets).flatMap(t => t.tests.map(fold))), warned = new Map(s.warnings.map((w, i) => [unresolved(w), i])), text = f => readOrEmpty(path.join(c.repo, f)),
+      real = f => { const a = safePath(c.repo, f); return a && slash(path.relative(c.repo, a)); }, ok = f => on(f) && (isTest(f, c.config) ? !languages.matches(f, 'support') : !!languages.profile(f).inline);
+    let all, set; const inList = f => (set ??= new Set(all = files(c.repo, c.config))).has(f);
+    const cand = [...new Set(changed.filter(ok).map(real))].filter(f => f && !known.has(fold(f)) && ok(f) && (isTest(f, c.config) || languages.ownTests(f, text(f)).length > 0) && inList(f)),
+      pre = manyHunks(c, cand.filter(f => !isTest(f, c.config)), ref), // one git diff for the files with inline tests, not one each
+      found = cand.filter(f => isTest(f, c.config) || testsChanged(c, f, languages.inline(f, text(f)), ref, pre.get(f))).sort((a, b) => (warned.get(a) ?? -1) - (warned.get(b) ?? -1)),
+      doubt = unsure.filter(f => on(f) && carries(c)(f) && inList(f));
+    if (doubt.length) trace(c, 'base', { decision: 'unsure', file: doubt.slice(0, 20), count: doubt.length }); // dirty at the base, not kept (scope): no Registration
+    for (const f of found.slice(0, 20)) try { const x = await register(c, f, undefined, all, true); trace(c, 'base', { decision: x.ambiguous ? 'unresolved' : 'registered', file: f }); if (x.ambiguous) out.push(x.message); }
+    catch (e) { trace(c, 'base', { decision: 'error', file: f, error: clean(e.message) }); }
+    const rest = found.slice(20).filter(f => !warned.has(f)); // a test with the hint has its line
+    if (rest.length) out.push(`mutagate: ${rest.length} more test files changed in this session have no Registration yet: ${rest.slice(0, 8).join(', ')}${rest.length > 8 ? ', ...' : ''}. The next Stop or check registers them, or run ${cliName(c)} run <test>.`);
+  } catch (e) { baseError(c, e); }
+  return out;
+}
+
+
+
+
+async function rootGate(c, o = {}) {
+  const start = Date.now(), more = await discover(c), g = await gate(c, o.hook ? { ...o, schedulePending: o.schedulePending || 'found', budget: (o.budget ?? c.config.gateBudgetSec) - (Date.now() - start) / 1000 } : o),
+    add = text => [text, ...more.filter(l => !text.includes(l))].filter(Boolean);
+  return more.length ? { ...g, reason: joinReports(add(g.reason), 1800), report: add(g.report).join('\n'), warnings: [...g.warnings, ...more.filter(l => !g.warnings.includes(l))] } : g;
+}
+async function register(c, test, explicit, all, found) { // found: discover registers it; a later Registration or hooked write clears the mark (rootGate)
+  const r = resolveTargets(c, test, explicit, all);
   const id = language(test);
   if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
 
@@ -319,7 +363,7 @@ async function register(c, test, explicit) {
       s.targets[key] = {
         ...old, ...t, tests, testNames,
         secondary: old ? old.secondary && t.secondary : t.secondary, generation: (old?.generation || 0) + (same ? 0 : 1), changedAt: same ? old.changedAt : Date.now(),
-        blocks: old ?.blocks || 0, rerun_requested: inFlight(c, key)
+        blocks: old ?.blocks || 0, rerun_requested: inFlight(c, key), found: found || undefined
       };
     }
   });
@@ -364,13 +408,24 @@ function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
-const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
+const diffHead = (c, file, ref = 'HEAD') => spawnSync('git', ['--no-optional-locks', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', ref, '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
 
 
+const manyHunks = (c, files, ref, m = new Map()) => { const git = a => spawnSync('git', a, { cwd: c.repo, encoding: 'utf8', timeout: 2000, maxBuffer: 2 ** 28 });
+  if (!files.length) return m;
+  const d = git(['--no-optional-locks', '-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', '--no-renames', '--relative', '--src-prefix=a/', '--dst-prefix=b/', ref, '--unified=0', '--', ...files]);
+  if (d.status !== 0) return m;
+  const by = new Map(files.map(f => [`diff --git a/${f} b/${f}`, f]));
+  for (const part of d.stdout.split(/^(?=diff --git )/m)) { const f = by.get(part.slice(0, part.indexOf('\n'))); if (f) m.set(f, hunks(part)); }
+  const rest = files.filter(f => !m.has(f)), tracked = rest.length ? git(['ls-files', '-z', '--', ...rest]) : null, known = new Set(tracked?.stdout?.split('\0'));
+  if (tracked?.status === 0) for (const f of rest) if (!known.has(f)) m.set(f, null);
+  return m; };
 
-const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.status === 0 ? hunks(d.stdout) : null;
+
+
+const testsChanged = (c, file, ranges, ref = sessionRef(c), h = (d => d.status === 0 ? hunks(d.stdout) : null)(diffHead(c, file, ref))) => {
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
@@ -477,8 +532,8 @@ function report(r, cfg = DEFAULTS) {
 
 let loaded, copilotLoaded, harnessLoaded;
 const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey, state });
-const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
-const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
+const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, rootGate, detached, spawn }); // the copilot profile (ADR-0022)
+const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
 
@@ -540,7 +595,7 @@ async function runTarget(c, key, runner) {
       const after = runtimeRequire('./inputs.cjs').inputFiles(c, t), now = fingerprint(c, t, after), unwritten = stamp(c, after) === seen; // the fingerprint, then the stat keys; hash outside the state lock, which hooks wait at most 5 s for
       await updateState(c, s => {
         const latest = s.targets[key]; // a write during the run stops the publish also when it restores the bytes (ADR-0023); one generation keeps its tests
-        if (latest && latest.generation === t.generation && now === fp && unwritten) {
+        if (latest && latest.generation === t.generation && now === fp && unwritten && (!c.marked || latest.found)) { // marked: a worker of the found mark (rootGate)
           atomic(
             resultFile(c, key), result);
           latest.lastRunMs = Math.max(result.duration_ms, latest.lastRunMs || 0);
@@ -590,8 +645,8 @@ const pendingText = (c, t, needed, s = `mutagate: ${t.target} results pending${n
 
 
 const detached = (run, args, env, input) => { const ch = run(process.execPath, [ENGINE, ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
-function schedule(c, key, run = spawn) {
-  detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
+function schedule(c, key, run = spawn, found) { // found: the worker runs only while the Target has the mark (rootGate)
+  detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key, ...found ? ['--found'] : []], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
 }
 
 function schedulePrune(c, run = spawn) {
@@ -649,7 +704,7 @@ async function gate(c, { wait, hook = false, runner, budget, streak, schedulePen
       if (!v.result) { needed = advice(0); break; }
     }
     if (!t) continue;
-    if (schedulePending && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn); // the session can end with no later tool call; c.spawn: test seam
+    if (schedulePending && (schedulePending !== 'found' || t.found) && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn, schedulePending === 'found'); // the session can end with no later tool call; c.spawn: test seam
     const r = v.result, text = r ? report(r, r.status === 'unscored' ? DEFAULTS : c.config) : pendingText(c, t, needed);
     if (needed && r) warnings.push(`mutagate: ${t.target}${needed}`);
     code = exitCode(code, v);
@@ -684,6 +739,7 @@ async function handleHook(c, p, event, raw = p) {
     try { if (exists(c.data)) markRepo(c); schedulePrune(c); } catch {} // cache housekeeping never costs the banner; register marks new data dirs
     const off = pf.ready(c);
     if (off) return { notice: off };
+    sessionBase(c); // ADR-0029 D3: a resume or a compact keeps the first one
     const diagnostics=c.errors.length?await updateState(c,s=>{if(s.configWarned)return [];s.configWarned=true;return c.errors;}):[];
     const d = detect(c);
     const rerunText = rerunNotice(c, c.args.installed ?? p.installed, pf.label || c.harness), banner = // install stamp: --installed in the hook command, installed in the adapter payload
@@ -705,15 +761,19 @@ async function handleHook(c, p, event, raw = p) {
     await updateState(c, s => {
       seen = s.events.includes(token);
       known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
+
+
+      if (c.args.mutate || !seen && pf.rerun === harness().base.rerun) for (const t of Object.values(s.targets)) delete t.found;
       if (!seen) {
         s.events = [...s.events.slice(-99), token];
         s.editedAt = Date.now();
-        for (const t of Object.values(s.targets))
+        for (const t of Object.values(s.targets)) {
           if (paths.includes(t.file)) {
             t.generation++;
             t.changedAt = Date.now();
             t.rerun_requested = true;
           }
+        }
       }
     });
     let wake = false;
@@ -773,7 +833,7 @@ async function handleHook(c, p, event, raw = p) {
     const text = joinReports(msgs, 1800);
     return c.args.mutate ? { survivors: text, wake } : { context: text };
   }
-  if (['Stop', 'SubagentStop', 'TaskCompleted'].includes(event)) return pf.stop(c, p);
+  if (['Stop', 'SubagentStop', 'TaskCompleted'].includes(event)) return pf.stop(c, p, event);
   return {};
 }
 function detect(c, all = files(c.repo, c.config)) { // all: the Repo file list, when the caller has it
@@ -972,8 +1032,9 @@ async function main(argv = process.argv.slice(2)) {
         if (!t) return 0;
         const delay = Math.min(3000, 3000 - (Date.now() - t.changedAt)); // clock jumps
         if (delay > 0) await sleep(delay);
-        if (verdict(c, key, state(c).targets[key]).kind !== 'pending') return 0;
-        await runTarget(c, key);
+        const t2 = state(c).targets[key];
+        if (!t2 || verdict(c, key, t2).kind !== 'pending' || args.found && !t2.found) return 0; // found: a later hooked write took the run (rootGate)
+        await runTarget(args.found ? { ...c, marked: true, settle: async () => !!state(c).targets[key]?.found } : c, key); // no publish and no second attempt after it
       }
       return 0;
     }
@@ -1007,7 +1068,7 @@ async function main(argv = process.argv.slice(2)) {
     }
     if (cmd === 'check') {
       if (args.wait !== undefined && (!Number.isFinite(Number(args.wait)) || Number(args.wait) < 0)) throw usageError('--wait must be a nonnegative number');
-      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
+      const g = await rootGate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
       if (notes.length) Object.assign(g, { report: [...notes, g.report].join('\n'), warnings: [...notes, ...g.warnings] });
       console.log(args.json ? JSON.stringify(g) : g.report);
       return g.code;
@@ -1063,4 +1124,4 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 if (require.main === module) main().then(code => { process.exitCode = code; });
-module.exports = { glob, VERSION, DEFAULTS, hash, atomic, safePath, parseArgs, cacheRoot, configFor, context, state, updateState, trace, isTest, files, language, RUNNER, moduleRoot, resolveTargets, PATCH_HEADER, extractPaths, fingerprint, targetKey, buildRunning, status, register, junkRule, plainMutation, rustPublic, cliName, NO_MUTANTS, normalize, joinReports, report, runners, copilot, harness, runTarget, loadResult, verdict, exitCode, schedule, schedulePrune, gate, handleHook, detect, hookConfig, install, runHook, main };
+module.exports = { glob, VERSION, DEFAULTS, hash, atomic, safePath, parseArgs, cacheRoot, configFor, context, state, updateState, trace, isTest, files, language, RUNNER, moduleRoot, resolveTargets, PATCH_HEADER, extractPaths, fingerprint, targetKey, buildRunning, status, rootGate, register, junkRule, plainMutation, rustPublic, cliName, NO_MUTANTS, normalize, joinReports, report, runners, copilot, harness, runTarget, loadResult, verdict, exitCode, schedule, schedulePrune, gate, handleHook, detect, hookConfig, install, runHook, main };

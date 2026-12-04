@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = 'ba5a872', FILE = 'scripts/mutagate.mjs', COVERED = [[23, 38], [113, 199]]; // read, json, cacheJson, atomic; state to updateState
+const SYNC = 'f6b2eac', FILE = 'scripts/mutagate.mjs', COVERED = [[23, 38], [113, 199]]; // read, json, cacheJson, atomic; state to updateState
 const PROCS = process.env.PROCS || '3'; // PROCS=4: only the kill rows, or the configurations in CONFIGS (CONFIGS=sleepKill,freeze)
 const ONLY = process.env.CONFIGS?.split(',');
 // What goes wrong in each configuration, besides every order of the steps of the processes.
