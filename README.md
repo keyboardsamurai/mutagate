@@ -320,7 +320,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 
 - With uv (`uv.lock`, or `[tool.uv]`, `[dependency-groups]` or `uv_build` in `pyproject.toml`), mutagate uses `uv run --no-sync`. Run `uv sync` first.
 - mutmut runs on a copy of the project, so your working tree is never mutated. src layouts work.
-- mutmut 3 runs the tests in its own `mutants/` copy. mutagate puts all project files in it, so a `conftest.py`, `pytest.ini` or `tox.ini` above the tests works.
+- mutmut 3 runs the tests in its own `mutants/` copy. mutagate puts the scoped inputs of the project in it (see `mainRoots` and `exclude`; not docs, reports, hidden directories or files above the project root), so a `conftest.py`, `pytest.ini` or `tox.ini` above the tests works. mutmut 3 needs the Python project at the repo root: a project in a subdirectory gives an error or an unscored result.
 - `conftest.py` and `__init__.py` are never treated as tests.
 - mutmut 3 does not mutate decorated functions (except `@staticmethod` and `@classmethod`), for example FastAPI or Flask routes. A target that has only such functions has nothing to mutate and passes.
 

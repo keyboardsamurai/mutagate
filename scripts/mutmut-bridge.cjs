@@ -4,7 +4,7 @@
 // use_setproctitle; setproctitle in forked children segfaults on macOS. 3.8 replaced Config.ensure_loaded with
 // configuration.config() and moved orig_function_and_class_names_from_key to mutmut.utils.format_utils.
 const modern = (major, minor) => major > 3 || (major === 3 && minor >= 6);
-const list = JSON.stringify;
+const list = v => JSON.stringify(v).replace(/\x7f/g, '\\u007f'); // TOML rejects a raw DEL in a string; JSON leaves it
 
 function tomlConfig(major, minor, t, inputs = []) {
   if (major < 3) return '';
