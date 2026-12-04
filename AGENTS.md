@@ -194,7 +194,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   code (`cache-jars.mjs`) and tests can `require` it.
 - Every `scripts/*.cjs` that affects results is in the `fingerprint` helper list
   (`helpers`; the engine itself is `ENGINE`, the file that runs);
-  helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`) are listed as exceptions in
+  helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`, `base.cjs`) are listed as exceptions in
   `test/protocol.test.mjs`.
 - The stable surface (ADR-0028) is pinned in literal lists in `test/surface.test.mjs`:
   config keys and defaults, commands and flags, exit codes, the result schema and

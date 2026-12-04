@@ -28,6 +28,7 @@
 - [ADR-0026](0026-rust-inline-tests-and-cargo-mutants.md) Rust: inline tests and cargo-mutants - accepted 2026-12-04
 - [ADR-0027](0027-one-engine-file-in-the-package.md) The package has one engine file - accepted 2026-12-04
 - [ADR-0028](0028-the-stable-surface-from-1-0.md) The stable surface from 1.0 - accepted 2026-12-04
+- [ADR-0029](0029-session-base-and-tests-that-no-hook-saw.md) Session base, and the Registration of tests that no hook saw - accepted 2026-12-04
 
 ## Withdrawn
 

@@ -15,7 +15,7 @@ A target that the test only imports, beside the primary target it names. The gat
 _Avoid_: dependency target, imported target, extra target
 
 **Registration**:
-The session record that binds a test file to its targets. A PostToolUse on a test or `mutagate run <test>` creates it. A file with inline tests (Rust `#[cfg(test)]` or `#[test]`) is its own test and its own target: a write that changes its test code, or `mutagate run` on it, creates its Registration; before that, a write that changes only its production code makes it an Edited file (ADR-0026).
+The session record that binds a test file to its targets. A PostToolUse on a test, `mutagate run <test>`, or a Stop or `check` that finds a test file changed in the session (ADR-0029) creates it. A file with inline tests (Rust `#[cfg(test)]` or `#[test]`) is its own test and its own target: a write that changes its test code, or `mutagate run` on it, creates its Registration; before that, a write that changes only its production code makes it an Edited file (ADR-0026).
 _Avoid_: tracking, scheduling, enrolment
 
 **Repo file list**:
@@ -143,6 +143,10 @@ _Avoid_: argument error, CLI error, invalid input
 **Session**:
 The unit of state that groups registrations, results and blocks under one id from the harness. Hook calls and the agent's CLI calls share it.
 _Avoid_: conversation, thread, run (for this)
+
+**Session base**:
+The `HEAD` commit and the dirty files, with the SHA-1 of each, when a session starts. A file changed in the session differs from it; a change that the user made before the session does not (ADR-0029).
+_Avoid_: snapshot, start state
 
 **Harness**:
 The agent CLI that hosts mutagate: Claude Code, Codex CLI, OpenCode, Pi or GitHub Copilot (through a native install).
