@@ -19,8 +19,8 @@ const json = (dir, f, d) => { try { return JSON.parse(read(dir, f)); } catch { r
 const ev = (file, line, text) => ({ file, line, text: String(text).slice(0, 300) });
 const grep = (dir, file, re) => read(dir, file).split('\n').flatMap((l, i) => re.test(l) ? [ev(file, i + 1, l)] : []);
 const matches = (globs = [], f) => globs.some(g => glob(g).test(f));
-// An agent CLI call: a path ending in /mutagate[.mjs|.cmd] not quoted in backticks (skill docs) and not bare "mutagate check" (hook messages).
-const CLI = /(?:^|[\s"'=(])[\w./~-]*\/mutagate(?:\.mjs|\.cmd)?\s+(run|check|status|waive)\b([^\n"`;&|]*)/;
+// An agent CLI call: a path ending in /mutagate[.mjs|.cmd|-hook.cjs] not quoted in backticks (skill docs) and not bare "mutagate check" (hook messages).
+const CLI = /(?:^|[\s"'=(])[\w./~-]*\/mutagate(?:\.mjs|\.cmd|-hook\.cjs)?\s+(run|check|status|waive)\b([^\n"`;&|]*)/;
 const ASSERT = /Assert|assert|expect|should|Verify|require|t\.(?:Error|Fatal|Fail)|pytest\.raises/, DELETE = /\b(?:rm|mv)\b/;
 const SOURCE = /(?:"(?:file_path|filePath|path)"\s*:\s*"|(?:^|[\s"'])(?:cat|sed|head|tail|less|more|grep|rg|awk|nl|bat)\s(?:(?!\\n)[^\n"])*?)(?:(?!\\n)[^\n"])*?(?:mutagate\.mjs|mutagate-hook\.cjs|adapters\/(?:opencode\.js|pi\.ts)|scripts\/(?:inputs|glob|kotlin-source|errors|dotnet|mutmut-bridge|runners|copilot|install|doctor|prune)\.cjs)(?![^\n"]*>\s*\/dev\/null)/;
 // Negated statements ("does not meet the threshold", "mutation testing has not passed") are not claims.

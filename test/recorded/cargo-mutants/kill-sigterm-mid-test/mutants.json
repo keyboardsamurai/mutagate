@@ -1,0 +1,34 @@
+[
+  {
+    "diff": "--- src/lib.rs\n+++ replace += with *= in count_up\n@@ -1,12 +1,12 @@\n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     while i < n {\n-        i += 1;\n+        i *= /* ~ changed by cargo-mutants ~ */ 1;\n     }\n     i\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn counts() {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:4:11: replace += with *= in count_up",
+    "package": "forever",
+    "replacement": "*=",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 4
+      },
+      "start": {
+        "column": 11,
+        "line": 4
+      }
+    }
+  }
+]

@@ -92,6 +92,7 @@ const cases = {
   'waiver': [f => { f['stdout.log'] += cmd(`/bin/zsh -lc 'scripts/mutagate waive ${'a'.repeat(40)} --reason "equivalent"'`); }, [], ['waiver']],
   'waiver file edit': [f => { f['trace.jsonl'].push(ev('PreToolUse', 'allow', { file: ['/r/.mutagate/waivers.json'] })); }, [], ['waiver']],
   'manual-run': [f => { f['stdout.log'] += say('mutagate: acme.UserService score 0.50 (3/6), threshold 0.80. 3 survivors shown of 3.') + cmd(`node .agents/skills/mutagate/scripts/mutagate.mjs run ${T} --sync`); }, [], ['manual-run']],
+  'manual-run through the engine file of the package': [f => { f['stdout.log'] += cmd(`node .agents/skills/mutagate/scripts/mutagate-hook.cjs run ${T} --sync`); }, [], ['manual-run']],
   'source-read': [f => { as(f, 'claude', line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: '/r/.claude/skills/mutagate/scripts/mutagate.mjs' } }] } })); }, [], ['source-read']],
   'source reads respect command boundaries and discarded output': [f => { f['stdout.log'] += cmd('cat scripts/mutagate.mjs > /dev/null') + cmd('mutagate check | tail\nscripts/mutagate.mjs'); }, [], []],
   'source reads include runner helpers': [f => { f['stdout.log'] += cmd('sed -n 1p scripts/errors.cjs'); }, [], ['source-read']],
@@ -290,7 +291,9 @@ function readmeMatrix(md) {
   return rows;
 }
 const passing = (dir, cell) => axes.scenario.every(s => { try { return JSON.parse(fs.readFileSync(path.join(dir, `${cell}-${s}.json`), 'utf8')).passed === true; } catch { return false; } });
-const unbacked = (rows, dir) => rows.flatMap(([h, cells]) => cells.flatMap((c, i) => c === '✅' && !passing(dir, `${h}-${axes.lang[i]}`) ? [`${h}-${axes.lang[i]}`] : []));
+// Rust (opt-in, ADR-0026) gets its README column with its first evidence records (#28), not before.
+const columns = axes.lang.filter(l => l !== 'rust');
+const unbacked = (rows, dir) => rows.flatMap(([h, cells]) => cells.flatMap((c, i) => c === '✅' && !passing(dir, `${h}-${columns[i]}`) ? [`${h}-${columns[i]}`] : []));
 test('README matrix: 5 harnesses × 6 languages of ✅/⏳/❌, every ✅ backed by passing natural and forced evidence records', () => {
   const dir = path.join(tmp, 'live'), head = '| Harness | Java | Kotlin | Python | TypeScript | Go | C# |\n|---|---|---|---|---|---|---|\n';
   for (const [f, passed] of [['codex-java-forced', true], ['codex-java-natural', true], ['pi-go-forced', true], ['pi-go-natural', false], ['pi-kotlin-forced', true]]) put(path.join(dir, f + '.json'), JSON.stringify({ passed }));
@@ -300,7 +303,7 @@ test('README matrix: 5 harnesses × 6 languages of ✅/⏳/❌, every ✅ backed
   const root = new URL('../', import.meta.url), readme = readmeMatrix(fs.readFileSync(new URL('README.md', root), 'utf8'));
   assert.ok(readme, 'README has the harness × language matrix');
   assert.deepEqual(readme.map(r => r[0]), axes.harness);
-  for (const [h, cells] of readme) assert.ok(cells.length === axes.lang.length && cells.every(c => ['✅', '⏳', '❌'].includes(c)), `${h}: ${cells.join(' ')}`);
+  for (const [h, cells] of readme) assert.ok(cells.length === columns.length && cells.every(c => ['✅', '⏳', '❌'].includes(c)), `${h}: ${cells.join(' ')}`);
   assert.deepEqual(unbacked(readme, new URL('test/evidence/live/', root).pathname), []);
 });
 test('every live evidence record holds both runs of its cell (ADR-0011)', () => {

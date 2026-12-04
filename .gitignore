@@ -3,6 +3,9 @@ node_modules/
 .venv/
 build/
 target/
+# cargo-mutants output (its debug.log and lock.json hold host and user names); mutagate writes it to the run dir.
+mutants.out/
+mutants.out.old/
 .gradle/
 __pycache__/
 *.pyc

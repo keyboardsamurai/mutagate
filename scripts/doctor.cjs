@@ -31,7 +31,7 @@ function copilotChecks(c, { inst, cp, found, detected, cli }) {
   if (!files.length && !detected.includes('copilot')) return [];
   const top = cp.top(c.repo) || c.repo, off = cp.probe(path.join(c.data, 'state')), name = 'copilot hook files',
     copies = [['.github', '.agents', '.claude'].map(d => path.join(top, d, 'skills/mutagate')).find(d => fs.existsSync(d)), hookSkill(files[0], top)],
-    [a, b] = copies.map(d => { try { return fs.readFileSync(path.join(d, 'scripts/mutagate.mjs'), 'utf8').match(/^export const VERSION = '(.+)'/m)[1]; } catch {} });
+    [a, b] = copies.map(d => { try { return fs.readFileSync(path.join(d, 'scripts/mutagate-hook.cjs'), 'utf8').match(/^const VERSION = '(.+)'/m)[1]; } catch {} });
   return [...files.length > 1 ? [{ name, pass: true, warn: true, note: `Copilot runs each of ${files.join(', ')}: keep one (${cli} uninstall --agent copilot [--scope user] removes a scope)` }]
     : files.length ? [{ name, pass: true, note: files[0] }] : found.some(([h, s]) => h === 'claude' && s === 'project')
       ? [{ name, pass: true, warn: true, note: `none; mutagate keeps its hooks in .claude/settings.json inert under Copilot: run ${cli} install --agent copilot` }] : [],
@@ -39,7 +39,20 @@ function copilotChecks(c, { inst, cp, found, detected, cli }) {
     { name: 'cache root writable', pass: !off, hint: off },
     { name: 'copilot setup', pass: true, note: 'Copilot loads repo hooks only in a trusted folder (copilot -p: --trust-folder), not under a managed-hooks-only policy.' }];
 }
+// Rust, only when config.languages names it (opt-in, ADR-0026): rustc 1.88 or newer for the cargo-mutants pin, cargo, the tool in the
+// tools cache (tool installs it with cargo install, which needs network access), and a note on the run time: it grows with the mutant count.
+async function rustChecks(c, { command, tool, toolInstall, cargoJobs, TOOLS }, opts) {
+  const name = 'Rust toolchain and cargo-mutants', jobs = cargoJobs(), budget = c.config.runBudgetSec, checks = [];
+  try { // cargo install runs in the temp dir (runners.cjs tool), so its rustc is the default toolchain, not a rust-toolchain file of the repo
+    const v = (await command('rustc', ['--version'], { ...opts, cwd: require('node:os').tmpdir() })).output.match(/rustc (\d+)\.(\d+)\S*/);
+    if (!v || Number(v[1]) * 1000 + Number(v[2]) < 1088) throw Error(`cargo-mutants ${TOOLS['cargo-mutants']} needs rustc 1.88 or newer, found ${v?.[0] || 'no rustc version'}; run rustup update`);
+    await command('cargo', ['--version'], opts);
+    await tool(c, 'cargo-mutants', toolInstall(c, 'cargo-mutants'), opts);
+    checks.push({ name, pass: true });
+  } catch (e) { checks.push({ name, pass: false, hint: e.message }); }
+  return [...checks, { name: 'Rust run budget', pass: true, note: `cargo-mutants runs ${jobs} job${jobs > 1 ? 's' : ''} here; a job builds the dependencies once, then needs about 1 to 2 s per mutant, so about ${Math.floor(175 * budget / 300) * jobs} mutants fit in runBudgetSec ${budget}. For a larger file, raise runBudgetSec in .mutagate/config.json.` }];
+}
 const progress = name => process.stderr.write(`checking ${name}…\n`);
 const render = d => [`mutagate ${d.version}`, ...d.checks.map(x => `${x.warn ? 'WARN' : x.pass ? 'PASS' : 'FAIL'} ${x.name}${x.pass ? (x.note ? ': ' + x.note : '') : ': ' + x.hint}`),
   ...(d.checks.every(x => x.pass) ? ['All checks passed. Restart your agent so it loads the hooks.'] : [])].join('\n');
-module.exports = { copilotChecks, harnessChecks, hookSkill, progress, render, version };
+module.exports = { copilotChecks, harnessChecks, hookSkill, progress, render, rustChecks, version };

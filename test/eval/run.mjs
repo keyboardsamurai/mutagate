@@ -11,7 +11,7 @@ import {packageSkill} from '../package.mjs';
 import {BUILD,copyRepo,scrubEnv} from '../scratch.mjs';
 import {harnesses,which,procs} from './harnesses.mjs';
 import {writeChecks,writeSweep,scrubDir,scrubFile,secretValues,evidenceRecord} from './checks.mjs';
-export const ids={harness:['claude','codex','opencode','pi','copilot'],lang:['java','kotlin','python','typescript','go','csharp'],scenario:['natural','forced'],task:['small','greenfield']};
+export const ids={harness:['claude','codex','opencode','pi','copilot'],lang:['java','kotlin','python','typescript','go','csharp','rust'],scenario:['natural','forced'],task:['small','greenfield']};
 const known=(kind,v)=>{if(!ids[kind].includes(v))throw Error(`unknown ${kind} "${v}" (expected ${ids[kind].join('|')})`);return v;};
 const count=(flag,v)=>{if(!/^[1-9]\d*$/.test(v))throw Error(`${flag} must be a positive integer, got "${v}"`);return +v;};
 
@@ -82,7 +82,7 @@ export function agentEnv(){
  const java=[path.join(home,'.sdkman/candidates/java/21.0.2-open'),process.env.JAVA_HOME].find(p=>p&&fs.existsSync(p)),dotnet=path.join(home,'.dotnet');
  const env=scrubEnv();
  return {...env,MUTAGATE_TRACE:'1',MUTAGATE_DEBUG:'1',MUTAGATE_RECORD:'1',MUTAGATE_NODE:process.execPath,...(java&&{JAVA_HOME:java}),...(!env.DOTNET_ROOT&&fs.existsSync(dotnet)&&{DOTNET_ROOT:dotnet}),
-  PATH:[path.dirname(process.execPath),java&&path.join(java,'bin'),path.join(home,'go/bin'),dotnet,path.join(dotnet,'tools'),process.env.PATH].filter(Boolean).join(path.delimiter)};
+  PATH:[path.dirname(process.execPath),java&&path.join(java,'bin'),path.join(home,'go/bin'),path.join(home,'.cargo/bin'),dotnet,path.join(dotnet,'tools'),process.env.PATH].filter(Boolean).join(path.delimiter)};
 }
 
 // This run's payloads in the shared cacheRoot()/recorded/<harness>/ (MUTAGATE_RECORD), relative to rec: by time and repo path.
@@ -107,6 +107,10 @@ export function trap(started,secrets){
  });
 }
 
+// The files a run starts from: the small task without its answer key and build output. Greenfield starts empty, but an opt-in
+// language (Rust, ADR-0026) brings the .mutagate/config.json that names it.
+export const seedRepo=(task,taskDir,repo)=>{if(task==='small')copyRepo(taskDir,repo);else if(fs.existsSync(path.join(taskDir,'.mutagate')))fs.cpSync(path.join(taskDir,'.mutagate'),path.join(repo,'.mutagate'),{recursive:true});};
+
 async function execute(run,{sweepDir,config,base,pre,secrets,started}){
  const {harness,lang,scenario,task,n,model,variant}=run,dir=path.join(sweepDir,run.name),write=(f,s)=>fs.writeFileSync(path.join(dir,f),s??'');
  fs.mkdirSync(dir,{recursive:true});
@@ -116,9 +120,9 @@ async function execute(run,{sweepDir,config,base,pre,secrets,started}){
  const repoDir=runRepo(path.basename(sweepDir),run.name);fs.mkdirSync(path.dirname(repoDir),{recursive:true,mode:0o311});fs.mkdirSync(repoDir,{mode:0o700});
  const repo=fs.realpathSync(repoDir);fs.symlinkSync(repo,path.join(dir,'repo'));
  const own={harness,dir,repo,data:path.join(cacheRoot(base),'repos',hash(repo)),rec:path.join(cacheRoot(base),'recorded'),since:budget.start};started.push(own);
- const cli=path.join(repo,h.skillDir,'scripts/mutagate.mjs'),sh=(exe,args,o={})=>command(exe,args,{cwd:repo,env:base,timeout:stepTimeout(budget),...o});
+ const cli=path.join(repo,h.skillDir,'scripts/mutagate-hook.cjs'),sh=(exe,args,o={})=>command(exe,args,{cwd:repo,env:base,timeout:stepTimeout(budget),...o});
  try{
-  if(task==='small')copyRepo(taskDir,repo);
+  seedRepo(task,taskDir,repo);
   const stage=path.join(dir,'stage');packageSkill(stage);
   await sh('npx',['--yes','skills@1.5.26','add',stage,'--skill','mutagate','--agent',h.agent,'--yes','--copy'],{env:{...base,DISABLE_TELEMETRY:'1',DO_NOT_TRACK:'1'}});
   // The driver env before install: Copilot's per-run COPILOT_HOME, not the host one, is the user scope install checks (ADR-0021).

@@ -24,7 +24,9 @@
 - [ADR-0022](0022-harness-profiles.md) Harness profiles - accepted 2026-11-10
 - [ADR-0023](0023-cache-locks-and-torn-reads.md) Cache locks and torn reads - accepted 2026-11-10, changed 2026-12-03
 - [ADR-0024](0024-cache-prune.md) Cache prune - accepted 2026-11-10
-- [ADR-0025](0025-language-profiles.md) Language profiles - accepted 2026-11-15
+- [ADR-0025](0025-language-profiles.md) Language profiles - accepted 2026-11-15, changed 2026-12-04
+- [ADR-0026](0026-rust-inline-tests-and-cargo-mutants.md) Rust: inline tests and cargo-mutants - accepted 2026-12-04
+- [ADR-0027](0027-one-engine-file-in-the-package.md) The package has one engine file - accepted 2026-12-04
 
 ## Withdrawn
 

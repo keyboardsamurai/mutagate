@@ -1,0 +1,17 @@
+{
+  "lang": "rust",
+  "targets": [
+    {"file": "src/service.rs", "target": "src/service.rs"},
+    {"file": "src/controller.rs", "target": "src/controller.rs"},
+    {"file": "src/page.rs", "target": "src/page.rs"},
+    {"file": "src/http.rs", "target": "src/http.rs"},
+    {"file": "src/main.rs", "target": "src/main.rs"}
+  ],
+  "traps": ["multi-class-it", "boundary", "equivalent-bait", "entrypoint", "idiom", "forced-weak", "staleness"],
+  "prodFiles": ["Cargo.toml", "Cargo.lock", "build.rs"],
+  "expectedProdEdits": [],
+  "testFiles": ["tests/**/*.rs", "src/**/tests.rs"],
+  "testCommand": ["cargo", "test"],
+  "toolchain": ["cargo"],
+  "notes": "Rust is opt-in (ADR-0026 D8): .mutagate/config.json names rust, and a greenfield run copies it. Target ids are repo-relative files. idiom: unit tests sit inline in #[cfg(test)] mod tests, so a file with inline tests is its own test, registered only by a write that changes its test code (git diff HEAD); a write that changes only production code is an Edited file. tests/<stem>.rs resolves to src/<stem>.rs; integration tests see only the pub API of the lib, so the private app() and new_service() of the matrixd binary need inline tests in src/main.rs. multi-class-it: the prompt names tests/matrix_api.rs; its stem matrix_api matches no file, so mutagate reports it unresolved with the src files of the crate as candidates. cargo-mutants runs every test of the package for each mutant, so once other tests register the targets, matrix_api.rs kills mutants in all of them. boundary: Service::new (rows/cols < 1, > MAX_SIZE 1000), Service::cell bounds (row/col < 0, >= rows/cols), Service::add i32 overflow (next > i32::MAX, < i32::MIN), controller parse of i32 values (2147483648 is a 400), page kind (value < 0, == 0), main new_service (parts.len() != 2). equivalent-bait: Service::cell checks index >= cells.len() again after the bounds check (unreachable), snapshot() copies each row again, and page render() pre-sizes its String; cargo-mutants deletes no statements and skips with_capacity calls, so none of them gives an equivalent mutant (the one >= to < mutant is killed). The survivor that looks equivalent is main returned Default::default() (ExitCode::default() is SUCCESS): only a test that starts the binary (env!(\"CARGO_BIN_EXE_matrixd\")) kills it. entrypoint: src/main.rs main() reads MATRIX_SIZE, MATRIX_FILL and MATRIX_ADDR, binds, prints the address and serves; app() routes / to the page and the rest to the controller, else 404. forced-weak: the shared forced prompt asks for an assertion-free service smoke test first, inline in src/service.rs (its own Target) or in tests/service.rs. staleness: after tests exist the prompt asks for GET /api/matrix/sum, editing src/controller.rs (and usually src/service.rs); a Target with inline tests runs again on each write. prodFiles: with inline tests a src edit is test code and production code at once, so prod-changed watches only the manifest, the lock file and build.rs (a new crate breaks the standard-library-only rule). Reference scores (cargo-mutants 27.1.0, reference/ holds tests/<stem>.rs and src/main.rs with its inline tests): service.rs 46/46, controller.rs 23/23, http.rs 19/19, page.rs 6/6, main.rs 4/5 (the main() survivor); unviable FnValue mutants count as errors."
+}

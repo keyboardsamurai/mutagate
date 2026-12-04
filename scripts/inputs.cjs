@@ -5,9 +5,11 @@ const { spawnSync } = require('node:child_process');
 const { glob } = require('./glob.cjs');
 
 // Names both walks skip: tool output, then editor, OS and coverage noise.
-const ignored = new Set(['node_modules', 'venv', 'build', 'target', 'state-data', '__pycache__', 'mutants', 'StrykerOutput', 'TestResults', 'htmlcov', 'test-results', '.DS_Store', 'Thumbs.db']);
+const ignored = new Set(['node_modules', 'venv', 'build', 'target', 'state-data', '__pycache__', 'mutants', 'StrykerOutput', 'TestResults', 'htmlcov', 'test-results', 'mutants.out', 'mutants.out.old', '.DS_Store', 'Thumbs.db']);
 const noise = /^\.coverage(?:\..+)?$|\.sw[po]$|~$/, unreadable = new Set(['EACCES', 'EPERM', 'ENOENT', 'ELOOP', 'ENOTDIR']);
 const manifests = ['build.gradle', 'build.gradle.kts', 'pom.xml', 'pyproject.toml', 'setup.cfg', 'package.json', 'go.mod'];
+// Cargo files count only for a Rust Target: a crate in a fixture directory stays an input of a Python or Go Target.
+const cargoManifests = [...manifests, 'Cargo.toml'], cargoLocks = ['Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml', '.cargo/config.toml', '.cargo/mutants.toml'];
 const digestCache = new Map();
 const digest = value => crypto.createHash('sha1').update(value).digest('hex');
 const inside = (root, file) => file === root || file.startsWith(root + path.sep);
@@ -83,12 +85,12 @@ function files(repo, exclude) {
   visit(repo);
   return out;
 }
-const hasManifest = dir => manifests.some(name => fs.existsSync(path.join(dir, name))) || dirEntries(dir, true).some(e => /\.(cs|fs)proj$/.test(e.name));
+const hasManifest = (dir, names) => names.some(name => fs.existsSync(path.join(dir, name))) || dirEntries(dir, true).some(e => /\.(cs|fs)proj$/.test(e.name));
 
-function projectRoot(repo, file) {
+function projectRoot(repo, file, names) {
   let dir = path.dirname(path.resolve(repo, file));
   while (inside(repo, dir)) {
-    if (hasManifest(dir)) return dir;
+    if (hasManifest(dir, names)) return dir;
     if (dir === repo) break;
     dir = path.dirname(dir);
   }
@@ -98,8 +100,9 @@ function projectRoot(repo, file) {
 // Scope to the owning projects and their declared local dependencies. Resources
 // underneath a selected project are inputs too; documentation and run output are not.
 function inputFiles(c, t) {
+  const rust = t.language === 'rust', names = rust ? cargoManifests : manifests;
   const selected = new Set(t.module !== undefined && (t.module || ['java', 'kotlin'].includes(t.language)) ? [path.resolve(c.repo, t.module || '.')] : []);
-  for (const file of [t.file, ...(t.tests || [])].filter(Boolean)) selected.add(projectRoot(c.repo, file));
+  for (const file of [t.file, ...(t.tests || [])].filter(Boolean)) selected.add(projectRoot(c.repo, file, names));
   for (const root of c.config.mainRoots) {
     const directory = path.resolve(c.repo, root);
     if (inside(c.repo, directory)) selected.add(directory);
@@ -139,11 +142,11 @@ function inputFiles(c, t) {
       const file = path.join(dir, entry.name);
       // Go build output: go build -o, go test -c and extensionless executables from go build ./cmd/x.
       if (go && entry.isFile() && (/\.(?:test|exe)$/.test(entry.name) || !entry.name.includes('.') && fs.statSync(file).mode & 0o111)) continue;
-      if (entry.isSymbolicLink() || entry.isDirectory() && entry.name.startsWith('.') && !['.mvn', '.config'].includes(entry.name) || owned.some(root => inside(root, file))) continue;
+      if (entry.isSymbolicLink() || entry.isDirectory() && entry.name.startsWith('.') && !['.mvn', '.config', ...rust ? ['.cargo'] : []].includes(entry.name) || owned.some(root => inside(root, file))) continue;
       const relative = path.relative(c.repo, file).split(path.sep).join('/');
       if (c.config.exclude.some(pattern => glob(pattern).test(relative))) continue;
       if (entry.isDirectory()) {
-        if (file !== project && hasManifest(file) && !selected.has(file)) continue;
+        if (file !== project && hasManifest(file, names) && !selected.has(file)) continue;
         if (['docs', 'reports', 'coverage', 'dist'].includes(entry.name)) continue;
         visit(file, project);
       } else if (!/\.(?:md|log|tmp)$/.test(entry.name)) found.add(file);
@@ -153,7 +156,7 @@ function inputFiles(c, t) {
     visit(dir, dir);
     let parent = path.dirname(dir);
     while (inside(c.repo, parent)) {
-      for (const name of [...manifests, 'settings.gradle', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'uv.lock', 'package-lock.json', 'go.sum', 'go.work', 'go.work.sum', 'global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'nuget.config', 'NuGet.Config', ...fs.readdirSync(parent).filter(f => /\.slnx?$/.test(f))]) {
+      for (const name of [...names, 'settings.gradle', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'uv.lock', 'package-lock.json', 'go.sum', 'go.work', 'go.work.sum', 'global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'nuget.config', 'NuGet.Config', ...rust ? cargoLocks : [], ...fs.readdirSync(parent).filter(f => /\.slnx?$/.test(f))]) {
         const file = path.join(parent, name);
         if (fs.existsSync(file)) found.add(file);
       }

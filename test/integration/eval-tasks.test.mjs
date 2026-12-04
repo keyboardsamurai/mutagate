@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {agentEnv} from '../eval/run.mjs';
 import {root,scratch} from '../scratch.mjs';
-const {glob}=createRequire(import.meta.url)('../../scripts/glob.cjs');
+const require=createRequire(import.meta.url),{glob}=require('../../scripts/glob.cjs'),{inline}=require('../../scripts/languages.cjs');
 // Model-free eval task validation: reference tests in, every declared target must come out scored. Opt-in via MUTAGATE_FIXTURES=eval-<lang>.
 const tasks=path.join(root,'test/eval/tasks');
 const selected=(process.env.MUTAGATE_FIXTURES||'').split(',').filter(n=>n.startsWith('eval-'));
@@ -21,7 +21,8 @@ for(const name of selected)test(name+' reference tests score every expected targ
   for(const argv of expected.setup||[])sh(argv,'setup');
   const refs=walk(path.join(task,'reference')).map(f=>path.relative(path.join(task,'reference'),f).split(path.sep).join('/'));
   for(const rel of refs){fs.mkdirSync(path.dirname(path.join(repo,rel)),{recursive:true});fs.copyFileSync(path.join(task,'reference',rel),path.join(repo,rel));}
-  const tests=refs.filter(rel=>expected.testFiles.some(g=>glob(g).test(rel)));
+  // A test file, or a whole production file with inline tests (Rust: reference/src/main.rs), which is its own test.
+  const tests=refs.filter(rel=>expected.testFiles.some(g=>glob(g).test(rel))||inline(rel,fs.readFileSync(path.join(repo,rel),'utf8')).length);
   assert.ok(tests.length,'no reference tests match testFiles');
   const mutagate=(...args)=>sr.cli(args,{timeout:1200000});
   for(const rel of tests){const r=mutagate('run',rel,'--sync','--json');assert.ok(r.stdout,`no result for ${rel}: ${r.stderr}`);const out=JSON.parse(r.stdout);assert.ok(!out.ambiguous,`${rel}: ${out.message}`);for(const x of [out].flat())t.diagnostic(`${rel} -> ${x.target}: ${x.status} score=${x.score} (${x.killed}/${x.killed+x.survived}) ${x.duration_ms}ms${x.error?' '+x.error:''}`);}

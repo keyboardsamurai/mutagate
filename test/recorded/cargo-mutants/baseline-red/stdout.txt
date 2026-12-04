@@ -1,0 +1,44 @@
+Found 17 mutants to test
+FAILED   Unmutated baseline in 0s build + 0s test
+
+*** baseline
+
+*** cargo test --no-run --verbose --package=pricing@0.1.0
+   Compiling pricing v0.1.0 (/tmp/cargo-mutants-q4-red-ZYIPJa.tmp)
+     Running `rustc --crate-name pricing --edition=2021 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=c370f83de3856cab -C extra-filename=-38823cf8712d5292 --out-dir /tmp/cargo-mutants-q4-red-ZYIPJa.tmp/target/debug/deps -C incremental=/tmp/cargo-mutants-q4-red-ZYIPJa.tmp/target/debug/incremental -L dependency=/tmp/cargo-mutants-q4-red-ZYIPJa.tmp/target/debug/deps`
+     Running `rustc --crate-name pricing --edition=2021 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=4aed92303463401f -C extra-filename=-001a45244b0ccc46 --out-dir /tmp/cargo-mutants-q4-red-ZYIPJa.tmp/target/debug/deps -C incremental=/tmp/cargo-mutants-q4-red-ZYIPJa.tmp/target/debug/incremental -L dependency=/tmp/cargo-mutants-q4-red-ZYIPJa.tmp/target/debug/deps`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+  Executable `/tmp/cargo-mutants-q4-red-ZYIPJa.tmp/target/debug/deps/pricing-38823cf8712d5292`
+
+*** result: Success
+
+*** cargo test --verbose --package=pricing@0.1.0
+       Fresh pricing v0.1.0 (/tmp/cargo-mutants-q4-red-ZYIPJa.tmp)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `/tmp/cargo-mutants-q4-red-ZYIPJa.tmp/target/debug/deps/pricing-38823cf8712d5292`
+
+running 3 tests
+test tests::labels ... ok
+test tests::total_with_and_without_discount ... ok
+test tests::discount_at_the_edges ... FAILED
+
+failures:
+
+---- tests::discount_at_the_edges stdout ----
+
+thread 'tests::discount_at_the_edges' (46095300) panicked at src/lib.rs:28:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::discount_at_the_edges
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p pricing --lib`
+
+*** result: Failure(101)
+

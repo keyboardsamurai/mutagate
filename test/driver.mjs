@@ -2,10 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import os from 'node:os';
 import {root,scratch} from './scratch.mjs';
+import {packageSkill} from './package.mjs';
 const harness=process.env.MUTAGATE_DRIVER_HARNESS||'claude';
 if(!['claude','codex','opencode','pi','copilot'].includes(harness))throw Error('unknown harness');
-const s=scratch(path.join(root,'test/fixtures/java-gradle'),{session:'driver',env:{MUTAGATE_HOOK_SESSION:'driver',MUTAGATE_HARNESS:harness}}),{repo}=s,entry='mutagate-hook.cjs';
+// The hooks and the CLI run from a package, as users get it: mutagate-hook.cjs is its only engine file (#58).
+const skill=path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-driver-skill-'))),'skill');packageSkill(skill);
+const s=scratch(path.join(root,'test/fixtures/java-gradle'),{session:'driver',skill,env:{MUTAGATE_HOOK_SESSION:'driver',MUTAGATE_HARNESS:harness}}),{repo}=s,entry='mutagate-hook.cjs';
 try {
  const file='src/test/java/acme/UserServiceTest.java';
  const hook=(event,tool,mutate=false)=>s.cli(['hook',event,...(mutate?['--mutate']:[])],{entry,timeout:300000,input:JSON.stringify({cwd:repo,session_id:'driver',hook_event_name:event,harness,tool_name:harness==='codex'?'apply_patch':'Write',tool_use_id:tool,tool_input:harness==='codex'?{command:'*** Update File: '+file}:{file_path:file}})});
@@ -13,7 +17,7 @@ try {
  // Copilot (#35 AC 42): camelCase payloads through the installed bash commands, minus their `|| true`, so the exit code is the hook's: always 0, no stderr.
  // The native postToolUse spawns the background run (no --mutate); a block is one JSON object beside progress lines.
  s.env.COPILOT_HOME=path.join(s.dir,'copilot-home'); // install refuses the project scope beside a real ~/.copilot user install (#35 D5)
- assert.equal(s.cli(['install','--agent','copilot']).status,0);
+ assert.equal(s.cli(['install','--agent','copilot'],{entry}).status,0);
  const bash=Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(repo,'.github/hooks/mutagate.json'),'utf8')).hooks).map(([e,[h]])=>[e,h.bash.replace(' || true # mutagate','')]));
  const native=(event,p)=>{const r=spawnSync('bash',['-c',bash[event]],{cwd:repo,env:s.env,encoding:'utf8',timeout:600000,input:JSON.stringify({sessionId:'driver',timestamp:Date.now(),cwd:repo,...p})}); // 600 s: the agentStop timeout T
   assert.equal(r.status,0,event);assert.equal(r.stderr,'',event);return r.stdout.split('\n').filter(Boolean).map(l=>JSON.parse(l)).filter(o=>o.type!=='progress');};
@@ -37,4 +41,4 @@ try {
  }
  const check=s.cli(['check'],{entry});assert.equal(check.status,0,check.stdout+check.stderr);
  console.log('PASS '+harness+' real scripted harness: write weak → block → write strong → allow → check');
-}finally{s.rm();}
+}finally{s.rm();fs.rmSync(path.dirname(skill),{recursive:true,force:true});}
