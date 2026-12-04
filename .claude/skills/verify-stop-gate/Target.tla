@@ -14,7 +14,7 @@ VARIABLES
   result,   \* the result file (mutagate.mjs:526-527); ranOn is a ghost: the bytes that the runner measured
   lock,     \* the holder of the target lock (mutagate.mjs:473)
   run,      \* the runTarget call that holds the lock (mutagate.mjs:472-544)
-  queued,   \* a newer async PostToolUse --mutate handler waits for quiet (mutagate.mjs:726-736)
+  queued,   \* a newer async PostToolUse --mutate handler waits for quiet (mutagate.mjs:727-737)
   gate,     \* the gate call of the Stop hook (mutagate.mjs:597-649)
   stop,     \* what the last Stop hook told the agent (harness.cjs:32)
   judged,   \* ghost: what the gate judged when it answered
@@ -71,10 +71,10 @@ WriteTest ==
   /\ edits' = edits + 1
   /\ UNCHANGED <<result, lock, run, gate, judged, stops>>
 
-\* PostToolUse on the target file (mutagate.mjs:688-693).
+\* PostToolUse on the target file (mutagate.mjs:689-694).
 EditTarget ==
   /\ Working
-  /\ target.registered  \* mutagate.mjs:689
+  /\ target.registered  \* mutagate.mjs:690
   /\ edits < MaxEdits
   /\ content' = NextContent(content)
   /\ target' = [target EXCEPT !.generation = @ + 1]
@@ -146,7 +146,7 @@ RunStartsOver ==
 
 HandlerStarts ==
   /\ queued
-  /\ Kind = "pending"  \* mutagate.mjs:738
+  /\ Kind = "pending"  \* mutagate.mjs:739
   /\ lock = "free"  \* mutagate.mjs:473
   /\ StartRun("handler")
   /\ queued' = FALSE
@@ -154,7 +154,7 @@ HandlerStarts ==
 
 HandlerSkips ==
   /\ queued
-  /\ Kind # "pending"  \* mutagate.mjs:738
+  /\ Kind # "pending"  \* mutagate.mjs:739
   /\ queued' = FALSE
   /\ UNCHANGED <<content, target, result, lock, run, gate, stop, judged, edits, stops>>
 

@@ -31,7 +31,7 @@ BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-Baseline at the sync commit `85f526b`, F1 and F2 fixed (exit 0):
+Baseline at the sync commit `5db5e03`, F1 and F2 fixed (exit 0):
 
 ```
 revert   SilentStopMeansPassOnTheseFiles  holds   ok
@@ -57,19 +57,19 @@ None.
 
 ## Fixed
 
-- **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs:484, 522; `stamp` inputs.cjs:22) and publishes only when they are the same (mutagate.mjs:525); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
+- **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs:484, 522; `stamp` inputs.cjs:24) and publishes only when they are the same (mutagate.mjs:525); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
 - **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs:587-589); repro "holds (P3, F2 fixed)".
 
-## Coverage at sync commit `85f526b`
+## Coverage at sync commit `5db5e03`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `85f526b` | Model |
+| Code at `5db5e03` | Model |
 | --- | --- |
-| `fingerprint` mutagate.mjs:243-245, `inputFiles` inputs.cjs:100 | `content`: one value for every byte that the fingerprint hashes |
-| `stamp` mutagate.mjs:247, inputs.cjs:22 (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
+| `fingerprint` mutagate.mjs:243-245, `inputFiles` inputs.cjs:102 | `content`: one value for every byte that the fingerprint hashes |
+| `stamp` mutagate.mjs:247, inputs.cjs:24 (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
 | `register` mutagate.mjs:284-309 | `WriteTest` (same tests keep the generation) |
-| `handleHook` PostToolUse mutagate.mjs:672-752: generation bump 688-693, `--mutate` settle and loop 719-747 | `EditTarget`, `WriteTest`, `queued`, `HandlerStarts`, `HandlerSkips`, `HandlerGivesUp`, `HandlerPublishes` |
+| `handleHook` PostToolUse mutagate.mjs:672-753: generation bump 689-694, `--mutate` settle and loop 720-748 | `EditTarget`, `WriteTest`, `queued`, `HandlerStarts`, `HandlerSkips`, `HandlerGivesUp`, `HandlerPublishes` |
 | `runTarget` mutagate.mjs:472-544: lock 473, cached 476-478, attempts 479-485 (stat keys, then fingerprint 484-485), runner 499-502, clipped kill 508-509, attempts count 518, publish check 522-535 (fingerprint, then stat keys 522; generation, fingerprint and stat keys 525) | `StartRun`, `RunnerMeasures`, `Fresh`, `RunStartsOver`, `NewResult`, `Published`, `GateRunClipped` (`run.stamp`) |
 | `retryable` 546, `loadResult` 548-556, `verdict` 559-563 | `Retryable`, `Usable`, `Kind`, `Obligation` |
 | `claimBlock` mutagate.mjs:583-593: one-time flag or round guard 587, flag or round count 588-589 | `Claims`, `Decide`'s `blocks` |
@@ -88,7 +88,7 @@ Assumptions; the result says nothing when one is false:
 - The fingerprint covers every byte the runner reads (`inputFiles`). A runner that reads a file outside it is not modeled.
 - Every write to a fingerprinted file changes its stat key (size, mtime, ctime, inode). Ceiling: a filesystem whose timestamps are too coarse to see an edit and its undo, and a tool that restores the timestamps; there an edit and its undo during a run can again publish the result of the other bytes (F1).
 - No runner writes a fingerprinted file during a normal run; one that does would never publish (the target stays pending).
-- A file with inline tests that is its own test (Rust): the write that registers it is `WriteTest`; each later write to it is one `EditTarget` and registers nothing (mutagate.mjs:698-703).
+- A file with inline tests that is its own test (Rust): the write that registers it is `WriteTest`; each later write to it is one `EditTarget` and registers nothing (mutagate.mjs:699-704).
 - The newest `--mutate` handler is the only one that matters (`queued` is one flag; older handlers yield in `settle`).
 - These code spans are one step each: the gate's final verdict and its answer (mutagate.mjs:618 to 637; an edit in between counts as after the answer); the second fingerprint, the stat keys and the state write (522 to 535); the lock, the stat keys and the first fingerprint (473 to 485). The runner reads all files at one instant (`RunnerMeasures`); a split read changes nothing, because any write between the two stat keys stops the publish.
 - When the gate waits in `lock()` for a background run and then takes its cached result (476-478), the model shows it as the gate staying in its wait until `HandlerPublishes`, then `GateSeesResult`.
