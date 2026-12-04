@@ -34,7 +34,7 @@ async function command(exe, args, opts = {}) {
     // With `term`: SIGTERM `term` ms before the deadline, SIGKILL at it (cargo-mutants stops the process groups of its children on SIGTERM only).
     const left = Math.max(1, opts.deadline ? opts.deadline - Date.now() : opts.timeout || 300000);
     let timer = setTimeout(() => { cut = true; if (!term) return killTree(child.pid); termTree(child.pid); timer = setTimeout(() => killTree(child.pid), Math.min(term, left)); }, Math.max(1, left - term));
-    child.stdout.on('data', b => { output = (output + b).slice(-4000000); });
+    child.stdout.on('data', b => { output = (output + b).slice(-(opts.whole ? Infinity : 4000000)); }); // whole: a parsed output keeps its head
     child.stderr.on('data', b => { error = (error + b).slice(-4000000); });
     child.on('error', e => {
       clearTimeout(timer); trees.delete(child.pid);
@@ -452,7 +452,10 @@ async function cargoRunner(c, t, dir, opts) {
   // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip], also with inline tests), the file holds no tests (they check other files),
   // and a test names the file or chose it with --target. A structural check: a Target that a test got as the one source file of its crate
   // (or src/tests.rs as the crate root) is no pass, also when the test-code check misses a shape and drops the real Target.
-  const listed = async (...arg) => JSON.parse((await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env })).output).map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path))));
+  // The lists are whole (about 770 B per mutant: a crate with 5,000 mutants passes the 4 MB tail of `command`); a list that is no JSON array is an infrastructure error.
+  const listed = async (...arg) => { let list; try { list = JSON.parse((await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env, whole: true })).output); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
+    if (!Array.isArray(list)) throw Object.assign(Error(`cargo-mutants mutants ${arg.join(' ')} --json printed no JSON list; see the runner log`), { infra: true });
+    return list.map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path)))); };
   const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
   const L = require('./languages.cjs'), abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '';

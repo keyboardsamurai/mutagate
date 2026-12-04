@@ -34,8 +34,8 @@ function fakeCargo(t, { ws = '', run, code = 0, stdout = '', stderr = '', list =
   const exe = path.join(c.root, 'tools', `cargo-mutants@${m.runners().TOOLS['cargo-mutants']}`, 'bin', 'cargo-mutants');
   fs.mkdirSync(path.dirname(exe), { recursive: true });
   fs.writeFileSync(exe, `#!${process.execPath}\nconst fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2);
-if(a.includes('--list-files')){console.log(JSON.stringify((a.includes('--no-config')?${JSON.stringify(all)}:${JSON.stringify(files)}).map(p=>({package:'x',path:p}))));process.exit(0);}
-if(a.includes('--list')){console.log(${JSON.stringify(JSON.stringify(list))});process.exit(0);}
+if(a.includes('--list-files')){console.log(JSON.stringify((a.includes('--no-config')?${JSON.stringify(all)}:${JSON.stringify(files)}).map(p=>({package:'x',path:p}))));return;}
+if(a.includes('--list')){console.log(${JSON.stringify(JSON.stringify(list))});return;} // return, not exit: a list longer than the pipe buffer flushes first
 fs.appendFileSync(${JSON.stringify(record)},JSON.stringify({argv:a,cwd:process.cwd(),TMPDIR:process.env.TMPDIR,target:process.env.CARGO_TARGET_DIR??null})+'\\n');
 const out=path.join(a[a.indexOf('--output')+1],'mutants.out');fs.mkdirSync(out,{recursive:true});
 for(const f of ['outcomes','mutants']){const p=path.join(${JSON.stringify(RECORDED)},${JSON.stringify(run || '')},f+'.json');if(${JSON.stringify(!!run)}&&fs.existsSync(p))fs.copyFileSync(p,path.join(out,f+'.json'));}
@@ -233,6 +233,14 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
   assert.deepEqual((await below.go({ ...tested, file: 'crates/itests/src/a/b.rs', target: 'crates/itests/src/a/b.rs', module: 'crates/itests', tests: ['crates/itests/tests/b.rs'] })).result, { raw: [] }, 'a file below its own crate');
   // A run that ends with no end time before its deadline did not finish: an error, not a partial score.
   await assert.rejects(fakeCargo(t, { run: 'kill-sigterm-mid-test', code: 0 }).go(inline), /stopped before its end/);
+});
+
+test('cargoRunner reads the whole --list output: 10,000 mutants (7.7 MB, more than the 4 MB tail of command) give no mutants to test; a list that is no JSON array is an infrastructure error', { skip: !posix }, async t => {
+  const tested = { ...inline, tests: ['tests/lib.rs'], testNames: ['tests/lib.rs'] }, filler = 'x'.repeat(700);
+  const list = Array.from({ length: 10000 }, (_, i) => ({ file: 'src/other.rs', name: `src/other.rs:${i}:1: replace other -> i32 with 0 ${filler}` }));
+  assert.deepEqual((await fakeCargo(t, { run: 'file-no-match', list }).go(tested)).result, { raw: [] });
+  const bad = await fakeCargo(t, { run: 'file-no-match', list: 'no list' }).go(tested).catch(e => e);
+  assert.deepEqual([bad.message, bad.infra], ['cargo-mutants mutants --list --json printed no JSON list; see the runner log', true]);
 });
 
 test('G1: 0 mutants is No mutants to test only for a file that cargo-mutants visits (--list-files) and that holds no tests', { skip: !posix }, async t => {
