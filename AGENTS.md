@@ -196,6 +196,9 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   (`helpers`; the engine itself is `ENGINE`, the file that runs);
   helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`) are listed as exceptions in
   `test/protocol.test.mjs`.
+- The stable surface (ADR-0028) is pinned in literal lists in `test/surface.test.mjs`:
+  config keys and defaults, commands and flags, exit codes, the result schema and
+  the install files. Edit a list only on purpose, with a CHANGELOG entry.
 - `scripts/hooks.json` is generated from `hookConfig('codex')`. Regenerate it
   after changing hook wiring.
 - `scripts/mutagate.mjs` must stay under 1,400 lines

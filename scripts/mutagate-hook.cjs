@@ -17,7 +17,7 @@ const VERSION = '0.9.5';
 const DEFAULTS = {
   schema: 1, mode: 'gate', threshold: .8, maxSurvivors: 10, maxRounds: 2, runBudgetSec: 300, gateBudgetSec: 120, gateWaitSec: 60,
   countNoCoverage: true, gateSecondaries: false, languages: languages.DEFAULT_LANGUAGES, testGlobs: [], mainRoots: [],
-  exclude: [ '**/generated/**', '**/build/**' ], javaRunner: 'standalone', kotlinTier: 'auto', goRunner: 'auto', goTags: '', allowAgentWaivers: false, copilotCloud: false
+  exclude: [ '**/generated/**', '**/build/**' ], kotlinTier: 'auto', goRunner: 'auto', goTags: '', allowAgentWaivers: false, copilotCloud: false
 };
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
 const read = (p) => fs.readFileSync(p, 'utf8');
@@ -65,10 +65,11 @@ function cacheRoot(env = process.env) {
     'mutagate') : path.join(env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'mutagate')));
   return realPath(root) || root; // tools (Jest, Vitest) get real data-dir paths, not a symlinked alias
 }
+
 function configFor(repo, root, args = {}, env = process.env) {
-  const errors = [],
+  const errors = [], unknown = [],
     cfg = { ...DEFAULTS };
-  for (const p of [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')]) { try { Object.assign(cfg, json(p)); } catch { errors.push(`invalid config: ${p}`); } }
+  for (const p of [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')]) { try { const o = json(p); if (!o || typeof o !== 'object' || Array.isArray(o)) throw Error('not an object'); for (const [k, v] of Object.entries(o)) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
   for (const k of Object.keys(DEFAULTS)) {
     const ek = 'MUTAGATE_' + k.replace(/[A-Z]/g, m => '_' + m).toUpperCase(),
       fk = k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
@@ -84,9 +85,9 @@ function configFor(repo, root, args = {}, env = process.env) {
     if (Array.isArray(d) ? !Array.isArray(cfg[k]) || cfg[k].some(x => typeof x !== 'string') : typeof cfg[k] !== typeof d) errors.push(`invalid ${k}`);
   for (const k of ['maxSurvivors', 'maxRounds', 'runBudgetSec', 'gateBudgetSec', 'gateWaitSec'])
     if (!Number.isFinite(cfg[k]) || cfg[k] < 0 || !Number.isInteger(cfg[k])) errors.push(`invalid ${k}`);
-  if (!(cfg.threshold >= 0 && cfg.threshold <= 1) || cfg.schema !== 1 || !['gate', 'advise'].includes(cfg.mode) || !['auto', 'A', 'B'].includes(cfg.kotlinTier) || cfg.javaRunner !== 'standalone' || !['auto', 'gomutants', 'gremlins'].includes(cfg.goRunner)) errors.push('invalid configuration value (v1 supports javaRunner=standalone)');
+  if (!(cfg.threshold >= 0 && cfg.threshold <= 1) || cfg.schema !== 1 || !['gate', 'advise'].includes(cfg.mode) || !['auto', 'A', 'B'].includes(cfg.kotlinTier) || !['auto', 'gomutants', 'gremlins'].includes(cfg.goRunner)) errors.push('invalid configuration value');
   for (const key of ['testGlobs', 'exclude']) for (const pattern of Array.isArray(cfg[key]) ? cfg[key] : []) { try { glob(pattern); } catch { errors.push(`invalid ${key} glob: ${pattern}`); } }
-  return { config: errors.length ? structuredClone(DEFAULTS) : cfg, errors: [...new Set(errors)] };
+  return { config: errors.length ? structuredClone(DEFAULTS) : cfg, errors: [...new Set(errors)], unknown };
 }
 const HARNESSES = ['claude', 'codex', 'opencode', 'pi', 'copilot']; // installable harnesses: context() keeps them, doctor and the no-harness hint list them
 const SESSION_CMDS = ['run', 'check', 'status', 'waive']; // CLI commands on the session state
@@ -106,8 +107,8 @@ function context(args = {}, payload = {}, env = process.env) { // env: for pick 
   const agentId = place.id(data) || envId ||
     e.COPILOT_AGENT_SESSION_ID, sid = String(agentId || e.MUTAGATE_SESSION || `ppid-${process.ppid}-${Math.floor(Date.now()/43200000)}`);
   const session = hash(sid);
-  const { config, errors } = configFor(repo, root, args);
-  return { repo, root, data, session, sid, agentSession: !!agentId || !!e.COPILOT_CLI, config, errors, harness: profile.harness || name, profile, args,
+  const { config, errors, unknown } = configFor(repo, root, args);
+  return { repo, root, data, session, sid, agentSession: !!agentId || !!e.COPILOT_CLI, config, errors, unknown, harness: profile.harness || name, profile, args,
     stateFile: path.join(data, 'state', session + '.json') };
 }
 const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], events: [], notified: [] });
@@ -793,7 +794,7 @@ async function doctor(c) {
   const dr = runtimeRequire('./doctor.cjs'), step = dr.progress, { command, javaExe, jars, selectGo, tool, toolInstall } = runners(); step('Node 22+ and configuration');
   const checks = [{ name: 'Node 22+', pass: Number(process.versions.node.split('.')[0]) >= 22, hint: 'Install Node 22 or later, or set MUTAGATE_NODE to its path.' }, {
     name: 'configuration', pass: !c.errors.length, hint: c.errors.join('; ')
-  }],
+  }, ...c.unknown.map(note => ({ name: 'configuration', pass: true, warn: true, note }))], // an unknown key warns: doctor still passes (ADR-0028)
     all = files(c.repo, c.config), d = detect(c, all); step('runner detected');
   checks.push({ name: 'runner detected', pass: !!d.runner, hint: !d.runner && all.some(f => languages.watched(f) === 'rust') // rust is not in languages, else a Rust file finds its runner
     ? 'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.' : 'Run doctor inside a supported project.' });
@@ -942,7 +943,7 @@ async function runHook(argv, text, env = process.env) {
 async function main(argv = process.argv.slice(2)) {
   const args = parseArgs(argv),
     cmd = args._[0] || 'help',
-    all = 'run <test> [--target <target>] [--sync] [--json], check [--wait seconds], status [--json], detect, doctor, waive <id> --reason <reason> [--apply (human only)], install|uninstall --agent auto|claude|codex|opencode|pi|copilot [--scope project|user], version',
+    all = 'run <test> [--target <target>] [--sync] [--json], check [--wait seconds] [--json], status [--json], detect, doctor [--json], waive <id> --reason <reason> [--apply (human only)], install|uninstall --agent auto|claude|codex|opencode|pi|copilot [--scope project|user], version',
     usage = 'mutagate: ' + (all.split(', ').find(u => u.split(' ')[0].split('|').includes(cmd)) || all + '. All commands accept --repo.');
   if (args.help || args._.includes('-h')) { console.log(usage); return 0; }
   if (args.version || cmd === 'version') { console.log('mutagate ' + VERSION); return 0; }
@@ -1004,7 +1005,8 @@ async function main(argv = process.argv.slice(2)) {
     }
     if (cmd === 'check') {
       if (args.wait !== undefined && (!Number.isFinite(Number(args.wait)) || Number(args.wait) < 0)) throw usageError('--wait must be a nonnegative number');
-      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) });
+      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
+      if (notes.length) Object.assign(g, { report: [...notes, g.report].join('\n'), warnings: [...notes, ...g.warnings] });
       console.log(args.json ? JSON.stringify(g) : g.report);
       return g.code;
     }
@@ -1046,9 +1048,9 @@ async function main(argv = process.argv.slice(2)) {
       return 0;
     }
     if (cmd === 'doctor') {
-      const d = await doctor(c);
-      console.log(args.json ? JSON.stringify(d) : runtimeRequire('./doctor.cjs').render(d));
-      return d.checks.every(x => x.pass) ? 0 : 3;
+      const d = await doctor(c), dr = runtimeRequire('./doctor.cjs');
+      console.log(args.json ? JSON.stringify(d) : dr.render(d));
+      return dr.code(d);
     }
     console.log(usage);
     return cmd === 'help' ? 0 : 2;

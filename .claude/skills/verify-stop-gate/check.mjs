@@ -29,19 +29,19 @@ const CHECKS = [
 ];
 // Broken variants of the code, written into the model: each must break the properties it names (--mutants).
 const MUTANTS = [
-  ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs:540 drops now === fp and unwritten)',
+  ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs:541 drops now === fp and unwritten)',
     'Fresh == target.generation = run.generation /\\ content = run.fp /\\ edits = run.stamp', 'Fresh == target.generation = run.generation',
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken']]], // P2 still holds: the stored fingerprint is the old one, and loadResult rejects it
-  ['loadResult ignores the fingerprint (mutagate.mjs:566-567)',
+  ['loadResult ignores the fingerprint (mutagate.mjs:567-568)',
     '          /\\ target.fingerprint = content\n', '',
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['noRevert', 'UsableResultIsOfTheseFiles', 'broken']]],
-  ['claimBlock ignores maxRounds (mutagate.mjs:605)',
+  ['claimBlock ignores maxRounds (mutagate.mjs:606)',
     '/\\ o = "below" => t.blocks < MaxRounds', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['claimBlock ignores the pending flag (mutagate.mjs:605)',
+  ['claimBlock ignores the pending flag (mutagate.mjs:606)',
     '/\\ o = "pending" => ~t.pendingBlocked', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs:606-607)',
+  ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs:607-608)',
     '!.blocks = @ + (IF o = "below" THEN 1 ELSE 0)', '!.blocks = @ + 1', [['noRevert', 'BelowBlocksBeforeStop', 'broken']]],
-  ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs:540 drops unwritten)',
+  ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs:541 drops unwritten)',
     'content = run.fp /\\ edits = run.stamp', 'content = run.fp',
     [['revert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['revert', 'UsableResultIsOfTheseFiles', 'broken']]],
 ];

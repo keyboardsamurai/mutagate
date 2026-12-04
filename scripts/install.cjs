@@ -48,10 +48,10 @@ function configFile(agent, scope, c) {
   if (agent === 'copilot') return path.join(user ? process.env.COPILOT_HOME || path.join(base, '.copilot') : path.join(base, '.github'), 'hooks', 'mutagate.json'); // never a settings.json (#35 D2)
   if (agent === 'opencode') return path.join(user ? path.join(process.env.XDG_CONFIG_HOME || path.join(base, '.config'), 'opencode') : path.join(base, '.opencode'), 'plugins', 'mutagate.js');
   if (agent === 'pi') return path.join(base, user ? '.pi/agent/extensions' : '.pi/extensions', 'mutagate.ts');
-  throw Error('agent must be claude, codex, opencode, pi, copilot or auto');
+  throw Object.assign(Error('agent must be claude, codex, opencode, pi, copilot or auto'), { usage: true });
 }
 function install(c, agent, scope = 'project', remove = false, version) {
-  if (!['project', 'user'].includes(scope)) throw Error('scope must be project or user');
+  if (!['project', 'user'].includes(scope)) throw Object.assign(Error('scope must be project or user'), { usage: true }); // usage errors exit 2 (ADR-0028 D3)
   if (!remove && Number(process.versions.node.split('.')[0]) < 22) throw Error(`hooks would run ${process.execPath} (Node ${process.versions.node}); rerun install with Node 22+`);
   if (!remove) try { fs.writeFileSync(path.join(__dirname, '.node-path'), process.execPath); } catch {} // for scripts/hook, wrappers, adapters; gitignored
   const rel = gitRel(c, scope), stamp = `${version}:${scope}`, // install stamp (ADR-0017)
