@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import base from '../scripts/base.cjs';
+import * as m from '../scripts/mutagate.mjs';
+import {scrubEnv} from './scratch.mjs';
 
 const isTest = f => /\.test\.js$/.test(f);
 // A temp dir (with a Git repo unless git is false); file: the base file in a data dir beside it.
@@ -144,4 +146,150 @@ test('the base is written once: a later record (resume, compact) keeps it; a fil
   assert.throws(() => f.record(), SyntaxError);
   fs.writeFileSync(f.file, '{"head":null}');
   assert.throws(() => base.load(f.file), /is not a session base/);
+});
+
+// The engine (ADR-0029 D3 to D8): a Java Git repo with Foo and Bar committed and FooTest under a Claude hook context; the cache is outside the repo.
+// gateBudgetSec 0: a new Target is pending (one block), as after a PostToolUse write, with no run.
+const ENGINE = path.resolve(import.meta.dirname, '../scripts/mutagate.mjs'), java = n => `package acme; public class ${n} { public int f(int n) { return n >= 5 ? 1 : 2; } }`;
+function engine(t, config = {}) {
+  const f = fixture(t), root = path.join(f.dir, 'cache'), data = path.join(root, 'repos', m.hash(f.repo));
+  f.put('build.gradle', "plugins { id 'java' }"); f.put('src/main/java/acme/Foo.java', java('Foo')); f.put('src/main/java/acme/Bar.java', java('Bar')); f.put('src/test/java/acme/FooTest.java', 'package acme; class FooTest {}');
+  f.git('config', 'user.name', 't'); f.git('config', 'user.email', 't@example.invalid'); f.git('config', 'commit.gpgsign', 'false'); f.commit('base');
+  const c = {repo: f.repo, root, data, session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [], unknown: [],
+    config: {...structuredClone(m.DEFAULTS), gateBudgetSec: 0, ...config}, stateFile: path.join(data, 'state/test.json')};
+  const hook = (event, p = {}) => m.handleHook(c, p, event), tests = () => Object.values(m.state(c).targets).flatMap(x => x.tests).sort();
+  const write = file => hook('PostToolUse', {tool_use_id: file, tool_name: 'Write', tool_input: {file_path: path.join(f.repo, file)}});
+  return {...f, c, hook, tests, write, baseFile: path.join(data, 'base/test.json')};
+}
+const traced = (t, c) => { const old = process.env.MUTAGATE_TRACE; process.env.MUTAGATE_TRACE = '1'; t.after(() => { if (old === undefined) delete process.env.MUTAGATE_TRACE; else process.env.MUTAGATE_TRACE = old; });
+  return () => { try { return fs.readFileSync(path.join(c.data, 'trace.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).filter(e => e.event === 'base'); } catch { return []; } }; };
+
+test('a test written with a shell command gets its Registration at the root Stop and blocks once as pending, as an edit-tool write does', async t => {
+  const f = engine(t), g = engine(t);
+  assert.match((await f.hook('SessionStart')).notice, /active/);
+  assert.equal(base.load(f.baseFile).head, f.git('rev-parse', 'HEAD'), 'SessionStart writes the base');
+  for (const x of [f, g]) x.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  await g.hook('SessionStart'); await g.write('src/test/java/acme/BarTest.java'); // the edit-tool write, for comparison
+  const stop = await f.hook('Stop'), other = await g.hook('Stop');
+  assert.deepEqual(stop, other); assert.match(stop.block, /^mutagate: acme\.Bar results pending/);
+  const pick = x => Object.values(m.state(x.c).targets).map(({file, target, tests, testNames, generation, blocks}) => ({file, target, tests, testNames, generation, blocks}));
+  assert.deepEqual(pick(f), pick(g)); assert.deepEqual(f.tests(), ['src/test/java/acme/BarTest.java']);
+  assert.deepEqual(await f.hook('Stop'), await g.hook('Stop'), 'the next Stop: the same as for the edit-tool write');
+  assert.deepEqual(f.tests(), ['src/test/java/acme/BarTest.java'], 'no second Registration');
+});
+
+test('the root gate runs a found test inline when the run fits, as for any pending Target (ADR-0005)', async t => {
+  const f = engine(t, {gateBudgetSec: 120});
+  await f.hook('SessionStart');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  let runs = 0;
+  const g = await m.rootGate(f.c, {hook: true, runner: async () => { runs++; return {raw: [{file: 'Bar.java', class: 'acme.Bar', line: 1, method: 'f', mutator: 'CONDITIONALS_BOUNDARY', description: 'changed conditional boundary', status: 'SURVIVED'}]}; }});
+  assert.equal(runs, 1); assert.equal(g.block, true); assert.match(g.reason, /acme\.Bar score 0\.00/);
+});
+
+test('check registers a test written with a shell command; its first call with no base records the base and registers nothing', t => {
+  const f = engine(t);
+  f.put('.mutagate/config.json', '{"gateBudgetSec":0}'); f.commit('config');
+  const check = () => spawnSync(process.execPath, [ENGINE, 'check', '--repo', f.repo], {env: {...scrubEnv(), CLAUDE_PLUGIN_DATA: f.c.root, MUTAGATE_SESSION: 'cli'}, encoding: 'utf8'}),
+    file = path.join(f.c.data, 'base', m.hash('cli') + '.json');
+  f.put('src/test/java/acme/OldTest.java', 'package acme; class OldTest {}');
+  let r = check();
+  assert.equal(r.status, 1, r.stderr); assert.match(r.stdout, /no targets checked/); assert.ok(fs.existsSync(file), 'the base is recorded');
+  assert.deepEqual(Object.keys(base.load(file).dirty), ['src/test/java/acme/OldTest.java']);
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}'); f.put('src/test/java/acme/NopeTest.java', 'package acme; class NopeTest {}');
+  r = check();
+  assert.equal(r.status, 1, r.stderr); assert.match(r.stdout, /acme\.Bar results pending/);
+  assert.match(r.stdout, /target unresolved for src\/test\/java\/acme\/NopeTest\.java/); assert.doesNotMatch(r.stdout, /OldTest/);
+});
+
+test('an unresolved test gives the ADR-0010 hint at Stop and no block; check prints it also with no Target', async t => {
+  const f = engine(t), cli = path.join(f.dir, 'cli.json');
+  await f.hook('SessionStart');
+  f.put('src/test/java/acme/NopeTest.java', 'package acme; class NopeTest {}');
+  const stop = await f.hook('Stop');
+  assert.equal(stop.block, undefined); assert.match(stop.warn, /^mutagate: target unresolved for src\/test\/java\/acme\/NopeTest\.java\. Candidates: acme\.Bar, acme\.Foo\./);
+  assert.deepEqual(f.tests(), []);
+  const c = {...f.c, session: 'cli', stateFile: cli}; fs.mkdirSync(path.join(f.c.data, 'base'), {recursive: true}); fs.copyFileSync(f.baseFile, path.join(f.c.data, 'base/cli.json'));
+  const g = await m.rootGate(c);
+  assert.equal(g.code, 1); assert.match(g.report, /no targets checked[\s\S]*target unresolved for src\/test\/java\/acme\/NopeTest\.java/);
+});
+
+test('tests the user changed before the session do not count; the agent changing one again, or committing a new one, does', async t => {
+  const f = engine(t);
+  f.put('src/test/java/acme/FooTest.java', 'package acme; class FooTest { int user; }'); f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  await f.hook('SessionStart');
+  assert.deepEqual(await f.hook('Stop'), {}); assert.deepEqual(f.tests(), []);
+  f.put('src/test/java/acme/FooTest.java', 'package acme; class FooTest { int agent; }');
+  assert.match((await f.hook('Stop')).block, /acme\.Foo results pending/); assert.deepEqual(f.tests(), ['src/test/java/acme/FooTest.java']);
+  f.put('src/main/java/acme/Baz.java', java('Baz')); f.put('src/test/java/acme/BazTest.java', 'package acme; class BazTest {}'); f.git('add', 'src/main/java/acme/Baz.java', 'src/test/java/acme/BazTest.java'); f.git('commit', '-qm', 'agent');
+  await f.hook('Stop');
+  assert.deepEqual(f.tests(), ['src/test/java/acme/BazTest.java', 'src/test/java/acme/FooTest.java'], 'a test the agent committed in the session');
+});
+
+test('the first Stop with no base records it and registers nothing; a later change counts', async t => {
+  const f = engine(t);
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  assert.deepEqual(await f.hook('Stop'), {}); assert.ok(fs.existsSync(f.baseFile)); assert.deepEqual(f.tests(), []);
+  assert.deepEqual(await f.hook('Stop'), {}, 'the test was there when the base was recorded');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest { int x; }');
+  assert.match((await f.hook('Stop')).block, /acme\.Bar results pending/);
+});
+
+test('SubagentStop and TaskCompleted do not look for tests; the root Stop does', async t => {
+  const f = engine(t);
+  await f.hook('SessionStart');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  for (const e of ['SubagentStop', 'TaskCompleted']) assert.deepEqual(await f.hook(e), {}, e);
+  assert.deepEqual(f.tests(), []);
+  assert.match((await f.hook('Stop')).block, /acme\.Bar results pending/);
+});
+
+test('one call registers at most 20 tests; one hint line names the others, and the next Stop registers them', async t => {
+  const f = engine(t), n = i => `T${String(i).padStart(2, '0')}`;
+  for (let i = 0; i < 23; i++) f.put(`src/main/java/acme/${n(i)}.java`, java(n(i)));
+  f.commit('classes'); await f.hook('SessionStart');
+  for (let i = 0; i < 23; i++) f.put(`src/test/java/acme/${n(i)}Test.java`, `package acme; class ${n(i)}Test {}`);
+  const stop = await f.hook('Stop');
+  assert.equal(f.tests().length, 20);
+  assert.match(stop.block, /mutagate: 3 more test files changed in this session have no Registration yet: src\/test\/java\/acme\/T20Test\.java, src\/test\/java\/acme\/T21Test\.java, src\/test\/java\/acme\/T22Test\.java\. The next Stop registers them, or run mutagate run <test>\.$/);
+  await f.hook('Stop');
+  assert.equal(f.tests().length, 23);
+});
+
+test('a Rust file whose test code changed in the session, also in a commit, is its own Target; testsChanged compares with R; rust must be enabled', async t => {
+  const LIB = 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn adds() {\n        assert_eq!(add(1, 2), 3);\n    }\n}\n';
+  const f = engine(t, {languages: [...m.DEFAULTS.languages, 'rust']}), off = engine(t);
+  for (const x of [f, off]) { x.put('Cargo.toml', '[package]\nname = "x"\n'); x.put('src/lib.rs', LIB); x.put('src/b.rs', LIB); x.put('src/c.rs', LIB); x.commit('crate'); await x.hook('SessionStart'); }
+  for (const x of [f, off]) { x.put('src/lib.rs', LIB.replace('(1, 2), 3', '(2, 2), 4')); x.git('commit', '-qam', 'agent'); x.put('src/b.rs', LIB.replace('a + b', 'b + a')); }
+  await off.hook('Stop'); assert.deepEqual(off.tests(), [], 'rust is opt-in');
+  await f.hook('Stop');
+  assert.deepEqual(f.tests(), ['src/lib.rs'], 'a committed test change counts; a production change (src/b.rs) does not');
+  f.put('src/c.rs', LIB.replace('(1, 2), 3', '(3, 2), 5')); f.git('commit', '-qam', 'tests of c'); f.put('src/c.rs', LIB.replace('(1, 2), 3', '(3, 2), 5').replace('a + b', 'b + a'));
+  await f.write('src/c.rs');
+  assert.deepEqual(f.tests(), ['src/c.rs', 'src/lib.rs'], 'a PostToolUse write: the test change committed in the session counts against R, not HEAD');
+});
+
+test('a hook fails open when Git fails: SessionStart and Stop give their usual output and trace the error', async t => {
+  const f = engine(t), events = traced(t, f.c);
+  fs.writeFileSync(path.join(f.repo, '.git/index'), 'not an index');
+  assert.match((await f.hook('SessionStart')).notice, /active/);
+  assert.equal(fs.existsSync(f.baseFile), false);
+  assert.deepEqual(events().map(e => [e.decision, !!e.error]), [['error', true]]);
+  fs.rmSync(path.join(f.repo, '.git/index')); f.git('reset', '-q'); await f.hook('SessionStart');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  fs.writeFileSync(path.join(f.repo, '.git/index'), 'not an index');
+  assert.deepEqual(await f.hook('Stop'), {});
+  assert.deepEqual(events().map(e => [e.decision, !!e.error]), [['error', true], ['error', true]]);
+});
+
+test('the cache prune removes an idle base whose session state is gone', t => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-prune-'))), d = path.join(dir, 'repos/x'), put = (f, ms = 0) => {
+    const p = path.join(d, f); fs.mkdirSync(path.dirname(p), {recursive: true}); fs.writeFileSync(p, '{}'); const at = new Date(Date.now() - ms); fs.utimesSync(p, at, at); };
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const idle = 15 * 86400000;
+  put('repo-path'); fs.writeFileSync(path.join(d, 'repo-path'), dir);
+  put('base/gone.json', idle); put('base/live.json', idle); put('state/live.json'); put('base/new.json');
+  const r = spawnSync(process.execPath, [ENGINE, 'prune'], {env: {...scrubEnv(), CLAUDE_PLUGIN_DATA: dir}, encoding: 'utf8'});
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fs.readdirSync(path.join(d, 'base')).sort(), ['live.json', 'new.json']);
 });

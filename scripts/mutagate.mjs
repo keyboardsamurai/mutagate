@@ -262,7 +262,7 @@ export function buildRunning(c) {
   return ps.split('\n').some(l => [c.repo + '/', c.repo + ' '].some(p => (l + ' ').includes(p)) && /plexus\.classworlds\.launcher\.Launcher|gradle-wrapper\.jar/.test(l));
 }
 // Drop unresolved warnings for deleted tests.
-const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1]; return !f || exists(path.join(c.repo, f)); });
+const unresolved = w => w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1], liveWarnings = c => state(c).warnings.filter(w => { const f = unresolved(w); return !f || exists(path.join(c.repo, f)); });
 // Edited files without targets: hints, not obligations.
 // A file with only test code (src/foo_test.rs), or that a Target has as its test, is no production file without a test.
 const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f || t.tests.includes(f)) && exists(path.join(c.repo, f)) &&
@@ -287,6 +287,38 @@ export function status(c, json) {
 }
 // prune.cjs removes a data dir whose marked repo path is gone.
 const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)) atomic(f, c.repo); };
+// The Session base (ADR-0029, base.cjs). carries: a file that can carry tests; the language first, as the globs of 15k files cost 90 ms. sessionRef: R, else 'HEAD' (no base, an error).
+const baseFile = c => path.join(c.data, 'base', c.session + '.json'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
+const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch { return 'HEAD'; } };
+// Writes the base once and gives {base, created}; null outside Git and on an error, which is traced (fails open).
+function sessionBase(c) {
+  try { const r = runtimeRequire('./base.cjs').record(c.repo, baseFile(c), carries(c)); if (r?.created) markRepo(c); return r; } catch (e) { trace(c, 'base', { decision: 'error', error: clean(e.message) }); return null; }
+}
+// The root Stop and check register each test changed in the session that no hook saw, as a PostToolUse write does (ADR-0029 D4 to D6),
+// at most 20 a call. With no base yet, the call records it and registers nothing. Gives the hint lines for the gate output; fails open.
+async function discover(c) {
+  const r = sessionBase(c), out = [];
+  if (!r || r.created) { if (r) trace(c, 'base', { decision: 'recorded' }); return out; }
+  try {
+    const { ref, files, unsure } = runtimeRequire('./base.cjs').changed(c.repo, r.base, carries(c)), s = state(c), on = f => c.config.languages.includes(language(f)),
+      known = new Set([...Object.values(s.targets).flatMap(t => t.tests), ...s.warnings.map(unresolved)]), text = f => readOrEmpty(path.join(c.repo, f)),
+      found = files.filter(f => !known.has(f) && on(f) && exists(path.join(c.repo, f)) && (isTest(f, c.config) ? !languages.matches(f, 'support') :
+        !!languages.profile(f).inline && languages.ownTests(f, text(f)).length > 0 && testsChanged(c, f, languages.inline(f, text(f)), ref))), doubt = unsure.filter(f => on(f) && carries(c)(f));
+    if (doubt.length) trace(c, 'base', { decision: 'unsure', file: doubt.slice(0, 20), count: doubt.length }); // dirty at the base, not kept (scope): no Registration
+    for (const f of found.slice(0, 20)) try { const x = await register(c, f); trace(c, 'base', { decision: x.ambiguous ? 'unresolved' : 'registered', file: f }); if (x.ambiguous) out.push(x.message); }
+    catch (e) { trace(c, 'base', { decision: 'error', file: f, error: clean(e.message) }); }
+    const rest = found.slice(20);
+    if (rest.length) out.push(`mutagate: ${rest.length} more test files changed in this session have no Registration yet: ${rest.slice(0, 8).join(', ')}${rest.length > 8 ? ', ...' : ''}. The next Stop registers them, or run ${cliName(c)} run <test>.`);
+  } catch (e) { trace(c, 'base', { decision: 'error', error: clean(e.message) }); }
+  return out;
+}
+// The gate of the root Stop, the Copilot agentStop and check: discover first, inside the hook gate budget (ADR-0029 D7). The gate output
+// gets each hint line of discover that it does not have (the cap; an unresolved test at the no-targets exit of check).
+export async function rootGate(c, o = {}) {
+  const start = Date.now(), more = await discover(c), g = await gate(c, o.hook ? { ...o, budget: (o.budget ?? c.config.gateBudgetSec) - (Date.now() - start) / 1000 } : o),
+    add = text => [text, ...more.filter(l => !text.includes(l))].filter(Boolean);
+  return more.length ? { ...g, reason: joinReports(add(g.reason), 1800), report: add(g.report).join('\n'), warnings: [...g.warnings, ...more.filter(l => !g.warnings.includes(l))] } : g;
+}
 export async function register(c, test, explicit) {
   const r = resolveTargets(c, test, explicit);
   const id = language(test);
@@ -362,13 +394,13 @@ export function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
-const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
+const diffHead = (c, file, ref) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', ref, '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 // [start, count] of each hunk of a --unified=0 diff, on the new side; count 0: lines were removed after line start (0: at the top).
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
 // True when a write changed the test code (line ranges of the profile hook inline) of a file that is not yet a Target: a hunk
-// against HEAD meets a range, or removed lines between two of its lines. An untracked file, no commit or no Git count as changed.
-// ponytail: against HEAD (as in_diff): a commit in the session hides a change, a test change made before the session counts (#30).
-const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.status === 0 ? hunks(d.stdout) : null;
+// against ref meets a range, or removed lines between two of its lines. An untracked file, no commit or no Git count as changed.
+// ref: R of the Session base (ADR-0029 D8), else HEAD. ponytail: a test change made before the session counts (#30).
+const testsChanged = (c, file, ranges, ref = sessionRef(c)) => { const d = diffHead(c, file, ref), h = d.status === 0 ? hunks(d.stdout) : null;
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
@@ -475,8 +507,8 @@ export function report(r, cfg = DEFAULTS) {
 // Runners live in runners.cjs, loaded on first use.
 let loaded, copilotLoaded, harnessLoaded;
 export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey, state });
-export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
-export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
+export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, rootGate, detached, spawn }); // the copilot profile (ADR-0022)
+export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
 // The only writer of the delivered report of a target (ADR-0019), inside updateState: no text (a pass) clears it; false for a gone target, no text or the same report again, else text becomes it.
@@ -682,6 +714,7 @@ export async function handleHook(c, p, event, raw = p) {
     try { if (exists(c.data)) markRepo(c); schedulePrune(c); } catch {} // cache housekeeping never costs the banner; register marks new data dirs
     const off = pf.ready(c);
     if (off) return { notice: off };
+    sessionBase(c); // ADR-0029 D3: a resume or a compact keeps the first one
     const diagnostics=c.errors.length?await updateState(c,s=>{if(s.configWarned)return [];s.configWarned=true;return c.errors;}):[];
     const d = detect(c);
     const rerunText = rerunNotice(c, c.args.installed ?? p.installed, pf.label || c.harness), banner = // install stamp: --installed in the hook command, installed in the adapter payload
@@ -771,7 +804,7 @@ export async function handleHook(c, p, event, raw = p) {
     const text = joinReports(msgs, 1800);
     return c.args.mutate ? { survivors: text, wake } : { context: text };
   }
-  if (['Stop', 'SubagentStop', 'TaskCompleted'].includes(event)) return pf.stop(c, p);
+  if (['Stop', 'SubagentStop', 'TaskCompleted'].includes(event)) return pf.stop(c, p, event);
   return {};
 }
 export function detect(c, all = files(c.repo, c.config)) { // all: the Repo file list, when the caller has it
@@ -1005,7 +1038,7 @@ export async function main(argv = process.argv.slice(2)) {
     }
     if (cmd === 'check') {
       if (args.wait !== undefined && (!Number.isFinite(Number(args.wait)) || Number(args.wait) < 0)) throw usageError('--wait must be a nonnegative number');
-      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
+      const g = await rootGate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
       if (notes.length) Object.assign(g, { report: [...notes, g.report].join('\n'), warnings: [...notes, ...g.warnings] });
       console.log(args.json ? JSON.stringify(g) : g.report);
       return g.code;
