@@ -295,7 +295,7 @@ async function register(c, test, explicit) {
   await updateState(c, s => {
     s.config = c.config;
     s.warnings = others(s);
-    if (explicit) s.choices[r.test] = explicit;
+    const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
 
     if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k)) {
       o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
@@ -306,7 +306,7 @@ async function register(c, test, explicit) {
         old = s.targets[key],
         tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
 
-        same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]);
+        same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]) && !(rechosen && languages.byId(t.language)?.readsChoice);
       s.targets[key] = {
         ...old, ...t, tests, testNames,
         secondary: old ? old.secondary && t.secondary : t.secondary, generation: (old?.generation || 0) + (same ? 0 : 1), changedAt: same ? old.changedAt : Date.now(),
@@ -467,7 +467,7 @@ function report(r, cfg = DEFAULTS) {
 }
 
 let loaded, copilotLoaded, harnessLoaded;
-const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
+const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey, state });
 const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
 const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };

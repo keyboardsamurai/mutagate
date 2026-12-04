@@ -18,6 +18,7 @@
 //   generated      optional: matches generated files, never Targets nor Edited files
 //   inTestProject  optional: (repo) => (file) => true when the file belongs to a test project
 //   optIn          optional: true when the default of config.languages leaves the language out; a project names it
+//   readsChoice    optional: true when the Runner reads the --target choice of a test (`named`); a new choice runs the Target again
 //   inline         optional: (source) => the 1-based line ranges [first, last] of the inline test code of a file, or []
 //
 // Target resolution rules (resolve), optional; the defaults in `rules` hold for every profile that omits one:
@@ -130,6 +131,7 @@ const PROFILES = {
     module: ['Cargo.toml'],
     support: /(^|\/)tests\/common\/.*\.rs$/,
     optIn: true,
+    readsChoice: true, // 0 mutants is no pass for a Target that the test does not name (ADR-0026 D6)
     // The test code: each item under #[cfg(test)] or #[test], from the attribute to the line that closes its body, or to its
     // line that ends with ';' (mod tests;, use); a file with #![cfg(test)] above its first item is all test code.
     // ponytail: braces in strings that span lines or in raw strings miscount; then the item gives no range.
@@ -190,6 +192,10 @@ const testCode = (file, source) => { const r = inline(file, source); return r.le
 // The inline ranges that make a file its own test: not a bare mod x; or use under #[cfg(test)] (test code with no test).
 const ownTests = (file, source) => { const lines = source.split('\n');
   return inline(file, source).filter(([a, b]) => !/^(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+\w+|use\s[^;]*);$/.test(lines.slice(a - 1, b).join('\n').replace(/\/\/.*|#!?\[[^[\]]*\]/g, '').trim())); };
+// True when the test matches the Target by name (the stem, prefix or guess rule of resolve): not as the lone source file of its
+// package (packageScoped), and not by a stem that reads other files (src/tests.rs -> the crate root).
+const named = (test, target) => { const r = { ...rules, ...profile(test) }, stem = r.stem(test, [], () => ''), name = r.name(target);
+  return !!stem && (name === stem || r.prefix(stem, name) || !!r.guess?.(stem, name)); };
 // The default of config.languages: every profile that is not opt-in.
 const DEFAULT_LANGUAGES = Object.keys(PROFILES).filter(id => !PROFILES[id].optIn);
 
@@ -284,6 +290,7 @@ module.exports = {
   testOnly,
   testCode,
   ownTests,
+  named,
   DEFAULT_LANGUAGES,
   isTest,
   resolve,

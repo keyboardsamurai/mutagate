@@ -15,7 +15,7 @@ let ending = false, reaper = () => { reaper = () => {}; process.on('exit', () =>
     soft.forEach(([pid]) => termTree(pid));
     const done = () => soft.every(([pid]) => !trees.has(pid)) || Date.now() >= end ? process.exit(code) : setTimeout(done, 20);
     done(); }); };
-module.exports = ({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint, targetKey }) => {
+module.exports = ({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint, targetKey, state }) => {
 // Waits for a lock until the run deadline; mutagate.mjs reads "budget exceeded" as a clipped run.
 const waitLock = async (p, opts, what) => { const release = await lock(p, Math.max(0, opts.deadline - Date.now())); if (!release) throw Error('budget exceeded waiting ' + what); return release; };
 async function command(exe, args, opts = {}) {
@@ -449,7 +449,9 @@ async function cargoRunner(c, t, dir, opts) {
   if (raw.length) return { raw };
   // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file (else --file missed it: a wrong path is no pass), it
   // visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches; with --no-config also one that
-  // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip], also with inline tests), and the file holds no tests (they check other files).
+  // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip], also with inline tests), the file holds no tests (they check other files),
+  // and a test names the file or chose it with --target. A structural check: a Target that a test got as the one source file of its crate
+  // (or src/tests.rs as the crate root) is no pass, also when the test-code check misses a shape and drops the real Target.
   const listed = async (...arg) => JSON.parse((await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env })).output).map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path))));
   const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
@@ -458,6 +460,8 @@ async function cargoRunner(c, t, dir, opts) {
   const excluded = !(await listed('--list-files')).includes(t.file);
   if (excluded && !(await listed('--list-files', '--no-config')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
   if (!excluded && (t.tests.includes(t.file) || L.ownTests(t.file, src).length)) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`), { unscored: true });
+  const choices = state(c).choices;
+  if (!excluded && !t.tests.some(x => L.named(x, t.target) || [t.target, t.file].includes(choices[x]))) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and ${test} matches it only as ${/(^|\/)src\/tests\.rs$/.test(test) ? 'its crate root' : 'the one source file of its crate'}; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
   return { raw: [] };
 }
 return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoRunner };

@@ -332,6 +332,27 @@ test('resolve: a Rust test with no name match is unresolved with the source file
   assert.deepEqual(resolve(lone, 'tests/cli.rs').targets.map(x => x.file), ['src/main.rs']);
 });
 
+test('B1: named tells a Rust name match (stem, prefix) from the one source file of the crate and from src/tests.rs to the crate root', () => {
+  // src/calc.rs dropped, as when the test-code check misses a shape: tests/calc.rs gets src/lib.rs as the one source file of the crate.
+  const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n#[cfg(test)]\nmod tests;\n', 'tests/calc.rs': '', 'src/tests.rs': ''};
+  assert.deepEqual(resolve(repo, 'tests/calc.rs').targets.map(x => x.file), ['src/lib.rs']);
+  assert.equal(languages.named('tests/calc.rs', 'src/lib.rs'), false, 'the one source file of the crate');
+  assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/lib.rs']);
+  assert.equal(languages.named('src/tests.rs', 'src/lib.rs'), false, 'src/tests.rs to the crate root');
+  for (const [test, target] of [['tests/calc.rs', 'src/calc.rs'], ['tests/calc_edges.rs', 'src/calc.rs'], ['tests/shape_test.rs', 'src/shape/mod.rs'], ['src/net/tests.rs', 'src/net.rs'],
+    ['tests/calc/main.rs', 'src/calc.rs'], ['tests/lib.rs', 'src/lib.rs']]) assert.equal(languages.named(test, target), true, `${test} names ${target}`);
+});
+
+test('B1: a new --target choice of a registered Rust Target runs it again (its Runner reads the choice); a Python Target keeps its generation', async t => {
+  const gen = async (c, test, target, explicit) => { await m.register(c, test, explicit); return Object.values(m.state(c).targets).find(x => x.target === target).generation; };
+  const r = rustRepo(t);
+  r.put('src/lib.rs', 'pub mod calc;\n'); r.put('tests/calc.rs', '#[test]\nfn t() {}\n');
+  assert.deepEqual([await gen(r.c, 'tests/calc.rs', 'src/lib.rs'), await gen(r.c, 'tests/calc.rs', 'src/lib.rs', 'src/lib.rs'), await gen(r.c, 'tests/calc.rs', 'src/lib.rs', 'src/lib.rs')], [1, 2, 2]);
+  const p = fixture(t);
+  p.put('src/app.py', 'X = 1\n'); p.put('tests/test_app.py', 'def test_x(): pass\n');
+  assert.deepEqual([await gen(p.c, 'tests/test_app.py', 'src/app.py'), await gen(p.c, 'tests/test_app.py', 'src/app.py', 'src/app.py')], [1, 1]);
+});
+
 test('resolve: Rust locality is the module root (local "module"), not the package clause that pkg reads', () => {
   // A raw string line "package util" gives pkg a package; with locality from pkg, a/src/util.rs would not be local to a/tests/util.rs.
   const repo = {'Cargo.toml': '[workspace]', 'a/Cargo.toml': '', 'a/src/util.rs': 'const S: &str = r"\npackage util\n";', 'b/Cargo.toml': '', 'b/src/util.rs': '', 'a/tests/util.rs': '',

@@ -230,7 +230,7 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
   assert.ok(!fs.existsSync(path.join(ws.c.repo, 'calls.jsonl')), 'checked before the run');
   const below = fakeCargo(t, { run: 'file-no-match', files: ['crates/itests/src/a/b.rs'] });
   for (const f of ['crates/itests/Cargo.toml', 'crates/itests/src/a/b.rs']) below.put(f, '[package]\n');
-  assert.deepEqual((await below.go({ ...tested, file: 'crates/itests/src/a/b.rs', target: 'crates/itests/src/a/b.rs', module: 'crates/itests' })).result, { raw: [] }, 'a file below its own crate');
+  assert.deepEqual((await below.go({ ...tested, file: 'crates/itests/src/a/b.rs', target: 'crates/itests/src/a/b.rs', module: 'crates/itests', tests: ['crates/itests/tests/b.rs'] })).result, { raw: [] }, 'a file below its own crate');
   // A run that ends with no end time before its deadline did not finish: an error, not a partial score.
   await assert.rejects(fakeCargo(t, { run: 'kill-sigterm-mid-test', code: 0 }).go(inline), /stopped before its end/);
 });
@@ -253,6 +253,21 @@ test('G1: 0 mutants is No mutants to test only for a file that cargo-mutants vis
   const only = 'src/k.rs holds only test code, so it is no Target; name one with mutagate run tests/k.rs --target <file>';
   assert.deepEqual(await go('#![cfg(test)]\n\nconst LIMIT: i32 = 18;\n\n#[test]\nfn weak2() {}\n', ['src/lib.rs', 'src/k.rs']), [only, true], '#![cfg(test)] (listed by cargo-mutants)');
   assert.deepEqual(await go('use crate::calc::{\n    double,\n};\n\n#[test]\nfn weak4() {}\n', ['src/lib.rs']), [only, true], 'a use over several lines');
+});
+
+test('B1: 0 mutants is no pass for a Target that no test names: the one source file of the crate, src/tests.rs to the crate root; a --target choice and an excluded file pass', { skip: !posix }, async t => {
+  const lib = { ...inline, tests: ['tests/calc.rs'], testNames: ['tests/calc.rs'] }, of = tests => ({ ...lib, tests, testNames: tests });
+  const go = async (tt, { files = ['src/lib.rs'], all = files, choice } = {}) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put('src/lib.rs', 'pub mod calc;\n');
+    if (choice) await m.updateState(f.c, s => { s.choices[tt.tests[0]] = choice; });
+    return f.go(tt).then(r => r.result, e => [e.message, e.unscored]); };
+  const unnamed = (test, how) => [`src/lib.rs has no code that cargo-mutants can mutate, and ${test} matches it only as ${how}; name the file that the tests check with mutagate run ${test} --target <file>`, true];
+  assert.deepEqual(await go(lib), unnamed('tests/calc.rs', 'the one source file of its crate'), 'src/calc.rs dropped: the fallback Target');
+  assert.deepEqual(await go(of(['src/tests.rs'])), unnamed('src/tests.rs', 'its crate root'));
+  assert.deepEqual(await go(lib, { choice: 'src/calc.rs' }), unnamed('tests/calc.rs', 'the one source file of its crate'), 'a choice of another file');
+  assert.deepEqual(await go(lib, { choice: 'src/lib.rs' }), { raw: [] }, 'chosen with --target');
+  assert.deepEqual(await go(of(['tests/lib.rs'])), { raw: [] }, 'named by its stem: a constants-only Target');
+  assert.deepEqual(await go(of(['tests/calc.rs', 'tests/lib_edges.rs'])), { raw: [] }, 'one of its tests names it (prefix)');
+  assert.deepEqual(await go(lib, { files: [], all: ['src/lib.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
 });
 
 test('G2: a module root whose Cargo.toml has no [package] is unscored before the run: cargo-mutants would test every member', { skip: !posix }, async t => {
