@@ -263,7 +263,7 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `allowAgentWaivers` | `false` | Lets agents approve their own waivers. |
 | `copilotCloud` | `false` | Experimental, outside the stable surface: can change or go in a minor version. Runs mutagate in the GitHub Copilot cloud coding agent. Without it, its hook calls do nothing. |
 
-Where settings come from, strongest first: command-line flags (`--run-budget-sec 600`), environment variables (`MUTAGATE_RUN_BUDGET_SEC=600`), the project's `.mutagate/config.json` (or the file `MUTAGATE_CONFIG` names), your user config `~/.cache/mutagate/config.json`, then the defaults. If the config is invalid, mutagate warns once per session and uses only the defaults. mutagate ignores a key that it does not know and applies the rest; `doctor` and `check` name it (`unknown config key: treshold in <file>`), and their exit codes do not change.
+Where settings come from, strongest first: command-line flags (`--run-budget-sec 600`), environment variables (`MUTAGATE_RUN_BUDGET_SEC=600`), the project's `.mutagate/config.json` (or the file `MUTAGATE_CONFIG` names), your user config `~/.cache/mutagate/config.json`, then the defaults. If the config is invalid, mutagate warns once per session and uses only the defaults; `check` and `doctor` name the error. mutagate ignores a key that it does not know and applies the rest; `doctor` and `check` name it (`unknown config key: treshold in <file>`), and their exit codes do not change.
 
 ## Commands
 

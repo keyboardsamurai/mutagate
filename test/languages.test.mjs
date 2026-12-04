@@ -8,6 +8,8 @@ import {spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
 import languages from '../scripts/languages.cjs';
 import errors from '../scripts/errors.cjs';
+import kotlin from '../scripts/kotlin-source.cjs';
+import dotnet from '../scripts/dotnet.cjs';
 import {glob} from '../scripts/glob.cjs';
 import {scrubEnv} from './scratch.mjs';
 
@@ -489,9 +491,10 @@ test('the Rust test-code checks stay linear: many #[ in a test item, many ranges
   }
 });
 
-// H10: every function that reads Rust file text or cargo output, on adversarial inputs of about 300 KB. Each pair ends under a bound that a slow
-// CI runner keeps (measured: under 50 ms each); a slower than linear pattern takes seconds here. A new pattern on such text gets a row.
-test('H10: the Rust text and cargo output scans stay linear on adversarial inputs: each function and input pair ends in 400 ms', () => {
+// H10: every function that reads Rust file text or cargo output, on adversarial inputs of about 300 KB. A linear scan takes under 50 ms
+// for each pair. The bound is 2,000 ms, so that a slow CI runner with suites in parallel keeps it (400 ms failed at 401 ms); a quadratic
+// pattern takes many seconds here, so a regression still fails. A new pattern on such text gets a row.
+test('H10: the Rust text and cargo output scans stay linear on adversarial inputs: each function and input pair ends in 2,000 ms', () => {
   const N = 300000, rep = (s, n = N) => s.repeat(Math.ceil(n / s.length)).slice(0, n), lines = n => Array.from({length: n}, (_, i) => `#[test]\nfn t${i}() {\n}`).join('\n');
   const inputs = {
     'one line of \\" that ends in \\': '    let s = "' + rep('\\"') + '\\', 'the same with CRLF': '    let s = "' + rep('\\"') + '\\\r\n}\n', 'quotes': rep('"'), 'quote and \\': rep('"\\'),
@@ -505,6 +508,8 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'chars and lifetimes': rep("'a' &'b x '\\'' "), 'pub and spaces': rep('pub' + ' '.repeat(200) + '\n'), 'fn lines': rep('pub fn f() {\n'),
     'error --> lines': 'error\n' + rep('  --> src/a.rs:1:1\n'), '--> with colons': 'error\n --> ' + rep(':1'), 'FAILED lines': rep('test a::b ... FAILED\n'), 'test ... dots': rep('test a ... ... ... \n'), 'ERROR then spaces': rep('ERROR' + ' '.repeat(100) + '\n'),
     '[ and spaces lines': rep(' [' + ' '.repeat(100) + '\n'), 'blank lines with spaces': rep('  \n'), 'import lines': rep('import a.b\n'), 'from and spaces lines': rep('from' + ' '.repeat(100) + '\n'), 'func and spaces lines': rep('func' + ' '.repeat(100) + '\n'),
+    // from x import ( with no ) after it; 600 KB, as the old scan took 2 s on 300 KB (8 s on 600 KB)
+    'from import ( lines': rep('from a import (\n', 2 * N),
     // mod x; over more lines: the open end of a line goes on with the next line that is not blank
     'mod lines': rep('pub mod\n'), 'mod r# lines': rep('mod r#\n'), 'mod and name lines': rep('mod\n    a\n'), 'mod, blank lines, then a name': 'mod' + rep('\n', N - 10) + '\n  a;\n',
     'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2)
@@ -520,14 +525,29 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     rustPublic: s => { const l = s.split('\n'); return m.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
     cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage,
     // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
-    pkg: languages.pkg, importsOf: languages.importsOf, goTests
+    pkg: languages.pkg, importsOf: languages.importsOf, goTests,
+    // the package clause of the Kotlin filter
+    facadeClass: s => kotlin.facadeClass('A.kt', s), dataClassRule: s => kotlin.dataClassRule({file: 'A.kt', method: 'equals', class: 'a.B'}, s),
+    continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s)
   };
   const slow = [];
   for (const [fn, f] of Object.entries(fns)) for (const [name, s] of Object.entries(inputs)) {
     const start = performance.now(); f(s); const ms = performance.now() - start;
-    if (ms > 400) slow.push(`${fn} on ${name} (${s.length} B): ${ms.toFixed(0)} ms`);
+    if (ms > 2000) slow.push(`${fn} on ${name} (${s.length} B): ${ms.toFixed(0)} ms`);
   }
   assert.deepEqual(slow, []);
+});
+
+// The C# test filter reads a file, so it is not in the H10 matrix: its namespace scan on 300 KB of blank lines, the same bound.
+test('H10: the namespace scan of the C# test filter stays linear on blank lines: each input ends in 2,000 ms', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-h10-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  for (const eol of ['\n', '\r\n', '\r', '\u2028', '\u2029']) for (const blank of [eol, '  ' + eol]) {
+    fs.writeFileSync(path.join(dir, 'A.cs'), blank.repeat(Math.ceil(300000 / blank.length)) + 'using X;\nnamespace N;\nclass C {}\n'); // the using line: with the namespace right after the blank lines, the old scan matched at offset 0 in linear time
+    const start = performance.now(), filter = dotnet.testFilter(dir, ['A.cs']), ms = performance.now() - start;
+    assert.equal(filter, 'FullyQualifiedName~N.C');
+    assert.ok(ms <= 2000, `${JSON.stringify(blank)}: ${ms.toFixed(0)} ms`); // at the first slow input: the old scan took over 10 s for each
+  }
 });
 
 test('A6: a crate-root src/tests.rs belongs to src/lib.rs, else to src/main.rs', () => {
@@ -797,6 +817,20 @@ test('G6: an explicit or stored choice of another Target keeps a file with tests
   out.length = 0;
   assert.equal(await m.main(['run', 'src/calc.rs', '--sync', '--repo', d.repo]), 1, 'the stored choice');
   assert.match(out.join('\n'), /src\/calc\.rs score 0\.00 \(0\/1\)/);
+});
+
+// The own Target comes from the resolution with no choice: a file outside src/ and mainRoots is no candidate for --target.
+test('G6: a file with tests of its own outside the production roots stays its own Target when it chose another Target', t => {
+  const {c, put} = rustRepo(t);
+  put('Cargo.toml', '[package]\nname = "x"\n\n[lib]\npath = "core/lib.rs"\n');
+  put('core/lib.rs', 'pub mod calc;\n#[path = "../src/consts.rs"]\npub mod consts;\n');
+  put('core/calc.rs', 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n');
+  put('src/consts.rs', 'pub const MAX: u32 = 10;\n');
+  const files = r => r.targets.map(x => [x.file, x.tests, x.own ?? false]);
+  assert.deepEqual(files(m.resolveTargets(c, 'core/calc.rs', 'src/consts.rs')), [['src/consts.rs', ['core/calc.rs'], false], ['core/calc.rs', ['core/calc.rs'], true]]);
+  assert.deepEqual(files(m.resolveTargets(c, 'core/calc.rs')), [['core/calc.rs', ['core/calc.rs'], false]], 'no choice');
+  put('src/ffi/go.mod', 'module ffi\n'); put('src/ffi/calc.rs', 'pub fn sub(a: u32, b: u32) -> u32 {\n    a - b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n');
+  assert.deepEqual(files(m.resolveTargets(c, 'src/ffi/calc.rs', 'src/consts.rs')), [['src/consts.rs', ['src/ffi/calc.rs'], false], ['src/ffi/calc.rs', ['src/ffi/calc.rs'], true]], 'unresolved with no choice (a go.mod between the file and Cargo.toml): its own choice finds it');
 });
 
 test('G6: an explicit Target keeps the Registration of a file with itself when its own Target has mutants, no Result yet, a stale Result or another unscored Result', async t => {

@@ -238,8 +238,18 @@ const rules = {
 };
 
 // Import specs of a test source: Java/Kotlin and Python imports, Python package members, ES imports and require calls.
-const importsOf = (src) => [...src.matchAll(/(?:^[^\S\r\n\u2028\u2029]*import\s+([\w.]+)|^[^\S\r\n\u2028\u2029]*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
-  .flatMap(m => m[2] ? [m[2], ...(m[3] ?? m[4]).split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n)] : [m[1] || m[5]]); // ponytail: relative from . import x stays unresolved
+// from x import ( takes the names up to the next ) only before the last ) of the source; after it, the rest of the line. A regex
+// [^)]* for it scanned to the end of the source for each such line with no ) after it: quadratic time.
+const IMPORTS = /(?:^[^\S\r\n\u2028\u2029]*import\s+([\w.]+)|^[^\S\r\n\u2028\u2029]*from\s+([.\w]+)\s+import\s+(?:(\()|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm, LINE = /.+/y;
+const importsOf = (src) => { const out = [], last = src.lastIndexOf(')'); let m, names; IMPORTS.lastIndex = 0;
+  while ((m = IMPORTS.exec(src))) {
+    if (!m[2]) { out.push(m[1] || m[5]); continue; }
+    const p = IMPORTS.lastIndex - 1; // the ( of m[3]
+    if (m[3] && p < last) { const q = src.indexOf(')', p); names = src.slice(p + 1, q); IMPORTS.lastIndex = q + 1; }
+    else if (m[3]) { LINE.lastIndex = p; names = LINE.exec(src)[0]; IMPORTS.lastIndex = p + names.length; } else names = m[4];
+    out.push(m[2], ...names.split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n));
+  }
+  return out; }; // ponytail: relative from . import x stays unresolved
 
 // Target resolution: the Targets of a test file, from the Repo file list alone. No I/O of its own. A file with inline
 // tests is its own Target.
