@@ -151,7 +151,7 @@ id that flags each:
 | Known issue | Flagged by |
 |---|---|
 | Gate does not work in one-shot `opencode run` / `pi -p` | not exercised: the drivers use `serve`/RPC by design. A one-shot driver would fail `forced-order` (and `gate`). |
-| Pi adapter: async `--mutate` result after idle is sent without `triggerTurn`, no turn starts | `gate` (below with no block), `async-missing` if the agent then runs the CLI; stdout.log shows the message after the last `agent_end` |
+| Pi adapter: async `--mutate` result after idle is sent without `triggerTurn`, no turn starts | `gate` (below with no block), `async-missing` if the agent then runs the CLI; stdout.log shows the message after the last `agent_end`. Fixed (#34): after the fix, an `agent_start` comes before that message |
 | OpenCode adapter: `apply_patch` not mapped | `registration` |
 | Java springtest: async `--mutate` result never delivered, agent ran `run --sync` | `async-missing`, `manual-run` |
 | JVM integration test unresolved (stem matches no class); multi-class test maps to one target | `targets-scored`, `gate` (unresolved creates no obligation; see the design question below) |

@@ -1,0 +1,11 @@
+{
+  "sessionStart": {"required": ["cwd", "initialPrompt", "sessionId", "source", "timestamp"], "optional": []},
+  "preToolUse": {"required": ["cwd", "sessionId", "timestamp", "toolArgs", "toolCallId", "toolName"], "optional": ["agentId", "agentType", "parentAgentId"],
+    "tool_input": {}},
+  "postToolUse": {"required": ["cwd", "sessionId", "timestamp", "toolArgs", "toolCallId", "toolName", "toolResult"], "optional": ["agentId", "agentType", "parentAgentId"],
+    "tool_input": {"apply_patch": "string", "bash": {"required": ["command"], "optional": ["description", "initial_wait", "mode", "shellId"]},
+      "create": {"required": ["file_text", "path"], "optional": []}, "edit": {"required": ["new_str", "old_str", "path"], "optional": []},
+      "read_bash": {"required": ["delay", "shellId"], "optional": []}}},
+  "subagentStart": {"required": ["agentId", "agentName", "agentType", "cwd", "parentAgentId", "sessionId", "timestamp", "transcriptPath"], "optional": ["agentDescription", "agentDisplayName"]},
+  "agentStop": {"required": ["cwd", "sessionId", "stopReason", "stop_hook_active", "timestamp", "transcriptPath"], "optional": ["agentId", "agentType", "parentAgentId"]}
+}
