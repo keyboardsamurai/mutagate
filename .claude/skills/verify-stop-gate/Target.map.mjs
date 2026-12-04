@@ -1,5 +1,5 @@
 // Chart labels for Target: one target of one Claude Code session, as the repo owner reads it.
-export const readerActions = ["WriteTest", "ShellWriteTest", "EditTarget", "OutsideEdit", "AskStop"];
+export const readerActions = ["WriteTest", "ShellWriteTest", "EditTarget", "OtherWrite", "OutsideEdit", "AskStop"];
 
 const usable = v => v.target.registered && v.result.status !== "none" &&
 	v.target.resultGeneration === v.target.generation && v.target.fingerprint === v.content;
@@ -34,6 +34,7 @@ export function step(action, before, after) {
 	switch (action) {
 		case "WriteTest": return before.target.registered ? "the agent edits the test" : "the agent writes a test";
 		case "EditTarget": return "the agent edits the target";
+		case "OtherWrite": return "the agent edits a file outside the target (README.md)";
 		case "ShellWriteTest": return "a shell command writes the test (no hook call)";
 		case "OutsideEdit": return "the files change with no hook call";
 		case "AskStop": return !before.target.registered && after.target.registered ? "the agent tries to stop, and the gate registers the test that no hook saw"
@@ -64,7 +65,7 @@ export function step(action, before, after) {
 export function cause(v, facts, invariant) {
 	if (invariant === "BelowBlocksBeforeStop") return "the one-time blocks for a pending result and for failing tests used both rounds, so the low score never blocked";
 	if (invariant === "GoalNeverStopsClean") return null;
-	if (invariant === "WorkerOnlyWithMark") return "a worker of the Stop ran the target after a hooked write, so its fresh result leaves the --mutate handler of that write nothing to send";
+	if (invariant === "WorkerOnlyWithMark") return "a worker of the Stop ran or published the target after a hooked write, so its fresh result leaves the --mutate handler of that write nothing to send";
 	if (!v.target.registered) return "a test that no hook saw has no Registration: the Stop had no Session base to compare it with (L1)";
 	return "a run published its result although a file it measured was written while it ran (for example changed and changed back), so a result of other contents counts as current";
 }

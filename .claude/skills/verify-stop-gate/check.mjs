@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = 'c1c8c6a', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/base.cjs'];
+const SYNC = 'f6b2eac', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/base.cjs'];
 const BOUNDS = process.env.BOUNDS || 'MaxEdits = 5 MaxStops = 5 MaxRounds = 2'; // MaxRounds 2 is DEFAULTS.maxRounds; BOUNDS='...' for another run
 // lateBase: no Session base at SessionStart (the first Stop records it) or never one (no Git repo); the others: SessionStart wrote it.
 const CONFIGS = { revert: 'Revert = TRUE LateBase = FALSE', noRevert: 'Revert = FALSE LateBase = FALSE', lateBase: 'Revert = TRUE LateBase = TRUE' };
@@ -57,12 +57,17 @@ const MUTANTS = [
   ['discover does not record a missing base (mutagate.mjs:303 without record), so no later Stop looks for the test',
     'base\' = IF rec THEN [at |-> "stop", test |-> test] ELSE base', 'base\' = base',
     [['lateBase', 'SilentStopMeansPassOrBaseLimit', 'broken']]],
-  ['a hooked write of the target file keeps the found mark (mutagate.mjs:766 without the delete)',
+  ['a hooked write of the target file keeps the found mark (mutagate.mjs:764 without the delete)',
     '!.generation = @ + 1, !.found = FALSE]', '!.generation = @ + 1]', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
-  ['the worker runs the target without the found mark (mutagate.mjs:1032 without args.found)',
-    '  /\\ target.found  \\* mutagate.mjs:1032\n', '', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
-  ['the run of the worker starts its second attempt after a hooked write (mutagate.mjs:1033 without settle)',
+  ['the worker runs the target without the found mark (mutagate.mjs:1034 without args.found)',
+    '  /\\ target.found  \\* mutagate.mjs:1034\n', '', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['the run of the worker starts its second attempt after a hooked write (mutagate.mjs:1035 without settle)',
     '  /\\ run.by = "worker" => target.found', '  /\\ TRUE', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['the run of the worker publishes without the found mark (mutagate.mjs:596 without the marked check, 1035 without marked)',
+    'Publishable == Fresh /\\ (run.by = "worker" => target.found)', 'Publishable == Fresh', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['a hooked write of a file outside the target keeps the found mark (mutagate.mjs:764 only for the written files)',
+    '  /\\ target\' = [target EXCEPT !.found = FALSE]\n  /\\ queued\' = TRUE\n  /\\ stop\' = "working"\n  /\\ UNCHANGED <<content,',
+    '  /\\ target\' = target\n  /\\ queued\' = TRUE\n  /\\ stop\' = "working"\n  /\\ UNCHANGED <<content,', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
 ];
 
 if (!fs.existsSync(JAR)) {

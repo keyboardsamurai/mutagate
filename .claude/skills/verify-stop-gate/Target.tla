@@ -13,11 +13,13 @@ VARIABLES
   content,  \* the bytes of the target's input files now, as one value; fingerprint() hashes them (mutagate.mjs:247-251)
   target,   \* s.targets[key] of the session state (mutagate.mjs:361-365); blocks counts below blocks (mutagate.mjs:662-663);
             \* belowBlocks and allBlocks are ghost counts of the below blocks and of every block
-  result,   \* the result file (mutagate.mjs:597-598); ranOn is a ghost: the bytes that the runner measured
+  result,   \* the result file (mutagate.mjs:597-598); ranOn is a ghost: the bytes that the runner measured; late is a ghost: a worker
+            \* published it with no found mark
   lock,     \* the holder of the target lock (mutagate.mjs:544)
-  run,      \* the runTarget call that holds the lock (mutagate.mjs:543-615)
-  queued,   \* a newer async PostToolUse --mutate handler waits for quiet (mutagate.mjs:805-815)
-  worker,   \* a worker that the root Stop started for a target with the found mark waits to run it (mutagate.mjs:705, 1022-1035)
+  run,      \* the runTarget call that holds the lock (mutagate.mjs:543-615); marked is a ghost: a run of the worker had the mark when
+            \* this attempt started (TRUE for other runs)
+  queued,   \* a newer async PostToolUse --mutate handler waits for quiet (mutagate.mjs:807-817)
+  worker,   \* a worker that the root Stop started for a target with the found mark waits to run it (mutagate.mjs:705, 1024-1037)
   gate,     \* the gate call of the Stop hook (mutagate.mjs:671-723)
   stop,     \* what the last Stop hook told the agent (harness.cjs:33)
   judged,   \* ghost: what the gate judged when it answered
@@ -33,8 +35,8 @@ vars == <<content, target, result, lock, run, queued, worker, gate, stop, judged
 None == -1  \* no bytes, no fingerprint
 NextContent(c) == IF Revert THEN 1 - c ELSE c + 1
 NoRun == [by |-> "none", phase |-> "idle", generation |-> 0, fp |-> None, stamp |-> 0, ranOn |-> None,
-          attempt |-> 0, cachedAttempts |-> 0, cachedFp |-> None]
-NoResult == [status |-> "none", attempts |-> 0, agentCaused |-> FALSE, ranOn |-> None]
+          attempt |-> 0, cachedAttempts |-> 0, cachedFp |-> None, marked |-> TRUE]
+NoResult == [status |-> "none", attempts |-> 0, agentCaused |-> FALSE, ranOn |-> None, late |-> FALSE]
 IdleGate == [phase |-> "idle", retry |-> 0, had |-> FALSE]
 
 Init ==
@@ -75,7 +77,7 @@ ChangedInSession == test # None /\ base.at \in {"start", "stop"} /\ test # base.
 \* The agent
 
 \* PostToolUse on the test file. register keeps the generation when the tests are the same (mutagate.mjs:355-364). The write
-\* clears the found mark (766, 364): the --mutate handler of this write runs the target.
+\* clears the found mark (764, 364): the --mutate handler of this write runs the target.
 WriteTest ==
   /\ Working
   /\ edits < MaxEdits
@@ -87,11 +89,11 @@ WriteTest ==
   /\ test' = None
   /\ UNCHANGED <<result, lock, run, gate, judged, stops, base, worker>>
 
-\* PostToolUse on the target file (mutagate.mjs:765-771). Each hooked write clears the found mark (766): its --mutate handler runs
+\* PostToolUse on the target file (mutagate.mjs:764-774). Each hooked write clears the found mark (764): its --mutate handler runs
 \* each stale target.
 EditTarget ==
   /\ Working
-  /\ target.registered  \* mutagate.mjs:767
+  /\ target.registered  \* mutagate.mjs:769
   /\ edits < MaxEdits
   /\ content' = NextContent(content)
   /\ target' = [target EXCEPT !.generation = @ + 1, !.found = FALSE]
@@ -99,6 +101,16 @@ EditTarget ==
   /\ stop' = "working"
   /\ edits' = edits + 1
   /\ UNCHANGED <<result, lock, run, gate, judged, stops, test, base, worker>>
+
+\* PostToolUse on a file outside the target's inputs (README.md): no generation (769), and its bytes and stat keys are not in the
+\* fingerprint (inputs.cjs:102), but the write clears the found mark (764), and its --mutate handler looks at each stale target.
+OtherWrite ==
+  /\ Working
+  /\ target.registered  \* mutagate.mjs:756: with no target the write does nothing here
+  /\ target' = [target EXCEPT !.found = FALSE]
+  /\ queued' = TRUE
+  /\ stop' = "working"
+  /\ UNCHANGED <<content, result, lock, run, gate, judged, edits, stops, test, base, worker>>
 
 \* The files change with no hook call in this session: a shell command, another agent or a person.
 OutsideEdit ==
@@ -152,7 +164,7 @@ StartRun(by) ==
   /\ run' = [by |-> by, phase |-> "started", generation |-> target.generation, fp |-> content, stamp |-> edits,
              ranOn |-> None, attempt |-> 1,
              cachedAttempts |-> IF Usable /\ result.status = "error" THEN result.attempts ELSE 0,
-             cachedFp |-> target.fingerprint]
+             cachedFp |-> target.fingerprint, marked |-> (by # "worker" \/ target.found)]
 
 \* The runner reads the files some time after runTarget took the fingerprint (mutagate.mjs:556, 570-573).
 RunnerMeasures ==
@@ -163,6 +175,8 @@ RunnerMeasures ==
 \* The publish check: the generation, the fingerprint and the stat keys are the same as at the start (mutagate.mjs:593-596).
 \* A write that restores the bytes still changes the stat keys.
 Fresh == target.generation = run.generation /\ content = run.fp /\ edits = run.stamp
+\* A run of the worker (marked, mutagate.mjs:1035) also needs the found mark (596).
+Publishable == Fresh /\ (run.by = "worker" => target.found)
 
 Outcomes == {"pass", "below", "errorAgent", "errorInfra"}
 NewResult(o) ==
@@ -170,18 +184,19 @@ NewResult(o) ==
    attempts |-> IF o \in {"pass", "below"} THEN 0
                 ELSE IF run.cachedAttempts > 0 /\ run.cachedFp = run.fp THEN run.cachedAttempts + 1 ELSE 1,  \* mutagate.mjs:589
    agentCaused |-> o = "errorAgent",
-   ranOn |-> run.ranOn]
+   ranOn |-> run.ranOn,
+   late |-> FALSE]
 Published == [target EXCEPT !.fingerprint = run.fp, !.resultGeneration = run.generation]  \* mutagate.mjs:600-601
 
 \* The files changed during attempt 1: the result is not published, and runTarget runs again (mutagate.mjs:550-556).
 RunStartsOver ==
   /\ run.phase = "measured"
-  /\ ~Fresh  \* mutagate.mjs:596
+  /\ ~Publishable  \* mutagate.mjs:596
   /\ run.attempt = 1  \* mutagate.mjs:550
-  /\ run.by = "handler" => ~queued  \* settle, mutagate.mjs:552, 808
-  /\ run.by = "worker" => target.found  \* the settle of a worker with --found, mutagate.mjs:552, 1033
+  /\ run.by = "handler" => ~queued  \* settle, mutagate.mjs:552, 810
+  /\ run.by = "worker" => target.found  \* the settle of a worker with --found, mutagate.mjs:552, 1035
   /\ run' = [run EXCEPT !.phase = "started", !.generation = target.generation, !.fp = content, !.stamp = edits,
-                        !.ranOn = None, !.attempt = 2]
+                        !.ranOn = None, !.attempt = 2, !.marked = (run.by # "worker" \/ target.found)]
   /\ UNCHANGED <<content, target, result, lock, queued, gate, stop, judged, edits, stops, test, base, worker>>
 
 ----------------------------------------------------------------------------
@@ -189,7 +204,7 @@ RunStartsOver ==
 
 HandlerStarts ==
   /\ queued
-  /\ Kind = "pending"  \* mutagate.mjs:817
+  /\ Kind = "pending"  \* mutagate.mjs:819
   /\ lock = "free"  \* mutagate.mjs:544
   /\ StartRun("handler")
   /\ queued' = FALSE
@@ -197,15 +212,15 @@ HandlerStarts ==
 
 HandlerSkips ==
   /\ queued
-  /\ Kind # "pending"  \* mutagate.mjs:817
+  /\ Kind # "pending"  \* mutagate.mjs:819
   /\ queued' = FALSE
   /\ UNCHANGED <<content, target, result, lock, run, gate, stop, judged, edits, stops, test, base, worker>>
 
 HandlerPublishes(o) ==
   /\ run.by \in {"handler", "worker"}
   /\ run.phase = "measured"
-  /\ Fresh  \* mutagate.mjs:596
-  /\ result' = NewResult(o)
+  /\ Publishable  \* mutagate.mjs:596
+  /\ result' = [NewResult(o) EXCEPT !.late = (run.by = "worker" /\ ~target.found)]
   /\ target' = Published
   /\ lock' = "free"
   /\ run' = NoRun
@@ -214,18 +229,19 @@ HandlerPublishes(o) ==
 HandlerGivesUp ==
   /\ run.by \in {"handler", "worker"}
   /\ run.phase = "measured"
-  /\ ~Fresh  \* mutagate.mjs:596
+  /\ ~Publishable  \* mutagate.mjs:596
   /\ run.attempt = 2 \/ (IF run.by = "handler" THEN queued ELSE ~target.found)  \* mutagate.mjs:550, 552
   /\ lock' = "free"
   /\ run' = NoRun
   /\ UNCHANGED <<content, target, result, queued, gate, stop, judged, edits, stops, test, base, worker>>
 
-\* The worker of the root Stop (mutagate.mjs:1022-1035): after its wait it runs the target when the target is pending and has the found
-\* mark (1032-1033); its run publishes and gives up as the run of a handler (HandlerPublishes, HandlerGivesUp).
+\* The worker of the root Stop (mutagate.mjs:1024-1037): after its wait it runs the target when the target is pending and has the found
+\* mark (1034-1035); its run publishes and gives up as the run of a handler (HandlerPublishes, HandlerGivesUp), and publishes only
+\* while the mark is there (Publishable).
 WorkerStarts ==
   /\ worker
-  /\ Kind = "pending"  \* mutagate.mjs:1032
-  /\ target.found  \* mutagate.mjs:1032
+  /\ Kind = "pending"  \* mutagate.mjs:1034
+  /\ target.found  \* mutagate.mjs:1034
   /\ lock = "free"  \* mutagate.mjs:544
   /\ StartRun("worker")
   /\ worker' = FALSE
@@ -233,7 +249,7 @@ WorkerStarts ==
 
 WorkerQuits ==
   /\ worker
-  /\ Kind # "pending" \/ ~target.found  \* mutagate.mjs:1032
+  /\ Kind # "pending" \/ ~target.found  \* mutagate.mjs:1034
   /\ worker' = FALSE
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, test, base>>
 
@@ -360,7 +376,7 @@ GateRunClipped ==
   /\ UNCHANGED <<content, result, edits, stops, test, base>>
 
 ----------------------------------------------------------------------------
-Agent == WriteTest \/ ShellWriteTest \/ EditTarget \/ OutsideEdit \/ AskStop
+Agent == WriteTest \/ ShellWriteTest \/ EditTarget \/ OtherWrite \/ OutsideEdit \/ AskStop
 System == \/ RunnerMeasures \/ RunStartsOver
           \/ HandlerStarts \/ HandlerSkips \/ HandlerGivesUp \/ WorkerStarts \/ WorkerQuits
           \/ \E o \in Outcomes : HandlerPublishes(o)
@@ -399,13 +415,15 @@ BlocksAreBounded ==
   /\ target.belowBlocks <= MaxRounds
   /\ target.allBlocks <= MaxRounds + 2
 
-\* P5. A worker of the root Stop never runs the target after a hooked write: the --mutate handler of that write runs it and sends the
-\* survivors. Harm: the worker publishes first, the handler finds a fresh Result and sends nothing. Code: the hooked write clears the
-\* mark (mutagate.mjs:766), and the worker checks it before each run and before the second attempt (1032-1033).
-\* found => ~queued: no hooked write since the mark was set. The worker run is fresh only while the mark is there.
+\* P5. A worker of the root Stop never starts a run, and never publishes, after a hooked write, also one of a file outside the target:
+\* the --mutate handler of that write runs it and sends the survivors. Harm: the worker publishes first, the handler finds a fresh
+\* Result and sends nothing. Code: the hooked write clears the mark (mutagate.mjs:764), the worker checks it before each run and before
+\* the second attempt (1034-1035), and its run publishes only while the mark is there (596).
+\* found => ~queued: no hooked write since the mark was set. run.marked and result.late: the ghosts of the two checks.
 WorkerOnlyWithMark ==
   /\ target.found => ~queued
-  /\ (run.by = "worker" /\ Fresh) => target.found
+  /\ run.by = "worker" => run.marked
+  /\ ~result.late
 
 \* Goal, expected to break: the agent can stop without a message on a pass of the files as they are.
 \* Its counterexample shows that the model reaches a clean stop, so P1 is not true only because no stop happens.
