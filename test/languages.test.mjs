@@ -384,6 +384,27 @@ test('D2: a write to a committed Rust file registers it as its own test only whe
   assert.ok(Object.values(m.state(c).targets).some(x => x.file === 'src/new.rs'), 'a file that Git does not track counts as changed');
 });
 
+test('D2 bounds: a hunk counts when it meets the test code; a deletion counts when its place is inside it', async t => {
+  const {c, put, git} = rustRepo(t, rust, true), edits = {
+    above: LIB.replace('}\n\n#[cfg', '}\n// x\n#[cfg'), first: LIB.replace('#[cfg(test)]\n', '#[cfg(test)] \n'),
+    goneAbove: LIB.replace('}\n\n#[cfg', '}\n#[cfg'), goneBelow: LIB.replace('mod tests {\n', '')};
+  for (const f of Object.keys(edits)) put(`src/${f}.rs`, LIB);
+  git('add', '.'); git('commit', '-qm', 'base');
+  for (const [f, s] of Object.entries(edits)) { put(`src/${f}.rs`, s); await write(c, `src/${f}.rs`); }
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => x.file).sort(), ['src/first.rs', 'src/goneBelow.rs']);
+});
+
+test('D2: a test edit registers also when Git config sets diff.external or color.ui=always', {skip: process.platform === 'win32'}, async t => {
+  const {c, put, git} = rustRepo(t, rust, true), ext = path.join(c.repo, '.ext.sh');
+  fs.writeFileSync(ext, '#!/bin/sh\necho changed\nexit 0\n', {mode: 0o755});
+  put('src/lib.rs', LIB);
+  git('add', 'Cargo.toml', 'src'); git('commit', '-qm', 'base');
+  git('config', 'diff.external', ext); git('config', 'color.ui', 'always');
+  put('src/lib.rs', LIB.replace('(1, 2), 3', '(2, 2), 4'));
+  await write(c, 'src/lib.rs');
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => x.file), ['src/lib.rs']);
+});
+
 test('D2: outside Git each write to a Rust file with inline tests registers it; without inline tests it is an Edited file', async t => {
   const {c, put} = rustRepo(t);
   put('src/lib.rs', LIB);

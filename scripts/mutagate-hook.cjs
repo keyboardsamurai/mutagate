@@ -346,7 +346,7 @@ function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
-const diffHead = (c, file) => spawnSync('git', ['diff', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 });
+const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain hunks, also with diff.external or color.ui=always
 
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
 
