@@ -7,17 +7,21 @@ permissions:
 jobs:
   core:
     strategy:
+      # One failed OS must not cancel the others (#72).
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
+      # Windows (#27): these two steps run in pwsh, the default shell there; npm runs the scripts in cmd.exe, and node --test expands the globs.
       - run: npm test
       - run: npm run test:installer
       - name: Install from a package (the check that release.yml runs on the skill tag)
+        shell: bash # Git Bash on Windows
         run: node test/package.mjs "$RUNNER_TEMP/pkg" && MUTAGATE_INSTALL_SOURCE="$RUNNER_TEMP/pkg" npm run test:installer
       - run: npm install --prefix test/.cache/opencode --no-audit --no-fund opencode-ai@1.18.30
         if: runner.os == 'Linux'
@@ -27,6 +31,7 @@ jobs:
           MUTAGATE_OPENCODE_BIN: ${{ github.workspace }}/test/.cache/opencode/node_modules/.bin/opencode
   jvm:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
