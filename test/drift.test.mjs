@@ -28,7 +28,7 @@ test('drift: the canned corpus passes the five baselines; unseen lists each base
  fs.rmSync(path.join(recorded,'copilot'),{recursive:true});fs.rmSync(path.join(recorded,'pi'),{recursive:true});
  const gone=drift(recorded);assert.deepEqual(gone.failures,['pi: missing recordings']);assert.deepEqual(gone.skipped,['copilot: no recordings yet (run the live Copilot eval)']);
 });
-test('drift: a missing required key fails, a missing optional key passes, and tool_input counts only for the tools that the baseline lists for the event',t=>{
+test('drift: a missing required key fails, a changed hook_event_name fails, a missing optional key passes, and tool_input counts only for the tools that the baseline lists for the event',t=>{
  const {root,recorded}=canned(t);
  // Each passes: PreToolUse has no tool_response; OpenCode and Copilot PreToolUse carry raw model arguments; optional keys; a bash call from an old OpenCode adapter build.
  for(const h of ['claude','codex'])edit(recorded,`${h}/PreToolUse-canned.json`,p=>{delete p.tool_response;});
@@ -36,10 +36,10 @@ test('drift: a missing required key fails, a missing optional key passes, and to
  edit(recorded,'copilot/PostToolUse-bash.json',p=>{delete p.toolArgs.description;});edit(recorded,'copilot/PostToolUse-create-subagent.json',p=>{delete p.agentId;delete p.agentType;delete p.parentAgentId;});
  fs.writeFileSync(path.join(recorded,'opencode/PostToolUse-bash.json'),JSON.stringify({cwd:'/abs/repo',session_id:'sess_fixture',harness:'opencode',hook_event_name:'PostToolUse',tool_name:'bash',tool_input:{command:'ls'}}));
  assert.deepEqual(drift(recorded).failures,[]);
- // Each fails: a required top-level key, a required tool_input key, a tool input of the wrong type.
- edit(recorded,'opencode/Stop-canned.json',p=>{delete p.session_id;});edit(recorded,'claude/PostToolUse-canned.json',p=>{delete p.tool_input.file_path;});
+ // Each fails: a required top-level key, hook_event_name too (the event comes from the file name), a changed hook_event_name, a required tool_input key, a tool input of the wrong type.
+ edit(recorded,'opencode/Stop-canned.json',p=>{delete p.session_id;});edit(recorded,'claude/Stop-canned.json',p=>{delete p.hook_event_name;});edit(recorded,'codex/SessionStart-canned.json',p=>{p.hook_event_name='session_start';});edit(recorded,'claude/PostToolUse-canned.json',p=>{delete p.tool_input.file_path;});
  edit(recorded,'copilot/PostToolUse-edit.json',p=>{delete p.toolArgs.path;});edit(recorded,'copilot/PostToolUse-apply-patch.json',p=>{p.toolArgs={};});edit(recorded,'codex/PostToolUse-canned.json',p=>{p.tool_input='*** Begin Patch';});
  const r=cli(root);
- assert.deepEqual(r.failures.toSorted(),['claude/PostToolUse Write: missing tool_input.file_path','codex/PostToolUse apply_patch: tool_input is not an object','copilot/postToolUse apply_patch: toolArgs is not a string','copilot/postToolUse edit: missing toolArgs.path','opencode/Stop: missing session_id']);
+ assert.deepEqual(r.failures.toSorted(),['claude/PostToolUse Write: missing tool_input.file_path','claude/Stop: missing hook_event_name','codex/PostToolUse apply_patch: tool_input is not an object','codex/SessionStart: hook_event_name is "session_start"','copilot/postToolUse apply_patch: toolArgs is not a string','copilot/postToolUse edit: missing toolArgs.path','opencode/Stop: missing session_id']);
  assert.equal(r.status,1);assert.equal(r.compared,49);
 });

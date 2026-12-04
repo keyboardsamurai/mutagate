@@ -8,8 +8,9 @@ import {cacheRoot} from '../scripts/mutagate.mjs';
 // or the adapter forwards today, so recordings of other tools (bash, read from old adapter builds) do not count. The OpenCode and Copilot PreToolUse list no tool: they carry
 // the raw model arguments before the harness validates them (OpenCode: 6 of 2,272 Write and Edit calls with empty args; Copilot: 9 of 415 edit and create calls without path).
 // The OpenCode and Pi adapters send no SubagentStop and no stop_hook_active; the engine reads stop_hook_active only from Copilot. unseen lists the baseline events, tools and
-// keys that no recording has, so a baseline cannot go stale without notice; unseen does not fail. Copilot (#35): the event comes from the file name (<internal event>-<uuid>.json;
-// Stop is agentStop) and the tool input is toolArgs. No Copilot recordings before the first live Copilot eval: skipped, not failed.
+// keys that no recording has, so a baseline cannot go stale without notice; unseen does not fail. The event comes from the file name (<internal event>-<uuid>.json, the event of
+// the hook command), so a missing or changed hook_event_name fails. Copilot (#35): Stop is agentStop and the tool input is toolArgs. No Copilot recordings before the first live
+// Copilot eval: skipped, not failed.
 export function drift(recorded, payloads = path.join(import.meta.dirname, 'payloads')) {
  const failures = [], unseen = [], skipped = []; let compared = 0;
  for (const h of ['claude', 'codex', 'opencode', 'pi', 'copilot']) {
@@ -18,12 +19,13 @@ export function drift(recorded, payloads = path.join(import.meta.dirname, 'paylo
   const baseline = JSON.parse(fs.readFileSync(path.join(payloads, h, 'schema-keys.json')));
   for (const file of fs.readdirSync(dir)) {
    const p = JSON.parse(fs.readFileSync(path.join(dir, file))), internal = file.split('-')[0];
-   const event = !copilot ? p.hook_event_name : internal === 'Stop' ? 'agentStop' : internal[0].toLowerCase() + internal.slice(1), tool = copilot ? p.toolName : p.tool_name, input = p[args], b = baseline[event];
+   const event = !copilot ? internal : internal === 'Stop' ? 'agentStop' : internal[0].toLowerCase() + internal.slice(1), tool = copilot ? p.toolName : p.tool_name, input = p[args], b = baseline[event];
    if (!b) continue;
    compared++;
    const s = seen[event] ??= {keys: new Set(), tools: {}};
    for (const k of Object.keys(p)) s.keys.add(k);
    for (const k of b.required) if (!(k in p)) failures.push(`${h}/${event}: missing ${k}`);
+   if (!copilot && 'hook_event_name' in p && p.hook_event_name !== event) failures.push(`${h}/${event}: hook_event_name is ${JSON.stringify(p.hook_event_name)}`);
    const t = b.tool_input?.[tool];
    if (!t) continue;
    const keys = s.tools[tool] ??= new Set();
