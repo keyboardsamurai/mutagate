@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = '6423828', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/base.cjs'];
+const SYNC = 'c1c8c6a', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/base.cjs'];
 const BOUNDS = process.env.BOUNDS || 'MaxEdits = 5 MaxStops = 5 MaxRounds = 2'; // MaxRounds 2 is DEFAULTS.maxRounds; BOUNDS='...' for another run
 // lateBase: no Session base at SessionStart (the first Stop records it) or never one (no Git repo); the others: SessionStart wrote it.
 const CONFIGS = { revert: 'Revert = TRUE LateBase = FALSE', noRevert: 'Revert = FALSE LateBase = FALSE', lateBase: 'Revert = TRUE LateBase = TRUE' };
@@ -21,31 +21,34 @@ const CHECKS = [
   ['revert', 'UsableResultIsOfTheseFiles', 'holds'],
   ['revert', 'BelowBlocksBeforeStop', 'holds'],
   ['revert', 'BlocksAreBounded', 'holds'],
+  ['revert', 'WorkerOnlyWithMark', 'holds'],
   ['revert', 'GoalNeverStopsClean', 'goal'],
   ['noRevert', 'SilentStopMeansPassOnTheseFiles', 'holds'],
   ['noRevert', 'UsableResultIsOfTheseFiles', 'holds'],
   ['noRevert', 'BelowBlocksBeforeStop', 'holds'],
   ['noRevert', 'BlocksAreBounded', 'holds'],
+  ['noRevert', 'WorkerOnlyWithMark', 'holds'],
   ['noRevert', 'GoalNeverStopsClean', 'goal'],
   ['lateBase', 'SilentStopMeansPassOnTheseFiles', 'L1'],
   ['lateBase', 'SilentStopMeansPassOrBaseLimit', 'holds'],
   ['lateBase', 'BelowBlocksBeforeStop', 'holds'],
+  ['lateBase', 'WorkerOnlyWithMark', 'holds'],
 ];
 // Broken variants of the code, written into the model: each must break the properties it names (--mutants).
 const MUTANTS = [
-  ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs:595 drops now === fp and unwritten)',
+  ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs:596 drops now === fp and unwritten)',
     'Fresh == target.generation = run.generation /\\ content = run.fp /\\ edits = run.stamp', 'Fresh == target.generation = run.generation',
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken']]], // P2 still holds: the stored fingerprint is the old one, and loadResult rejects it
-  ['loadResult ignores the fingerprint (mutagate.mjs:621-622)',
+  ['loadResult ignores the fingerprint (mutagate.mjs:622-623)',
     '          /\\ target.fingerprint = content\n', '',
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['noRevert', 'UsableResultIsOfTheseFiles', 'broken']]],
-  ['claimBlock ignores maxRounds (mutagate.mjs:660)',
+  ['claimBlock ignores maxRounds (mutagate.mjs:661)',
     '/\\ o = "below" => t.blocks < MaxRounds', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['claimBlock ignores the pending flag (mutagate.mjs:660)',
+  ['claimBlock ignores the pending flag (mutagate.mjs:661)',
     '/\\ o = "pending" => ~t.pendingBlocked', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs:661-662)',
+  ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs:662-663)',
     '!.blocks = @ + (IF o = "below" THEN 1 ELSE 0)', '!.blocks = @ + 1', [['noRevert', 'BelowBlocksBeforeStop', 'broken']]],
-  ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs:595 drops unwritten)',
+  ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs:596 drops unwritten)',
     'content = run.fp /\\ edits = run.stamp', 'content = run.fp',
     [['revert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['revert', 'UsableResultIsOfTheseFiles', 'broken']]],
   ['the root Stop does not look for the tests that no hook saw (harness.cjs:33 calls gate, not rootGate)',
@@ -54,6 +57,12 @@ const MUTANTS = [
   ['discover does not record a missing base (mutagate.mjs:303 without record), so no later Stop looks for the test',
     'base\' = IF rec THEN [at |-> "stop", test |-> test] ELSE base', 'base\' = base',
     [['lateBase', 'SilentStopMeansPassOrBaseLimit', 'broken']]],
+  ['a hooked write of the target file keeps the found mark (mutagate.mjs:766 without the delete)',
+    '!.generation = @ + 1, !.found = FALSE]', '!.generation = @ + 1]', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['the worker runs the target without the found mark (mutagate.mjs:1032 without args.found)',
+    '  /\\ target.found  \\* mutagate.mjs:1032\n', '', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['the run of the worker starts its second attempt after a hooked write (mutagate.mjs:1033 without settle)',
+    '  /\\ run.by = "worker" => target.found', '  /\\ TRUE', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
 ];
 
 if (!fs.existsSync(JAR)) {

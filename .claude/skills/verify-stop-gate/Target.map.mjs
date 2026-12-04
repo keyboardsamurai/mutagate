@@ -46,6 +46,8 @@ export function step(action, before, after) {
 		case "HandlerSkips": return "the background handler finds a result and ends";
 		case "HandlerGivesUp": return "the background run finds changed files and publishes nothing";
 		case "HandlerPublishes": return `the background run publishes ${outcome(after.result)}`;
+		case "WorkerStarts": return "the worker of the Stop starts its run";
+		case "WorkerQuits": return "the worker of the Stop finds a result or no found mark and ends";
 		case "GateWaitEnds": return `the wait for the run in flight ends, and the gate ${told(before, after)}`;
 		case "GateSeesResult": return `the gate finds the result and ${told(before, after)}`;
 		case "GateStartsRun": return "the gate runs the target in the hook";
@@ -62,6 +64,7 @@ export function step(action, before, after) {
 export function cause(v, facts, invariant) {
 	if (invariant === "BelowBlocksBeforeStop") return "the one-time blocks for a pending result and for failing tests used both rounds, so the low score never blocked";
 	if (invariant === "GoalNeverStopsClean") return null;
+	if (invariant === "WorkerOnlyWithMark") return "a worker of the Stop ran the target after a hooked write, so its fresh result leaves the --mutate handler of that write nothing to send";
 	if (!v.target.registered) return "a test that no hook saw has no Registration: the Stop had no Session base to compare it with (L1)";
 	return "a run published its result although a file it measured was written while it ran (for example changed and changed back), so a result of other contents counts as current";
 }
