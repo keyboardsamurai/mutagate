@@ -15,7 +15,7 @@ A target that the test only imports, beside the primary target it names. The gat
 _Avoid_: dependency target, imported target, extra target
 
 **Registration**:
-The session record that binds a test file to its targets. A PostToolUse on a test or `mutagate run <test>` creates it.
+The session record that binds a test file to its targets. A PostToolUse on a test or `mutagate run <test>` creates it. A file with inline tests (Rust `#[cfg(test)]` or `#[test]`) is its own test and its own target: a write that changes its test code, or `mutagate run` on it, creates its Registration; before that, a write that changes only its production code makes it an Edited file (ADR-0026).
 _Avoid_: tracking, scheduling, enrolment
 
 **Repo file list**:
@@ -65,11 +65,11 @@ _Avoid_: target state, decision
 ### Runs
 
 **Runner**:
-The per-language adapter that drives a mutation engine (PIT, Stryker, mutmut, gomutants, Stryker.NET) and returns raw mutants.
+The per-language adapter that drives a mutation engine (PIT, Stryker, mutmut, gomutants, Stryker.NET, cargo-mutants) and returns raw mutants.
 _Avoid_: engine, backend, driver
 
 **Language profile**:
-What mutagate knows about one language: the file extensions it owns, its default test globs, its Runner, its file rules and its Target resolution rules. A file whose extension no profile owns has no language: hooks ignore it, and `run` refuses it with a usage error.
+What mutagate knows about one language: the file extensions it owns, its default test globs, its Runner, its file rules and its Target resolution rules. A profile can be opt-in (Rust): the default of `languages` leaves it out, so a project names it. A profile can have the hook `inline`, which finds inline tests in the file text. A file whose extension no profile owns has no language: hooks ignore it, and `run` refuses it with a usage error.
 _Avoid_: language adapter, language plugin, language config
 
 **Worker**:
