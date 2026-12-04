@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {runners} from '../scripts/mutagate.mjs';const {command}=runners();
 import {packageSkill} from './package.mjs';
-import {scrubEnv} from './scratch.mjs';
+import {scrubEnv,rmTree} from './scratch.mjs';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-installer-')),stage=path.join(dir,'package'),project=path.join(dir,'project'),linked=path.join(dir,'linked project'),moved=path.join(dir,'moved here','linked project 2');
 // scrubEnv drops MUTAGATE_NODE too: hooks must find Node through .node-path.
 const env={...process.env,DISABLE_TELEMETRY:'1',DO_NOT_TRACK:'1'},hookEnv={...scrubEnv(env),CLAUDE_PLUGIN_DATA:path.join(dir,'cache'),XDG_CACHE_HOME:path.join(dir,'xdg'),GIT_CEILING_DIRECTORIES:path.dirname(dir),COPILOT_HOME:path.join(dir,'copilot-home')};
@@ -35,7 +35,7 @@ function fireCopilot(repo,cwd){const hooks=Object.entries(JSON.parse(fs.readFile
 // MUTAGATE_INSTALL_SOURCE (a git ref such as keyboardsamurai/mutagate#skill-v0.9.0, or a local path): install it as users do and compare every skill dir with the current packageSkill tree. The size limit is in packageSkill only.
 const source=process.env.MUTAGATE_INSTALL_SOURCE,files=d=>fs.readdirSync(d,{recursive:true}).map(String).filter(f=>fs.statSync(path.join(d,f)).isFile()).sort();
 // Windows: a detached prune that SessionStart started can still hold its cwd, a dir under dir.
-const clean=()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100});
+const clean=()=>rmTree(dir);
 if(source)try{
  const bytes=packageSkill(stage);fs.mkdirSync(project);fs.writeFileSync(path.join(project,'package.json'),'{"name":"install-test","private":true}');
  await command(win?'npx.cmd':'npx',['--yes','skills@1.5.26','add',source,'--skill','mutagate','-a','claude-code','codex','opencode','pi','--copy','-y'],{cwd:project,timeout:180000,env});

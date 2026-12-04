@@ -8,14 +8,14 @@ import {EventEmitter} from 'node:events';
 import * as m from '../scripts/mutagate.mjs';
 import {inputFiles} from '../scripts/inputs.cjs';
 import {tomlConfig,bridgeSource} from '../scripts/mutmut-bridge.cjs';
-import {scrubEnv,recordedPayload} from './scratch.mjs';
+import {scrubEnv,recordedPayload,rmTree} from './scratch.mjs';
 import {packageSkill} from './package.mjs';
 import {createRequire} from 'node:module';
 // The skip reason of the runner tests whose fake java, gradlew, mvnw, go, python3, uv or dotnet-stryker is a #! script: Windows runs no #! script.
 const shebang=process.platform==='win32'&&'fake tools are #! scripts';
 // The file name that runners.cjs tool looks for in <tools>/<name>@<pin>/: gomutants.exe on Windows.
 const EXE=process.platform==='win32'?'.exe':'';
-function fixture(t, config={}) {const repo=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-')));t.after(()=>fs.rmSync(repo,{recursive:true,force:true,maxRetries:5,retryDelay:50}));const put=(f,s)=>{fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);};put('src/main/java/acme/Foo.java','package acme; public class Foo { public int price(int n) { return n >= 5 ? 10 : 20; }}');put('src/test/java/acme/FooTest.java','package acme; public class FooTest {}');put('build.gradle',"plugins { id 'java' }");const root=path.join(repo,'.cache'),data=path.join(root,'repos',m.hash(repo));const c={repo,root,data,session:'test',sid:'test',harness:'claude',profile:m.harness().profiles.claude,args:{},config:{...structuredClone(m.DEFAULTS),...config},errors:[],stateFile:path.join(data,'state/test.json')};return {c,put,test:'src/test/java/acme/FooTest.java',source:'src/main/java/acme/Foo.java'};}
+function fixture(t, config={}) {const repo=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-')));t.after(()=>rmTree(repo));const put=(f,s)=>{fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);};put('src/main/java/acme/Foo.java','package acme; public class Foo { public int price(int n) { return n >= 5 ? 10 : 20; }}');put('src/test/java/acme/FooTest.java','package acme; public class FooTest {}');put('build.gradle',"plugins { id 'java' }");const root=path.join(repo,'.cache'),data=path.join(root,'repos',m.hash(repo));const c={repo,root,data,session:'test',sid:'test',harness:'claude',profile:m.harness().profiles.claude,args:{},config:{...structuredClone(m.DEFAULTS),...config},errors:[],stateFile:path.join(data,'state/test.json')};return {c,put,test:'src/test/java/acme/FooTest.java',source:'src/main/java/acme/Foo.java'};}
 // A handleHook intent encoded by the context's profile, as runHook does, read back: {code, out (one JSON object), text (other stdout), err, block}.
 const decode=(w,i={})=>{const s=w.stdout.replace(/\n$/,''),r={code:w.code};let o;try{o=JSON.parse(s);}catch{}if(o&&typeof o==='object'&&o.type!=='progress')r.out=o;else if(s)r.text=s;if(w.stderr)r.err=w.stderr.replace(/\n$/,'');if(i.block)r.block=true;return r;};
 const hook=async(c,p,event,raw)=>{const i=await m.handleHook(c,p,event,raw);return decode(c.profile.write(i,event),i);};
