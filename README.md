@@ -221,6 +221,7 @@ Limits per harness:
 - OpenCode passes only its write, edit, patch and apply_patch tools to mutagate; Pi only write and edit.
 - OpenCode and Pi need a session that stays open (interactive, `opencode serve`, `pi --mode rpc`). One-shot `opencode run` and `pi -p` cannot take the follow-up message.
 - `claude -p` without streaming input waits for the background run after each test write.
+- Pi can deliver a hint after the agent deleted or renamed the test file that the hint names: Pi cannot take back a message that is in its queue.
 
 ### GitHub Copilot CLI
 
@@ -304,7 +305,7 @@ An equivalent mutant can never be killed, so it would hold the score down foreve
 
 ## Runners
 
-All languages: your build files and mutation-tool configs are never changed, and `dist/` is never searched for targets. Go and C# runs use their own scratch config and reports and ignore any config of yours.
+All languages: your build files and mutation-tool configs are never changed, and `dist/` is never searched for targets. Go and C# runs use their own scratch config and reports and ignore any config of yours. A test that fits no target, or more than one, is not gated: mutagate lists the candidates, and the gate checks the test only after `run <test> --target <target>`.
 
 **Java and Kotlin**
 
@@ -312,12 +313,14 @@ All languages: your build files and mutation-tool configs are never changed, and
 - If JUnit 5's `junit-platform-launcher` is not declared, mutagate resolves the version that matches your JUnit.
 - Only one Maven or Gradle compile per repo runs at a time, so mutagate's own runs never compile over each other.
 - Maven caveat: PIT's compile step writes `target/`. If the agent runs its own Maven build at the same moment, one of them can read half-written classes ("Extra bytes at the end of class file"). Run it again, or use `mvn clean test`.
+- PIT does not change a non-null Kotlin return value to null. So a Kotlin function that only returns an object or an array (a typical controller) has few mutants.
 
 **Python**
 
 - With uv (`uv.lock`, or `[tool.uv]`, `[dependency-groups]` or `uv_build` in `pyproject.toml`), mutagate uses `uv run --no-sync`. Run `uv sync` first.
 - mutmut runs on a copy of the project, so your working tree is never mutated. src layouts work.
 - `conftest.py` and `__init__.py` are never treated as tests.
+- mutmut 3 does not mutate decorated functions (for example FastAPI or Flask routes). A target that has only such functions has nothing to mutate and passes.
 
 **TypeScript and JavaScript**
 
