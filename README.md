@@ -321,7 +321,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 - With uv (`uv.lock`, or `[tool.uv]`, `[dependency-groups]` or `uv_build` in `pyproject.toml`), mutagate uses `uv run --no-sync`. Run `uv sync` first.
 - mutmut runs on a copy of the project, so your working tree is never mutated. src layouts work.
 - `conftest.py` and `__init__.py` are never treated as tests.
-- mutmut 3 does not mutate decorated functions (for example FastAPI or Flask routes). A target that has only such functions has nothing to mutate and passes.
+- mutmut 3 does not mutate decorated functions (except `@staticmethod` and `@classmethod`), for example FastAPI or Flask routes. A target that has only such functions has nothing to mutate and passes.
 
 **TypeScript and JavaScript**
 
@@ -333,6 +333,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 - gomutants 0.7.2 builds with Go 1.26.10 or later. With an earlier Go, `go install` downloads that Go version (`GOTOOLCHAIN=auto`, the default).
 - gomutants mutates only the target file and skips the other `Test…` functions in the package. `Example` and `Fuzz` functions in other files of the package may still run.
 - gremlins mutates one file but runs the package's tests. With gremlins 0.6.0 the directory name must match the package name, or build failures count as killed mutants. gremlins sets the timeout of a mutant from its coverage run (mutagate runs that uncached, coefficient 10); in a package that compiles much longer than its tests run, mutants can still time out and count as killed.
+- Only tests in the package of a target run against its mutants. A test in another package (for example an integration test in `cmd/` that calls the handlers in `internal/api`) does not count for those handlers: write a test in their package. `check` and `status` name each edited production file that no test targets.
 - Never mutated: `*.pb.go`, `*_gen.go`, `zz_generated*.go`, `mock_*.go`, `*_mock.go`.
 - Build outputs at the module root (`bin/`, `*.out`, `*.test`, `*.exe`, executables without an extension) never make results stale.
 - Options: `goRunner`, `goTags` (also `MUTAGATE_GO_RUNNER` and `--go-tags`).
@@ -344,6 +345,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 - Tests are selected with `FullyQualifiedName~<namespace>.<class>` for each registered test class. This matches substrings: `PricingTests` also runs `PricingTestsExtra`.
 - Test projects (they reference Microsoft.NET.Test.Sdk, MSTest.Sdk, xunit, nunit or mstest, or set `<IsTestProject>true`) never give targets.
 - Only the target file is mutated, at Stryker's `Standard` level, without string mutations. Mutants Stryker marks as ignored do not count.
+- A mutant that does not compile (for example CS0165, a local variable that is not assigned) does not count. If no mutant of a target compiles, the target is unscored: Stop allows with a warning, and `check` exits 1.
 - Never mutated: `*.Designer.cs`, `*.g.cs`, `*.g.i.cs`, `Migrations/*.cs`. `StrykerOutput/` and `TestResults/` are ignored.
 - With central build output (`UseArtifactsOutput`), exclude it so build files do not make results stale: `"exclude": ["**/generated/**", "**/build/**", "artifacts/**"]`.
 
