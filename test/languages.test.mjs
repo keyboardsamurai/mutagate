@@ -251,6 +251,20 @@ test('resolve: a JVM Target is a top-level class; a class word in a comment or a
   assert.deepEqual(resolve(kt, 'src/test/kotlin/a/ItemTest.kt'), {candidates: ['a.Shop', 'a.Registry']});
 });
 
+// #82 review: no literal or comment hides the declarations after it.
+test('resolve: the JVM class scan reads a text block escape, a raw string end, a `name`, and a literal or a // comment ends at a CR or LF', () => {
+  const at = (file, source) => { const test = file.replace('/main/', '/test/').replace(/\/\w+(\.\w+)$/, '/BarTest$1'), r = resolve({[file]: source, [test]: 'package a\nclass BarTest'}, test); return r.targets?.map(x => x.target) ?? r; };
+  // Java: \""" is text in a text block. Kotlin: a raw string has no escapes, and its end is the last 3 quotes of a run.
+  assert.deepEqual(at('src/main/java/a/S.java', 'package a;\nclass S {\n  String s = """\n    a \\""" class Ghost { """;\n}\nclass Bar {}\n'), ['a.Bar']);
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nval s = """say "hi""""\nclass Bar\n'), ['a.Bar']);
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nval p = """C:\\dir\\"""\nclass Bar\nval q = """x"""\n'), ['a.Bar']);
+  // a ' in a Kotlin `name`; a template with a string in it: the " after it ends at the line end
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nclass Foo {\n  fun `it\'s ok`() {}\n}\nclass Bar\n'), ['a.Bar']);
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nval s = "${"\\""}"\nclass Bar\nval t = "x"\n'), ['a.Bar']);
+  // CR line ends
+  assert.deepEqual(at('src/main/java/a/S.java', 'package a;\r// note\rclass Foo {}\rclass Bar {}\r'), ['a.Bar']);
+});
+
 test('resolve: a Python test targets the module of its stem; a dotted import names a Secondary target', () => {
   const repo = {'matrix/api.py': '', 'matrix/core.py': '', 'matrix/__init__.py': '', 'tests/test_api.py': 'from matrix.api import get\nimport matrix.core\n'};
   const r = resolve(repo, 'tests/test_api.py');
@@ -553,7 +567,9 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'mod lines': rep('pub mod\n'), 'mod r# lines': rep('mod r#\n'), 'mod and name lines': rep('mod\n    a\n'), 'mod, blank lines, then a name': 'mod' + rep('\n', N - 10) + '\n  a;\n',
     'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2),
     // the JVM class scan: declarations, braces, raw strings and class literals
-    'class lines': rep('class A {\n'), 'class and spaces lines': rep('class' + ' '.repeat(200) + '\n'), 'class literal lines': rep('A.class x\n'), 'triple quotes': rep('"""'), 'unterminated """': '"""' + rep('a')
+    'class lines': rep('class A {\n'), 'class and spaces lines': rep('class' + ' '.repeat(200) + '\n'), 'class literal lines': rep('A.class x\n'), 'triple quotes': rep('"""'), 'unterminated """': '"""' + rep('a'),
+    // literals and comments that end at a line end, text block escapes, quote runs and Kotlin `names`
+    '""" and escapes': '"""' + rep('\\"'), 'quote run lines': rep('""""\n'), 'open literal lines': rep('"a\\\n\'b\n'), '// lines': rep('// a\n'), 'backtick lines': rep('fun `a\'\n'), 'backticks': rep('`')
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
@@ -567,6 +583,7 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage,
     // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
     pkg: languages.pkg, importsOf: languages.importsOf, goTests, 'JVM targets': s => languages.PROFILES.java.targets('src/main/java/a/A.java', () => s),
+    'Kotlin targets': s => languages.PROFILES.kotlin.targets('src/main/kotlin/a/A.kt', () => s),
     // the package clause of the Kotlin filter
     facadeClass: s => kotlin.facadeClass('A.kt', s), dataClassRule: s => kotlin.dataClassRule({file: 'A.kt', method: 'equals', class: 'a.B'}, s),
     continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s)

@@ -1,28 +1,34 @@
 // Preserve offsets while removing comments and literals. Nested Kotlin comments
 // and triple-quoted strings must not manufacture class or function declarations.
 // The scan jumps from one comment or literal start to the next and copies the code between them in one slice.
-const START = /\/[/*]|["']/g, COMMENT = /\/\*|\*\//g, blank = s => ' '.repeat(s.length);
-function kotlinCode(source) {
-  let out = '', i = 0, m;
+// A // comment and a ' or " literal end at a line end (CR or LF): only a raw string or a text block goes past one. A Kotlin
+// `name` is code. A raw string ends at the last 3 quotes of a run. java (a .java file): \ escapes the next character in a text
+// block; a Kotlin raw string has no escapes.
+// ponytail: a string template with a quote or a brace in it is read as strings and code; a brace in it then miscounts.
+const START = /\/[/*]|["'`]/g, EOL = /[\r\n]/g, COMMENT = /\/\*|\*\//g, RAW = /"""+/g, TEXT = /\\[\s\S]|"""+/g, blank = s => ' '.repeat(s.length),
+  LITERAL = {'"': /(?:[^"\\\r\n]|\\[^\r\n])*"?/y, "'": /(?:[^'\\\r\n]|\\[^\r\n])*'?/y, '`': /[^`\r\n]*`?/y};
+function kotlinCode(source, java) {
+  let out = '', i = 0, m, c;
   while ((START.lastIndex = i, m = START.exec(source))) {
     const start = m.index;
     out += source.slice(i, start);
     if (m[0] === '//') {
-      i = source.indexOf('\n', start);
-      if (i < 0) i = source.length;
+      EOL.lastIndex = start;
+      i = EOL.exec(source)?.index ?? source.length;
     } else if (m[0] === '/*') {
-      let depth = 1, c;
+      let depth = 1;
       for (COMMENT.lastIndex = start + 2; depth && (c = COMMENT.exec(source));) depth += c[0] === '/*' ? 1 : -1;
       i = depth ? source.length : COMMENT.lastIndex;
     } else if (source.startsWith('"""', start)) {
-      const end = source.indexOf('"""', start + 3);
-      i = end < 0 ? source.length : end + 3;
+      const end = java ? TEXT : RAW;
+      for (end.lastIndex = start + 3; (c = end.exec(source)) && c[0][0] === '\\';);
+      i = c ? end.lastIndex : source.length;
     } else {
-      i = start + 1;
-      while (i < source.length) {
-        if (source[i] === '\\') i += 2;
-        else if (source[i++] === m[0]) break;
-      }
+      const literal = LITERAL[m[0]];
+      literal.lastIndex = start + 1;
+      literal.exec(source);
+      i = literal.lastIndex;
+      if (m[0] === '`') { out += source.slice(start, i); continue; }
     }
     out += source.slice(start, i).replace(/[^\n]+/g, blank);
   }

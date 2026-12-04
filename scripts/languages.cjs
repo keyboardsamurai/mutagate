@@ -63,7 +63,7 @@ const jvm = {
   // The top-level class, interface and object declarations, in the code without comments and string literals (kotlinCode keeps
   // the offsets); a nested one is no Target, the Target of its outer class covers it. One pass counts the braces before each.
   targets: (file, read) => {
-    const source = read(file), code = require('./kotlin-source.cjs').kotlinCode(source), names = [];
+    const source = read(file), code = require('./kotlin-source.cjs').kotlinCode(source, file.endsWith('.java')), names = [];
     let depth = 0, k = 0;
     for (const m of code.matchAll(/(?<!\.)\b(?:class|interface|object)\s+([A-Za-z_$][\w$]*)/g)) {
       for (; k < m.index; k++) depth += code[k] === '{' ? 1 : code[k] === '}' ? -1 : 0;
