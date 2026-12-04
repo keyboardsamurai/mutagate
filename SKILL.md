@@ -18,6 +18,8 @@ After writing or changing a test file:
 
 Before reporting the task complete, run `scripts/mutagate check`. A nonzero exit means quality is below threshold, results are pending, tests are red or do not compile, or infrastructure needs attention; report the actual state rather than claiming a passing score.
 
+If `check` prints `unknown config key: <key> in <file>`, report the key and the file to the user; do not edit the config file.
+
 If target resolution is ambiguous, select a listed target with `scripts/mutagate run <test-file> --target <target>`. The choice lasts for this session.
 
 Rust is experimental and works only when the project config names `rust` in `languages`. A Rust file with inline tests (`#[cfg(test)]` or `#[test]`) is its own test file: a write to its test code registers it, and `scripts/mutagate run src/<file>.rs` registers it by hand.

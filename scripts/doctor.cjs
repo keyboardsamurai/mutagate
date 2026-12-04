@@ -55,4 +55,5 @@ async function rustChecks(c, { command, tool, toolInstall, cargoJobs, TOOLS }, o
 const progress = name => process.stderr.write(`checking ${name}…\n`);
 const render = d => [`mutagate ${d.version}`, ...d.checks.map(x => `${x.warn ? 'WARN' : x.pass ? 'PASS' : 'FAIL'} ${x.name}${x.pass ? (x.note ? ': ' + x.note : '') : ': ' + x.hint}`),
   ...(d.checks.every(x => x.pass) ? ['All checks passed. Restart your agent so it loads the hooks.'] : [])].join('\n');
-module.exports = { copilotChecks, harnessChecks, hookSkill, progress, render, rustChecks, version };
+const code = d => d.checks.every(x => x.pass) ? 0 : 3; // the exit code of doctor: a WARN check passes (ADR-0028 D3)
+module.exports = { code, copilotChecks, harnessChecks, hookSkill, progress, render, rustChecks, version };
