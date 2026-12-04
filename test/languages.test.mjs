@@ -829,6 +829,8 @@ test('G6: a file with tests of its own outside the production roots stays its ow
   const files = r => r.targets.map(x => [x.file, x.tests, x.own ?? false]);
   assert.deepEqual(files(m.resolveTargets(c, 'core/calc.rs', 'src/consts.rs')), [['src/consts.rs', ['core/calc.rs'], false], ['core/calc.rs', ['core/calc.rs'], true]]);
   assert.deepEqual(files(m.resolveTargets(c, 'core/calc.rs')), [['core/calc.rs', ['core/calc.rs'], false]], 'no choice');
+  put('src/ffi/go.mod', 'module ffi\n'); put('src/ffi/calc.rs', 'pub fn sub(a: u32, b: u32) -> u32 {\n    a - b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n');
+  assert.deepEqual(files(m.resolveTargets(c, 'src/ffi/calc.rs', 'src/consts.rs')), [['src/consts.rs', ['src/ffi/calc.rs'], false], ['src/ffi/calc.rs', ['src/ffi/calc.rs'], true]], 'unresolved with no choice (a go.mod between the file and Cargo.toml): its own choice finds it');
 });
 
 test('G6: an explicit Target keeps the Registration of a file with itself when its own Target has mutants, no Result yet, a stale Result or another unscored Result', async t => {

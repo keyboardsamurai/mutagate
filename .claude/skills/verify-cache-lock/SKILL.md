@@ -30,7 +30,7 @@ Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TO
 
 The configurations say what goes wrong besides the order of steps. `kill`: a signal ends up to two processes at any step (a hook timeout). `sleep`: the system sleeps once for over 60 s. `sleepKill`: one kill and one sleep. `freeze`: one process stops once for over 60 s while the others run (SIGSTOP, a paused VM). `mixed`: one kill, one sleep and one freeze. `kill4`: `kill` with four processes. A row that ends in `Short` (`sleepShort`, `sleepKillShort`, `freezeShort`, `mixedShort`) gives process 1 a short budget: the prune (0), a runner lock wait near the run deadline, or `runTarget` with little budget left.
 
-Baseline at the sync commit `25e9a95` (exit 0):
+Baseline at the sync commit `9aeeaad` (exit 0):
 
 ```
 kill           OneHolder             holds   ok
@@ -80,14 +80,14 @@ Accepted, not fixed:
 
 `freeze OneHolder` is broken by design: the frozen holder loses its lock and does not know (ADR-0023, Consequences). It is listed as the ceiling, not as a finding.
 
-## Coverage at sync commit `25e9a95`
+## Coverage at sync commit `9aeeaad`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `25e9a95`, scripts/mutagate.mjs | Model |
+| Code at `9aeeaad`, scripts/mutagate.mjs | Model |
 | --- | --- |
 | `json` 25, `cacheJson` 27, `state` 115-117 | `ReadState`: one read of the state file |
-| `atomic` 33-38 | `WriteState`: the rename (37) is the step |
+| `atomic` 33-38 | `WriteState`: the rename (37) is the step; its tries after a refusal on Windows are not in the model (a refused rename changes nothing) |
 | `alive` 118, `owner` and `dead` 121 | `alive`, `Owner` (`Gone` for no file, 0 for a file with no token, else the pid), `Dead` |
 | `abandoned` 122, `abandonedBreak` 130 | `Abandoned(k, owner)` in `Stat` and `Recheck`; `old`, `Age`, `Sleep` |
 | `create` 126-127 | `Open` (`linkSync`, 126); with `HardLinks == FALSE`: `Open` (`wx`) and `Write` (127) |

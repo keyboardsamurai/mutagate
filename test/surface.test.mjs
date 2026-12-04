@@ -11,7 +11,7 @@ import path from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
 import doctor from '../scripts/doctor.cjs';
-import {scrubEnv} from './scratch.mjs';
+import {rmTree,scrubEnv} from './scratch.mjs';
 const root=path.resolve(import.meta.dirname,'..'),posix=process.platform!=='win32',read=f=>fs.readFileSync(path.join(root,f),'utf8');
 // key, default (its JSON type is the type of the key), flag, environment variable, another valid value (null: none)
 const CONFIG=[
@@ -74,7 +74,7 @@ const RESULT={schema:1,title:'mutagate result v1',
 // sha256 of references/result-schema.json with LF line ends: update it only on purpose, with a CHANGELOG entry (D4, D7).
 const RESULT_SHA256='2e88ae281f0dff77ef8f26bdf58d13089c71932820e9468dba5af26c741437cd';
 
-const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:50}));return d;};
+const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>rmTree(d));return d;};
 const put=(f,s)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s);};
 const baseEnv=(dir,extra={})=>{const e={...scrubEnv(),HOME:path.join(dir,'home'),USERPROFILE:path.join(dir,'home'),CLAUDE_PLUGIN_DATA:path.join(dir,'cache'),MUTAGATE_SESSION:'surface'};delete e.XDG_CONFIG_HOME;return {...e,...extra};};
 const cli=(dir,args,env={},input='',engine='scripts/mutagate-hook.cjs')=>spawnSync(process.execPath,[path.join(root,engine),...args],{cwd:path.join(dir,'repo'),input,encoding:'utf8',env:baseEnv(dir,env),timeout:60000});

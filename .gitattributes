@@ -1,2 +1,4 @@
+# LF in every checkout, also with core.autocrlf=true (the Windows default): the generated runtime, the packaged files and the corpus hashes are byte-exact.
+* text=auto eol=lf
 *.cmd -text
 *.bat -text

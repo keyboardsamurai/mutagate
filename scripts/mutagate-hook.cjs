@@ -34,7 +34,7 @@ function atomic(p, data) {
   mkdir(path.dirname(p));
   const tmp = `${p}.${process.pid}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmp, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, p);
+  for (let i = 0; ; i++) try { return fs.renameSync(tmp, p); } catch (e) { if (process.platform !== 'win32' || i >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; pause(25); } // Windows refuses a rename onto a file that another process holds open (a reader, a virus scanner): 20 more tries, 25 ms apart
 }
 
 const realPath = (p, a = p) => { // one realpath when p exists (the hook path), else walk up
@@ -146,7 +146,7 @@ async function lock(p, budget = 5000) {
   const end = Date.now() + budget, token = crypto.randomUUID(), mine = `${p}.${token}`, body = JSON.stringify({ pid: process.pid, token });
   const drop = () => { try { fs.unlinkSync(mine); } catch {} };
 
-  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
+  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms (on Windows up to 0.6 s when atomic tries a refused rename again), a target lock for a whole run
   try {
     for (let first = true; ; first = false) {
 
@@ -233,7 +233,7 @@ function resolveTargets(c, test, explicit) {
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
     message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
 
-  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve(opts).targets ?? [] : [];
+  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve(opts).targets ?? languages.resolve({ ...opts, chosen: test }).targets ?? [] : []; // with no choice first: a file outside the production roots; then as its own choice: a file that is unresolved with no choice (a build file of another language between it and Cargo.toml)
   return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
 }
 const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
