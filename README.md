@@ -254,7 +254,7 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `gateBudgetSec` | `120` | Time limit for the check when the agent tries to finish. |
 | `gateWaitSec` | `60` | How long that check waits for a run already in progress. |
 | `testGlobs` | `[]` | Globs that mark test files. A nonempty list replaces the built-in naming rules. A match is a test only if its extension has a language (`.java .kt .py .go .cs .rs .ts .tsx .js .jsx .mjs .cjs .mts .cts .vue .svelte`); mutagate ignores other matches, for example `__tests__/data.json`. |
-| `mainRoots` | `[]` | Extra Java/Kotlin source roots besides `src/main/`. |
+| `mainRoots` | `[]` | Extra Java/Kotlin source roots besides `src/main/`. For Python, extra directories that mutmut gets in its copy, for example test data outside the project. |
 | `exclude` | `["**/generated/**", "**/build/**"]` | Files mutagate ignores completely. |
 | `languages` | all except Rust | Languages mutagate acts on: `java`, `kotlin`, `python`, `typescript`, `go`, `csharp`, and `rust` (experimental, opt-in, outside the stable surface). A list replaces the default: `["rust"]` turns on Rust alone, so add the other languages of the project to it. |
 | `gateSecondaries` | `false` | Also gates the other production files a test imports, not only its target. Not for Go or C#. |
@@ -320,6 +320,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 
 - With uv (`uv.lock`, or `[tool.uv]`, `[dependency-groups]` or `uv_build` in `pyproject.toml`), mutagate uses `uv run --no-sync`. Run `uv sync` first.
 - mutmut runs on a copy of the project, so your working tree is never mutated. src layouts work.
+- mutmut 3 runs the tests in its own `mutants/` copy. mutagate puts the scoped inputs of the project in it (see `mainRoots` and `exclude`; not docs, reports, hidden directories or files above the project root), so a `conftest.py`, `pytest.ini` or `tox.ini` above the tests works. mutmut 3 needs the Python project at the repo root: a project in a subdirectory gives an error or an unscored result.
 - `conftest.py` and `__init__.py` are never treated as tests.
 - mutmut 3 does not mutate decorated functions (except `@staticmethod` and `@classmethod`), for example FastAPI or Flask routes. A target that has only such functions has nothing to mutate and passes.
 
