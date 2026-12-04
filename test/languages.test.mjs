@@ -387,8 +387,19 @@ test('resolve: a Rust file with only test code is no Target and no candidate for
   const repo = {...TEST_MOD, 'src/checks.rs': ONLY, 'tests/checks.rs': '#[test]\nfn t() {}\n'};
   assert.deepEqual(resolve(repo, 'tests/checks.rs'), {candidates: ['src/lib.rs', 'src/calc.rs']}, 'no name match on src/checks.rs');
   assert.deepEqual(resolve(repo, 'tests/edge.rs'), {candidates: ['src/lib.rs', 'src/calc.rs']}, 'not in the candidate list');
-  assert.deepEqual(resolve(repo, 'tests/checks.rs', {chosen: 'src/foo_test.rs'}), {unmatched: true}, 'not an explicit choice');
+  // H7: the user chose it; a miss of the text check is no dead end (the Runner tells a file with only test code).
+  assert.deepEqual(resolve(repo, 'tests/checks.rs', {chosen: 'src/foo_test.rs'}).targets.map(x => x.file), ['src/foo_test.rs'], 'an explicit choice takes it');
+  assert.deepEqual(resolve(repo, 'tests/checks.rs', {chosen: 'tests/checks.rs'}), {unmatched: true}, 'never a file of a test glob');
   assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub fn f() {}\n#[cfg(test)]\nmod foo_test;\n', 'src/foo_test.rs': ONLY}, 'tests/x.rs').targets.map(x => x.file), ['src/lib.rs'], 'a crate with one source file');
+});
+
+test('H7: code after an attribute or a block comment on its line is code, a use in a block comment swallows nothing; attributes and comments alone are no code', () => {
+  const tests = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {\n        let _ = super::add(1, 2);\n    }\n}\n';
+  for (const code of ['#[inline] pub fn add(a: i32, b: i32) -> i32 { a + b }\n', '#[derive(Debug)] pub struct P(i32);\n', '/* c */ pub fn f() {}\n', '#[macro_export] macro_rules! add { ($a:expr) => { $a } }\n',
+    '/*\nuse this module to add numbers\n*/\npub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n', 'pub fn bump(x: &mut i32) {\n    *x += 1;\n}\n', '#[cfg_attr(a, b[c])] /* x */ pub const A: i32 = 1;\n'])
+    assert.equal(languages.testCode('src/calc.rs', code + tests), false, code);
+  for (const head of ['#![allow(dead_code)]\n', '#[allow(unused)] // why\n', '/* a\n * b */\n', '/// doc\n#[doc = "x ] y"]\n', '#[derive(\n'])
+    assert.equal(languages.testCode('src/calc.rs', head + tests), true, head);
 });
 
 test('a Rust file is all test code also with a use over several lines (rustfmt) or #![cfg(test)] above its first item', () => {

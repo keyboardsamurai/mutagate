@@ -182,12 +182,16 @@ const byId = (id) => Object.hasOwn(PROFILES, id) ? PROFILES[id] : undefined;
 const matches = (file, field) => !!profile(file)?.[field]?.test(file);
 // The line ranges of the test code in a file (the profile hook `inline`), or [].
 const inline = (file, source) => profile(file)?.inline?.(source) ?? [];
-// True when the ranges (sorted) hold all code of the source: each other line is blank, a comment, an attribute or in a use declaration.
-const USE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/, testOnly = (source, ranges) => { let use = false, r = 0; // in a use declaration, to the first ';' outside a comment
-  return source.split('\n').every((l, i) => { let code = l.replace(/\/\/.*|\/\*.*?(?:\*\/|$)/g, ''), end;
+// The code of a stripped Rust line after its leading attributes (#[...], #![...], brackets counted); '' when one does not close on the line.
+const ATTR = /\s*#!?\[/y, attrs = code => { let k = 0;
+  while ((ATTR.lastIndex = k, ATTR.test(code))) { let d = 1; for (k = ATTR.lastIndex; d && k < code.length; k++) d += code[k] === '[' ? 1 : code[k] === ']' ? -1 : 0; if (d) return ''; }
+  return code.slice(k); };
+// True when the ranges (sorted) hold all code of the source: each other line is blank, a comment, attributes with nothing after them, or in a use declaration.
+const USE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/, testOnly = (source, ranges) => { let use = false, r = 0; const st = {d: 0}; // in a use declaration, to the first ';' outside a comment
+  return source.split('\n').every((l, i) => { let code = strip(l, st), end;
     if (use || USE.test(code)) { while ((end = code.indexOf(';')) >= 0 && USE.test(code = code.slice(end + 1))); use = end < 0; if (use || !code.trim()) return true; } // code after the last use is code
     while (ranges[r]?.[1] <= i) r++;
-    return ranges[r]?.[0] <= i + 1 || /^\s*(?:$|\/\/|\/?\*|#!?\[)/.test(l); }); };
+    return ranges[r]?.[0] <= i + 1 || !attrs(code).trim(); }); };
 // True when the file has inline tests and no other code.
 const testCode = (file, source) => { const r = inline(file, source); return r.length > 0 && testOnly(source, r); };
 // The inline ranges that make a file its own test: not a bare mod x; or use under #[cfg(test)] (test code with no test).
@@ -274,7 +278,8 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   if (narrowed.length || foreign) primary = narrowed;
   const siblings = main.filter(r.local === 'module' ? inModule : alongside);
   if (!primary.length && !foreign && r.packageScoped && take(siblings, 2).length === 1) primary = take(siblings, 1);
-  if (chosen) primary = main.filter(x => (x.target === chosen || x.file === chosen) && ok(x));
+  // A profile with inline tests takes any chosen production file: the user chose it, also when the test-code check reads it as test code.
+  if (chosen) primary = main.filter(x => (x.target === chosen || x.file === chosen) && (p.inline || ok(x)));
   if (chosen && !primary.length) return { unmatched: true };
   if (primary.length !== 1) return { candidates: (primary.length ? primary : take(r.unresolved(main, src, take(siblings, 10)), 10)).map(x => x.target) };
   const imports = r.secondary ? importsOf(src) : [],
