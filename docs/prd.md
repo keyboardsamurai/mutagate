@@ -701,7 +701,7 @@ Nightly, on a 4-core runner: measure sync hook latency (1,000 invocations of the
 | runner integration JVM (L4) | PR | ubuntu, macos | Node 22, Temurin JDK 21, Gradle wrapper, Maven 3.9 |
 | runner integration Python + TS (L4) | nightly, PR when runner files change | ubuntu | Python 3.12, uv, mutmut 2 and 3, Node 22 |
 | runner integration Go + .NET (L4) | PR | ubuntu | Go 1.26, .NET SDK 10, gomutants, dotnet-stryker |
-| windows smoke | PR | windows | Node 22, JDK 21, `java-gradle` only |
+| windows smoke (L1 to L3, installer, `java-gradle`) | PR | windows | Node 22, JDK 21 |
 | live E2E (L6) + drift (L7) | nightly, release tag | ubuntu | containers, secrets |
 | performance (L8) | nightly | ubuntu 4-core | JDK 21 |
 
@@ -716,7 +716,7 @@ This section is the only definition of "ready for 1.0". The GitHub milestone `1.
 For the release candidate:
 
 1. All P0 requirements implemented with tests.
-2. L1, L2, L3 and L5 green on Ubuntu and macOS. Windows is a smoke run: L1 to L3 and the `java-gradle` fixture are green. Windows stays experimental in 1.0.
+2. L1, L2, L3 and L5 green on Ubuntu and macOS. Windows is a smoke run on `windows-latest`: `npm test` (L1 to L3), `npm run test:installer` and the `java-gradle` fixture are green. A test that needs POSIX skips there and names the reason. L5 and L6 do not run on Windows. Windows stays experimental in 1.0.
 3. L4: every runner fixture scores within its `expected.json` on the release commit and on the five CI runs of `main` before it.
 4. Junk filter precision at least 0.95 and real-mutant drop at most 2 percent on the labeled corpus.
 5. L6 (ADR-0011): each ✅ pair of the README matrix has a passing `natural` record and a passing `forced` record. Each record is made with a mutagate version of the minor line of the release (1.0) and with the pinned harness version.
