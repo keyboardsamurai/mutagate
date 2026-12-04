@@ -370,5 +370,7 @@ async function dotnetRunner(c, t, dir, opts) {
   } finally { releases.forEach(r => r()); }
   return { raw: parseMutationTestingElements(json(path.join(out, 'reports', 'mutation-report.json')), root).filter(m => m.file === t.file) };
 }
-return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner };
+// The Rust Runner (cargo-mutants, issue #64): a stub until it is written; the profile field `runner` names it.
+async function cargoRunner() { throw Error('cargoRunner: not implemented'); }
+return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoRunner };
 };

@@ -16,7 +16,7 @@ const HERE = path.dirname(__filename),
 const VERSION = '0.9.5';
 const DEFAULTS = {
   schema: 1, mode: 'gate', threshold: .8, maxSurvivors: 10, maxRounds: 2, runBudgetSec: 300, gateBudgetSec: 120, gateWaitSec: 60,
-  countNoCoverage: true, gateSecondaries: false, languages: Object.keys(languages.PROFILES), testGlobs: [], mainRoots: [],
+  countNoCoverage: true, gateSecondaries: false, languages: languages.DEFAULT_LANGUAGES, testGlobs: [], mainRoots: [],
   exclude: [ '**/generated/**', '**/build/**' ], javaRunner: 'standalone', kotlinTier: 'auto', goRunner: 'auto', goTags: '', allowAgentWaivers: false, copilotCloud: false
 };
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
@@ -223,8 +223,9 @@ function resolveTargets(c, test, explicit) {
   if (!abs || !fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) throw usageError('test file is missing, not a file or outside repository');
   test = slash(path.relative(c.repo, abs));
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
-  if (!isTest(test, c.config) || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const src = read(abs), chosen = explicit || state(c).choices[test], r = languages.resolve({ test, files: files(c.repo, c.config), config: c.config, chosen,
+  const src = read(abs); // a file with inline tests (profile hook inline) is its own test
+  if (!isTest(test, c.config) && !languages.inline(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
+  const chosen = explicit || state(c).choices[test], r = languages.resolve({ test, files: files(c.repo, c.config), config: c.config, chosen,
     read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
@@ -341,6 +342,16 @@ function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
+const diffHead = (c, file) => spawnSync('git', ['diff', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 });
+
+const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
+
+
+
+const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.status === 0 ? hunks(d.stdout) : null;
+  if (!h) return true;
+  if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
+  return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start <= b)); };
 const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
@@ -357,10 +368,8 @@ function normalize(raw, c, t, meta = {}) {
     no_coverage = 0,
     waived = 0,
     error_mutants = 0;
-  const diff = spawnSync('git', ['diff', 'HEAD', '--unified=0', '--', t.file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }).stdout || '';
   const lines = new Set();
-  for (const m of diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm))
-    for (let n = 0; n < Number(m[2] ?? 1); n++) lines.add(Number(m[1]) + n);
+  for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
   const survivors = [],
     ids = new Set();
   for (const m of mutants) {
@@ -476,7 +485,8 @@ async function runTarget(c, key, runner) {
       try {
         const timeout = Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000),
           opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
-        const tests = t.tests.filter(f => exists(path.join(c.repo, f))); // skip registered tests deleted since; ponytail: JVM class names stay, PIT matches none for them
+
+        const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && (isTest(f, c.config) || !languages.profile(f)?.inline || languages.inline(f, readOrEmpty(path.join(c.repo, f))).length));
         if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
         const run = runner ||
           runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
@@ -658,7 +668,8 @@ async function handleHook(c, p, event, raw = p) {
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
     const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
     if (src.length) await updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...src])].slice(-200); });
-    if (!Object.keys(state(c).targets).length && !paths.some(f => isTest(f, c.config))) return {};
+    const inlined = paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(language(f)) && languages.profile(f).inline); // can carry their own tests
+    if (!Object.keys(state(c).targets).length && !paths.some(f => isTest(f, c.config)) && !inlined.length) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
     let seen = false;
     await updateState(c, s => {
@@ -675,8 +686,13 @@ async function handleHook(c, p, event, raw = p) {
       }
     });
     let wake = false;
-    const keys = [];
-    for (const file of paths.filter(f => isTest(f, c.config) && language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f)))) {
+    const keys = [], known = new Map(Object.entries(state(c).targets).map(([k, t]) => [t.file, k])), own = [];
+
+    for (const f of inlined) {
+      const abs = path.join(c.repo, f), ranges = known.has(f) || seen || !exists(abs) ? [] : languages.inline(f, readOrEmpty(abs));
+      if (known.has(f)) keys.push(known.get(f)); else if (ranges.length && testsChanged(c, f, ranges)) own.push(f);
+    }
+    for (const file of [...paths.filter(f => isTest(f, c.config) && language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
       let r;
       if (!seen) r = await register(c, file);
       else r = resolveTargets(c, file);
@@ -731,8 +747,8 @@ async function handleHook(c, p, event, raw = p) {
 }
 function detect(c) {
   const all = files(c.repo, c.config),
-    found = new Set(all.map(languages.watched)), languageFound = languages.DETECT.find(l => found.has(l)) ?? null;
-  const buildTool = all.some(f => /build\.gradle(?:\.kts)?$/.test(f)) ? 'gradle' : all.some(f => f.endsWith('pom.xml')) ? 'maven' : exists(path.join(c.repo, 'uv.lock')) ? 'uv' : all.some(f => /(?:^|\/)go\.mod$/.test(f)) ? 'go' : all.some(f => /\.(csproj|sln)$/.test(f)) ? 'dotnet' : exists(path.join(c.repo, 'package.json')) ? 'npm' : languageFound ===
+    found = new Set(all.map(languages.watched)), languageFound = languages.DETECT.find(l => found.has(l) && (!languages.PROFILES[l].optIn || c.config.languages.includes(l))) ?? null; // an opt-in language counts only when named
+  const buildTool = all.some(f => /build\.gradle(?:\.kts)?$/.test(f)) ? 'gradle' : all.some(f => f.endsWith('pom.xml')) ? 'maven' : exists(path.join(c.repo, 'uv.lock')) ? 'uv' : all.some(f => /(?:^|\/)go\.mod$/.test(f)) ? 'go' : all.some(f => /\.(csproj|sln)$/.test(f)) ? 'dotnet' : languageFound === 'rust' && all.some(f => /(?:^|\/)Cargo\.toml$/.test(f)) ? 'cargo' : exists(path.join(c.repo, 'package.json')) ? 'npm' : languageFound ===
     'python' ? 'pip' : null;
   return {
     harness: c.harness, language: languageFound, buildTool,

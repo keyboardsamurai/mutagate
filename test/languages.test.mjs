@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
 import languages from '../scripts/languages.cjs';
 import errors from '../scripts/errors.cjs';
 import {glob} from '../scripts/glob.cjs';
+import {scrubEnv} from './scratch.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const resultSchema = JSON.parse(fs.readFileSync(path.join(root, 'references/result-schema.json'), 'utf8')), schema = resultSchema.properties;
@@ -29,8 +31,9 @@ function fixture(t, config = {}) {
 
 test('every Language profile meets the contract', () => {
   const ids = Object.keys(languages.PROFILES);
-  assert.deepEqual(ids, ['java', 'kotlin', 'python', 'typescript', 'go', 'csharp']);
-  assert.deepEqual(m.DEFAULTS.languages, ids);
+  assert.deepEqual(ids, ['java', 'kotlin', 'python', 'typescript', 'go', 'csharp', 'rust']);
+  assert.deepEqual(m.DEFAULTS.languages, ids.filter(id => id !== 'rust'), 'an opt-in profile is not in the default');
+  assert.deepEqual(Object.keys(languages.PROFILES).filter(id => languages.PROFILES[id].optIn), ['rust']);
   assert.deepEqual([...languages.DETECT].sort(), [...ids].sort());
   for (const [id, p] of Object.entries(languages.PROFILES)) {
     assert.ok(p.extensions.length, id);
@@ -46,7 +49,7 @@ test('every Language profile meets the contract', () => {
 });
 
 test('an extension that no Language profile owns has no language', () => {
-  for (const f of ['src/lib.rs', 'src/app.component.html', 'src/app.component.scss', 'README.md', 'Makefile', 'src/foo.json']) assert.equal(m.language(f), undefined, f);
+  for (const f of ['src/main.zig', 'src/app.component.html', 'src/app.component.scss', 'README.md', 'Makefile', 'src/foo.json']) assert.equal(m.language(f), undefined, f);
 });
 
 test('files that Stryker mutates (.mjs .cjs .mts .cts .vue .svelte) have the TypeScript profile but are not watched', () => {
@@ -101,14 +104,14 @@ test('a TypeScript test resolves past a same-stem sibling with no language', t =
 });
 
 test('run on a test with no language is a usage error that names the supported languages', t => {
-  const {c, put} = fixture(t, {testGlobs: ['**/*_test.rs']});
-  put('src/lib_test.rs', 'fn t() {}');
-  assert.throws(() => m.resolveTargets(c, 'src/lib_test.rs'), e => e.usage === true && e.message.includes('java, kotlin, python, typescript, go, csharp'));
+  const {c, put} = fixture(t, {testGlobs: ['**/*_test.zig']});
+  put('src/lib_test.zig', 'test "t" {}');
+  assert.throws(() => m.resolveTargets(c, 'src/lib_test.zig'), e => e.usage === true && e.message.includes('java, kotlin, python, typescript, go, csharp, rust'));
 });
 
 test('PostToolUse ignores a written file with no language: no Edited file, no Registration', async t => {
-  const {c, put} = fixture(t, {testGlobs: ['**/*_test.rs', '**/__tests__/**']});
-  for (const f of ['src/lib.rs', 'src/lib_test.rs', '__tests__/data.json']) {
+  const {c, put} = fixture(t, {testGlobs: ['**/*_test.zig', '**/__tests__/**']});
+  for (const f of ['src/lib.zig', 'src/lib_test.zig', '__tests__/data.json']) {
     put(f, 'x');
     assert.deepEqual(await m.handleHook(c, {tool_use_id: f, tool_name: 'Write', tool_input: {file_path: path.join(c.repo, f)}}, 'PostToolUse'), {}, f);
   }
@@ -121,7 +124,7 @@ test('the engine and errors.cjs read file extensions from the Language profiles'
   const engine = fs.readFileSync(path.join(root, 'scripts/mutagate.mjs'), 'utf8');
   assert.doesNotMatch(engine, /java\|kt\|py/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'scripts/errors.cjs'), 'utf8'), /java\|kt\|py/);
-  const {c, put} = fixture(t), written = [];
+  const all = {languages: Object.keys(languages.PROFILES)}, {c, put} = fixture(t, all), written = []; // with the opt-in profiles
   for (const [id, p] of Object.entries(languages.PROFILES)) {
     for (const e of p.extensions) {
       const f = 'src/zz' + e;
@@ -132,7 +135,7 @@ test('the engine and errors.cjs read file extensions from the Language profiles'
       const line = `x failed (1): /tmp/r/test/zz${e}:3: error`;
       assert.equal(errors.agentCause(line, [], undefined, f => f === '/tmp/r/test/zz' + e), line, e);
     }
-    const one = fixture(t);
+    const one = fixture(t, all);
     one.put('src/zz' + p.extensions[0], 'x');
     assert.equal(m.detect(one.c).language, id);
   }
@@ -158,7 +161,7 @@ test('the error Result of a Runner that throws meets result-schema.json', async 
 // A Target of a newer mutagate with one more language: two installed versions share one session state (ADR-0015).
 test('a stored Target whose language has no Language profile stays in the session state: no Result, no Runner; the gate skips it with a trace', async t => {
   const {c, key} = await javaTarget(t);
-  await m.updateState(c, s => { s.targets[key].language = 'rust'; });
+  await m.updateState(c, s => { s.targets[key].language = 'zig'; });
   const r = m.runners(), calls = [];
   for (const name of new Set(Object.values(languages.PROFILES).map(p => p.runner))) {
     const real = r[name];
@@ -177,12 +180,12 @@ test('a stored Target whose language has no Language profile stays in the sessio
     const g = await m.gate(c, {hook: true});
     assert.deepEqual([g.code, g.block, g.warnings], [0, false, []]);
     assert.deepEqual(Object.keys(m.state(c).targets), [key], 'the gate of the newer mutagate still finds its Target');
-    assert.equal(m.state(c).targets[key].language, 'rust');
+    assert.equal(m.state(c).targets[key].language, 'zig');
   }
   assert.ok(!fs.existsSync(path.join(c.data, 'results', c.session, key + '.json')));
   assert.deepEqual(calls, []);
   const trace = fs.readFileSync(path.join(c.data, 'trace.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-  assert.deepEqual(trace.map(e => [e.event, e.target, e.decision, e.error]), [1, 2].map(() => ['Result', 'acme.Foo', 'skipped', 'no Language profile for rust']));
+  assert.deepEqual(trace.map(e => [e.event, e.target, e.decision, e.error]), [1, 2].map(() => ['Result', 'acme.Foo', 'skipped', 'no Language profile for zig']));
 });
 
 test('the gate removes a Target whose file is gone; a Target with no Language profile beside it stays', async t => {
@@ -190,7 +193,7 @@ test('the gate removes a Target whose file is gone; a Target with no Language pr
   put('src/main/java/acme/Bar.java', 'package acme; public class Bar {}');
   put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
   await m.register(c, 'src/test/java/acme/BarTest.java');
-  await m.updateState(c, s => { s.targets[key].language = 'rust'; });
+  await m.updateState(c, s => { s.targets[key].language = 'zig'; });
   fs.rmSync(path.join(c.repo, 'src/main/java/acme/Bar.java'));
   assert.equal(Object.keys(m.state(c).targets).length, 2);
   const g = await m.gate(c, {hook: true});
@@ -200,7 +203,7 @@ test('the gate removes a Target whose file is gone; a Target with no Language pr
 
 test('a stored language that is an Object.prototype key has no Language profile', async t => {
   assert.equal(languages.byId('java'), languages.PROFILES.java);
-  for (const id of ['constructor', '__proto__', 'toString', 'rust', undefined]) assert.equal(languages.byId(id), undefined, id);
+  for (const id of ['constructor', '__proto__', 'toString', 'zig', undefined]) assert.equal(languages.byId(id), undefined, id);
   const {c, key} = await javaTarget(t);
   for (const id of ['constructor', '__proto__']) {
     await m.updateState(c, s => { s.targets[key].language = id; });
@@ -273,5 +276,170 @@ test('isModule checks each build file name once, also when two profiles share it
   const {c: {repo}} = fixture(t), checked = [];
   t.mock.method(fs, 'existsSync', f => { checked.push(path.basename(f)); return false; });
   assert.equal(languages.isModule(repo), false);
-  assert.deepEqual(checked.sort(), ['build.gradle', 'build.gradle.kts', 'go.mod', 'pom.xml']);
+  assert.deepEqual(checked.sort(), ['Cargo.toml', 'build.gradle', 'build.gradle.kts', 'go.mod', 'pom.xml']);
+});
+
+// Rust (issue #64): opt-in (D8), inline tests (D1, D2), Target resolution by name (D3).
+const rust = {languages: [...m.DEFAULTS.languages, 'rust']};
+const write = (c, f, id = f) => m.handleHook(c, {tool_use_id: id, tool_name: 'Write', tool_input: {file_path: path.join(c.repo, f)}}, 'PostToolUse');
+const LIB = 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn adds() {\n        assert_eq!(add(1, 2), 3);\n    }\n}\n';
+
+test('the Rust hook inline gives the test code: each #[test] function above the first #[cfg(test)], then the rest of the file', () => {
+  const ranges = s => languages.inline('src/lib.rs', s);
+  assert.deepEqual(ranges('pub fn f() {}\n'), []);
+  assert.deepEqual(ranges('// #[test]\nfn f() {}\n#[cfg(not(test))]\nfn g() {}\n'), [], 'a comment and cfg(not(test)) are no tests');
+  assert.deepEqual(ranges(LIB), [[5, 13]]);
+  const src = 'fn a() {}\n#[test]\n#[should_panic]\nfn t() {\n    let s = "}"; // }\n    let c = \'}\';\n    if true {\n    }\n}\nfn b() {}\n  #[cfg(test)]\nmod tests;\n';
+  assert.deepEqual(ranges(src), [[2, 9], [11, 13]], 'braces in a string, a char and a comment do not end the function');
+  assert.deepEqual(ranges('#[test]\nfn t() { assert!(true); }\nfn b() {}\n'), [[1, 2]], 'a one-line body');
+  assert.deepEqual(languages.inline('src/Foo.java', LIB), [], 'a profile without the hook');
+});
+
+test('resolve: a Rust integration test targets src/<stem>.rs or src/<stem>/mod.rs of its package; a test module file targets its module', () => {
+  const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;', 'src/calc.rs': '', 'src/shape/mod.rs': '', 'src/shape/tests.rs': '#[test]\nfn t() {}', 'src/net/tests.rs': '',
+    'src/net.rs': '', 'tests/calc.rs': '', 'tests/shape_test.rs': '', 'tests/calc_edges.rs': '', 'tests/common/mod.rs': '', 'examples/calc.rs': '', 'benches/shape.rs': ''};
+  const target = test => resolve(repo, test).targets?.map(x => [x.file, x.target, x.language, x.tests, x.testNames, x.secondary]);
+  assert.deepEqual(target('tests/calc.rs'), [['src/calc.rs', 'src/calc.rs', 'rust', ['tests/calc.rs'], ['tests/calc.rs'], false]]);
+  assert.deepEqual(target('tests/shape_test.rs'), [['src/shape/mod.rs', 'src/shape/mod.rs', 'rust', ['tests/shape_test.rs'], ['tests/shape_test.rs'], false]]);
+  assert.deepEqual(target('tests/calc_edges.rs')?.map(x => x[0]), ['src/calc.rs'], 'the shared prefix rule');
+  assert.deepEqual(target('src/shape/tests.rs')?.map(x => x[0]), ['src/shape/mod.rs']);
+  assert.deepEqual(target('src/net/tests.rs')?.map(x => x[0]), ['src/net.rs']);
+  assert.ok(languages.isTest('tests/common/mod.rs') && languages.matches('tests/common/mod.rs', 'support'), 'tests/common/mod.rs is a support file');
+  assert.ok(!languages.isTest('src/calc.rs') && !languages.matches('tests/calc.rs', 'support'));
+});
+
+test('resolve: a Rust test with no name match is unresolved with the source files of its package; a package with one source file is the Target', () => {
+  const repo = {'Cargo.toml': '', 'src/lib.rs': '', 'src/calc.rs': '', 'build.rs': '', 'tests/other.rs': '', 'b/Cargo.toml': '', 'b/src/lib.rs': '', 'b/src/zeta.rs': '', 'b/tests/other.rs': ''};
+  assert.deepEqual(resolve(repo, 'tests/other.rs'), {candidates: ['src/lib.rs', 'src/calc.rs']}, 'not build.rs, not the files of the nested crate b');
+  assert.deepEqual(resolve(repo, 'b/tests/other.rs', {module: 'b'}), {candidates: ['b/src/lib.rs', 'b/src/zeta.rs']});
+  const lone = {'Cargo.toml': '', 'src/main.rs': '', 'tests/cli.rs': '', 'b/Cargo.toml': '', 'b/src/lib.rs': ''};
+  assert.deepEqual(resolve(lone, 'tests/cli.rs').targets.map(x => x.file), ['src/main.rs']);
+});
+
+test('resolve: Rust locality is the module root (local "module"), not the package clause that pkg reads', () => {
+  // A raw string line "package util" gives pkg a package; with locality from pkg, a/src/util.rs would not be local to a/tests/util.rs.
+  const repo = {'Cargo.toml': '[workspace]', 'a/Cargo.toml': '', 'a/src/util.rs': 'const S: &str = r"\npackage util\n";', 'b/Cargo.toml': '', 'b/src/util.rs': '', 'a/tests/util.rs': '',
+    'src/util.rs': '', 'tests/util.rs': ''};
+  assert.deepEqual(resolve(repo, 'a/tests/util.rs', {module: 'a'}).targets.map(x => x.file), ['a/src/util.rs']);
+  assert.deepEqual(resolve(repo, 'tests/util.rs', {module: ''}).targets.map(x => x.file), ['src/util.rs'], 'the root crate does not reach into member crates');
+  assert.equal(languages.PROFILES.rust.local, 'module');
+});
+
+test('resolve: a Rust file with inline tests is its own Target; a test-only file with #[test] is not', () => {
+  const repo = {'Cargo.toml': '', 'src/lib.rs': LIB, 'src/calc.rs': '', 'tests/lib.rs': '#[test]\nfn t() {}'};
+  assert.deepEqual(resolve(repo, 'src/lib.rs').targets, [{file: 'src/lib.rs', target: 'src/lib.rs', language: 'rust', module: '', tests: ['src/lib.rs'], testNames: ['src/lib.rs'], secondary: false}]);
+  assert.deepEqual(resolve(repo, 'tests/lib.rs').targets.map(x => [x.file, x.tests]), [['src/lib.rs', ['tests/lib.rs']]]);
+});
+
+function rustRepo(t, config = rust, git = false) {
+  const f = fixture(t, config), run = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], {cwd: f.c.repo, encoding: 'utf8'});
+  f.put('Cargo.toml', '[package]\nname = "x"\n');
+  if (git) { assert.equal(run('init', '-q').status, 0); run('config', 'core.excludesFile', os.devNull); }
+  return {...f, git: run};
+}
+
+test('D2: a write to a committed Rust file registers it as its own test only when it changed the test code; then each write is one generation step', async t => {
+  const {c, put, git} = rustRepo(t, rust, true);
+  put('src/lib.rs', LIB);
+  put('src/b.rs', 'pub fn b() -> u32 {\n    1\n}\n#[test]\nfn one() {\n    assert_eq!(b(), 1);\n    assert!(true);\n}\n');
+  put('src/same.rs', LIB);
+  git('add', '.'); git('commit', '-qm', 'base');
+  put('src/lib.rs', LIB.replace('a + b', 'b + a'));
+  await write(c, 'src/lib.rs', 'w1');
+  assert.deepEqual(Object.keys(m.state(c).targets), [], 'a change to production code only');
+  assert.deepEqual(m.state(c).edited, ['src/lib.rs'], 'it makes an Edited file');
+  put('src/lib.rs', LIB.replace('a + b', 'b + a').replace('(1, 2), 3', '(2, 2), 4'));
+  await write(c, 'src/lib.rs', 'w2');
+  const [key] = Object.keys(m.state(c).targets), at = () => m.state(c).targets[key];
+  assert.deepEqual([at().file, at().tests, at().testNames, at().generation], ['src/lib.rs', ['src/lib.rs'], ['src/lib.rs'], 1]);
+  put('src/lib.rs', LIB);
+  await write(c, 'src/lib.rs', 'w3');
+  assert.equal(at().generation, 2, 'a later write, also to production code only, is one step');
+  await write(c, 'src/lib.rs', 'w3');
+  assert.equal(at().generation, 2, 'the same event again is no step');
+  put('src/b.rs', 'pub fn b() -> u32 {\n    1\n}\n#[test]\nfn one() {\n    assert_eq!(b(), 1);\n}\n');
+  await write(c, 'src/b.rs');
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => x.file).sort(), ['src/b.rs', 'src/lib.rs'], 'a removed line in a #[test] function above #[cfg(test)]');
+  await write(c, 'src/same.rs');
+  assert.ok(!Object.values(m.state(c).targets).some(x => x.file === 'src/same.rs'), 'a tracked file with no change');
+  put('src/new.rs', LIB);
+  await write(c, 'src/new.rs');
+  assert.ok(Object.values(m.state(c).targets).some(x => x.file === 'src/new.rs'), 'a file that Git does not track counts as changed');
+});
+
+test('D2: outside Git each write to a Rust file with inline tests registers it; without inline tests it is an Edited file', async t => {
+  const {c, put} = rustRepo(t);
+  put('src/lib.rs', LIB);
+  put('src/plain.rs', 'pub fn p() {}\n');
+  await write(c, 'src/lib.rs');
+  await write(c, 'src/plain.rs');
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => [x.file, x.tests, x.generation]), [['src/lib.rs', ['src/lib.rs'], 1]]);
+  assert.deepEqual(m.state(c).edited, ['src/lib.rs', 'src/plain.rs']);
+  assert.match(m.status(c), /not mutation-tested, no test targets them: src\/plain\.rs\./);
+  assert.throws(() => m.resolveTargets(c, 'src/plain.rs'), e => e.usage && /is not a test file/.test(e.message));
+});
+
+test('D8: with the default config a write to a .rs file registers nothing; with languages naming rust it registers; an opt-in language is not foreign', async t => {
+  const off = rustRepo(t, {});
+  for (const [f, s] of [['src/lib.rs', LIB], ['src/calc.rs', ''], ['tests/calc.rs', '#[test]\nfn t() {}']]) { off.put(f, s); await write(off.c, f); }
+  assert.deepEqual([Object.keys(m.state(off.c).targets), m.state(off.c).edited ?? []], [[], []]);
+  assert.deepEqual(m.detect(off.c), {harness: 'claude', language: null, buildTool: null, runner: null, kotlinTier: null});
+  const r = await m.register(off.c, 'src/lib.rs');
+  assert.deepEqual([r.disabled, r.targets], [true, []], 'disabled by configuration, not an unknown language');
+  assert.equal(languages.byId('rust'), languages.PROFILES.rust);
+  const on = rustRepo(t);
+  for (const [f, s] of [['src/lib.rs', LIB], ['src/calc.rs', ''], ['tests/calc.rs', '#[test]\nfn t() {}']]) { on.put(f, s); await write(on.c, f); }
+  assert.deepEqual(Object.values(m.state(on.c).targets).map(x => [x.file, x.tests]), [['src/lib.rs', ['src/lib.rs']], ['src/calc.rs', ['tests/calc.rs']]]);
+  assert.deepEqual(m.detect(on.c), {harness: 'claude', language: 'rust', buildTool: 'cargo', runner: 'cargo-mutants', kotlinTier: null});
+  on.c.config.languages = m.DEFAULTS.languages; // a stored Target of an opt-in language that the config does not name
+  assert.deepEqual(JSON.parse(m.status(on.c, true)).map(x => x.file), ['src/lib.rs', 'src/calc.rs']);
+});
+
+test('mutagate run src/foo.rs registers a Rust file with inline tests without the diff check; a file without them is a usage error', async t => {
+  const {c, put, git} = rustRepo(t, rust, true);
+  put('src/lib.rs', LIB);
+  put('src/plain.rs', 'pub fn p() {}\n');
+  git('add', '.'); git('commit', '-qm', 'base');
+  const r = await m.register(c, 'src/lib.rs'); // what `run` calls
+  assert.deepEqual(r.targets.map(x => [x.file, x.tests]), [['src/lib.rs', ['src/lib.rs']]]);
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => x.file), ['src/lib.rs']);
+  const cli = (...a) => spawnSync(process.execPath, [path.join(root, 'scripts/mutagate.mjs'), ...a, '--repo', c.repo], {env: {...scrubEnv(), CLAUDE_PLUGIN_DATA: c.root}, encoding: 'utf8'});
+  const plain = cli('run', 'src/plain.rs');
+  assert.deepEqual([plain.status, /src\/plain\.rs is not a test file/.test(plain.stderr)], [2, true], plain.stderr);
+  const off = cli('run', 'src/lib.rs', '--json'); // the default config: disabled
+  assert.deepEqual([off.status, JSON.parse(off.stdout).status], [0, 'disabled'], off.stderr);
+});
+
+test('runTarget: a Rust file whose inline tests are gone counts as a deleted test, and its test name goes', async t => {
+  const {c, put} = rustRepo(t);
+  put('src/lib.rs', LIB);
+  put('tests/lib.rs', '#[tokio::test]\nasync fn t() {}\n'); // a test-only file stays a test without a #[test] line
+  await m.register(c, 'src/lib.rs');
+  await m.register(c, 'tests/lib.rs');
+  const [key] = Object.keys(m.state(c).targets), seen = [];
+  assert.deepEqual(m.state(c).targets[key].tests, ['src/lib.rs', 'tests/lib.rs']);
+  const runner = async (cc, tt) => { seen.push([tt.tests, tt.testNames]); return {raw: []}; };
+  put('src/lib.rs', 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n');
+  await m.runTarget(c, key, runner);
+  assert.deepEqual(seen, [[['tests/lib.rs'], ['tests/lib.rs']]]);
+  fs.rmSync(path.join(c.repo, 'tests/lib.rs'));
+  const r = await m.runTarget(c, key, runner);
+  assert.deepEqual([r.status, r.tests_deleted, seen.length], ['unscored', true, 1]);
+});
+
+test('runTarget asks the inline hook only for a profile that has it: a registered test of another language that no test glob matches now stays', async t => {
+  const {c, key} = await javaTarget(t), seen = [];
+  c.config.testGlobs = ['**/*.none'];
+  await m.runTarget(c, key, async (cc, tt) => { seen.push(tt.tests); return {raw: []}; });
+  assert.deepEqual(seen, [['src/test/java/acme/FooTest.java']]);
+});
+
+test('D2: under a harness with no async hook, each write to a Rust file that is its own test schedules its Target, also once it is a Target', async t => {
+  const {c, put} = rustRepo(t), spawned = [], spawn = (exe, argv) => { spawned.push(argv.at(-1)); return {on() { return this; }, unref() {}}; };
+  const u = {...c, harness: 'unknown', profile: m.harness().profiles.unknown, spawn};
+  put('src/lib.rs', LIB);
+  await write(u, 'src/lib.rs', 'a');
+  await write(u, 'src/lib.rs', 'b');
+  const [key] = Object.keys(m.state(c).targets);
+  assert.deepEqual([spawned, m.state(c).targets[key].generation], [[key, key], 2]);
 });
