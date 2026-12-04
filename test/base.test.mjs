@@ -469,7 +469,8 @@ test('a Git failure other than "not a git repository" (dubious ownership) is tra
   Object.assign(process.env, env); t.after(() => { for (const [k, v] of Object.entries(old)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
   assert.match((await f.hook('SessionStart')).notice, /active/);
   assert.deepEqual(await f.hook('Stop'), {});
-  assert.deepEqual(events().map(e => [e.decision, /^git rev-parse failed: .*dubious ownership/.test(e.error)]), [['error', true], ['error', true]]);
+  assert.deepEqual(events().map(e => [e.decision, /^git rev-parse failed: (?!.*not a git repository)./.test(e.error)]), [['error', true], ['error', true]]);
+  // The text of the Git failure is not pinned: Git for Windows words it in another way.
   assert.equal(fs.existsSync(f.baseFile), false);
 });
 
