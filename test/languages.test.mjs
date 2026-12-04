@@ -699,7 +699,7 @@ test('mutagate run src/foo.rs registers a Rust file with inline tests without th
   assert.deepEqual([off.status, JSON.parse(off.stdout).status], [0, 'disabled'], off.stderr);
 });
 
-test('G6: an explicit Target for a file with inline tests removes its Registration with itself when its own Target has a usable Result with no mutant; status and check follow the chosen Target only', async t => {
+test('G6: an explicit Target for a file with inline tests removes its Registration with itself only when its own Target has other tests and a usable Result with no mutant', async t => {
   const none = async () => ({raw: []}), own = async (c, runner = none) => m.runTarget(c, Object.keys(m.state(c).targets).find(k => m.state(c).targets[k].file === 'src/lib.rs'), runner);
   const {c, put} = rustRepo(t);
   put('src/lib.rs', LIB); put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n'); put('tests/lib.rs', '#[test]\nfn t() {}\n');
@@ -714,11 +714,43 @@ test('G6: an explicit Target for a file with inline tests removes its Registrati
   const {c: d, put: p2} = rustRepo(t);
   p2('src/lib.rs', LIB); p2('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n');
   await m.register(d, 'src/lib.rs');
-  await own(d, async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); });
+  const empty = async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); }, codes = (x, k) => (({code, obligation}) => [code, obligation])(m.verdict(x, k, m.state(x).targets[k]));
+  await own(d, empty);
+  const key = Object.keys(m.state(d).targets).find(k => m.state(d).targets[k].file === 'src/lib.rs');
+  assert.deepEqual(codes(d, key), [1, 'warn'], 'no choice yet: unscored');
   await m.register(d, 'src/lib.rs', 'src/calc.rs');
-  assert.deepEqual(JSON.parse(m.status(d, true)).map(x => [x.file, x.tests]), [['src/calc.rs', ['src/lib.rs']]]);
+  const both = [['src/calc.rs', ['src/lib.rs']], ['src/lib.rs', ['src/lib.rs']]], seen = () => JSON.parse(m.status(d, true)).map(x => [x.file, x.tests]).sort();
+  assert.deepEqual(seen(), both, 'its only test: the Registration with itself stays');
+  assert.deepEqual(codes(d, key), [0, 'none'], 'its Result with no mutant passes');
   await write(d, 'src/lib.rs');
-  assert.deepEqual(Object.values(m.state(d).targets).map(x => x.file), ['src/calc.rs'], 'a later write keeps the choice');
+  assert.deepEqual(seen(), both, 'a later write keeps the choice and the own Target');
+  await m.register(d, 'src/lib.rs', 'src/lib.rs'); await own(d, empty);
+  assert.deepEqual(codes(d, key), [1, 'warn'], 'the file chose itself: unscored');
+  // Other tests and no Result at the choice: the Registration with itself stays, and its Result with no mutant stays unscored until --target again.
+  const {c: e, put: p3} = rustRepo(t);
+  p3('src/lib.rs', LIB); p3('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n'); p3('tests/lib.rs', '#[test]\nfn t() {}\n');
+  await m.register(e, 'src/lib.rs'); await m.register(e, 'tests/lib.rs'); await m.register(e, 'src/lib.rs', 'src/calc.rs'); await own(e, empty);
+  assert.deepEqual(codes(e, Object.keys(m.state(e).targets).find(k => m.state(e).targets[k].file === 'src/lib.rs')), [1, 'warn'], 'other tests: unscored');
+});
+
+// The hollow flow: weak inline tests, the code made a constant, run, --target to a file with no mutant, the code back; and a facade that
+// gains code. The own Target stays, its Result goes stale, and the run with mutants blocks.
+test('G6: after an explicit Target, an edit that gives the file with inline tests mutants makes its own Target run again and block', async t => {
+  const survivor = {file: 'src/lib.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
+  for (const flow of ['hollow', 'facade']) {
+    const {c, put} = rustRepo(t), tests = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n';
+    put('src/lib.rs', flow === 'hollow' ? 'pub const X: u32 = 1;\n' + tests : 'mod calc;\npub use calc::*;\n' + tests); put('src/calc.rs', 'pub const Y: u32 = 2;\n');
+    await m.register(c, 'src/lib.rs');
+    const key = Object.keys(m.state(c).targets)[0];
+    await m.runTarget(c, key, async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); });
+    await m.register(c, 'src/lib.rs', 'src/calc.rs');
+    put('src/lib.rs', LIB.replace('\n\n#', '\npub fn four(x: u32) -> u32 {\n    x + 4\n}\n\n#'));
+    await write(c, 'src/lib.rs');
+    const v = () => m.verdict(c, key, m.state(c).targets[key]);
+    assert.deepEqual([v().kind, v().obligation], ['pending', 'block'], flow);
+    await m.runTarget(c, key, async () => ({raw: [survivor]}));
+    assert.deepEqual([v().kind, v().obligation], ['below', 'block'], flow);
+  }
 });
 
 test('G6: an explicit Target keeps the Registration of a file with itself when its own Target has mutants, no Result yet, a stale Result or another unscored Result', async t => {

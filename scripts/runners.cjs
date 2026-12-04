@@ -456,7 +456,7 @@ async function cargoRunner(c, t, dir, opts) {
   // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file (else --file missed it: a wrong path is no pass), it
   // visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches; with --no-config also one that
   // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip], also with inline tests), the file holds no tests (they check other files),
-  // and a test names the file or chose it with --target (noMutants: an explicit Target may replace the Registration of the file with itself). A structural check: a Target that a test got as the one source file of its crate
+  // and a test names the file or chose it with --target (noMutants: after --target, verdict passes it for a file that is the only test of its own Target). A structural check: a Target that a test got as the one source file of its crate
   // (or src/tests.rs as the crate root) is no pass, also when the test-code check misses a shape and drops the real Target.
   // The lists are whole (about 770 B per mutant: a crate with 5,000 mutants passes the 4 MB tail of `command`); a list that is no JSON array is an infrastructure error.
   const listed = async (...arg) => { let list; try { list = JSON.parse((await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env, whole: true })).output); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }

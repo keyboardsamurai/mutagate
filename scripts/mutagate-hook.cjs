@@ -299,7 +299,7 @@ async function register(c, test, explicit) {
     s.config = c.config;
     s.warnings = others(s);
     const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
-    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k) && empty.get(k) === o.generation) {
+    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k) && o.tests.length > 1 && empty.get(k) === o.generation) {
       o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
       if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
     }
@@ -567,8 +567,10 @@ function loadResult(c, key, t, expectedFingerprint) {
 }
 
 
+
+const elsewhere = (c, t, ch = state(c).choices[t.file]) => t.tests.every(x => x === t.file) && !!ch && ch !== t.file && ch !== t.target;
 function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) ? [0, 'none'] : [1, 'warn'] :
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || r.no_mutants && elsewhere(c, t) ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
   return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: r, code, obligation, once };
 }
