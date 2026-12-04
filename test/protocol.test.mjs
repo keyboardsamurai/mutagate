@@ -8,7 +8,7 @@ import * as m from '../scripts/mutagate.mjs';
 import {scrubEnv,recordedPayload} from './scratch.mjs';
 const root=path.resolve(import.meta.dirname,'..'),CLOUD=path.join(root,'test/payloads/copilot/cloud'),CLOUD_ENV=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(CLOUD,'env.json'),'utf8')).names.filter(k=>k.startsWith('COPILOT_AGENT_')).map(k=>[k,'1']));// the cloud hook env names of spike S16
 for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])for(const harness of ['claude','codex','opencode','pi'])test(executable+' '+harness+' golden hook corpus',async t=>{
- const repo=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-protocol-')));t.after(()=>fs.rmSync(repo,{recursive:true,force:true}));
+ const repo=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-protocol-')));t.after(()=>fs.rmSync(repo,{recursive:true,force:true,maxRetries:5,retryDelay:50}));// SessionStart starts a detached prune
  const cache=path.join(repo,'.cache');
  const invoke=(event,p,input)=>spawnSync(process.execPath,[path.join(root,'scripts',executable),'hook',event,...(event==='SessionStart'?['--installed',m.VERSION]:[])],{input:input??JSON.stringify({cwd:repo,session_id:'sess_fixture',harness,...p}),env:{...process.env,CLAUDE_PLUGIN_DATA:cache,MUTAGATE_HARNESS:harness,MUTAGATE_TRACE:'1'},encoding:'utf8'});
  const corpus=path.join(root,'test/payloads',harness);
@@ -48,7 +48,7 @@ for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])test(executable+' C
 });
 test('VS Code Claude session target payloads stay claude, not inherited',t=>{const repo=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-vscode-claude-'))),old=process.env.CLAUDE_PROJECT_DIR,dir=path.join(root,'test/payloads/copilot/vscode-claude');t.after(()=>{fs.rmSync(repo,{recursive:true,force:true});if(old===undefined)delete process.env.CLAUDE_PROJECT_DIR;else process.env.CLAUDE_PROJECT_DIR=old;});process.env.CLAUDE_PROJECT_DIR=repo;const files=fs.readdirSync(dir).filter(f=>f.endsWith('.json'));assert.equal(files.length,6);for(const f of files){const c=m.context({repo},JSON.parse(fs.readFileSync(path.join(dir,f),'utf8')));assert.deepEqual([c.profile.inert,c.harness],[false,'claude'],f);}});
 for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])test(executable+' Copilot native hook calls: Local and cloud stay inert, no sessionId exits 0, subagent writes register in the root session, raw payloads are recorded',t=>{
- const repo=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-native-')));t.after(()=>fs.rmSync(repo,{recursive:true,force:true}));
+ const repo=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-native-')));t.after(()=>fs.rmSync(repo,{recursive:true,force:true,maxRetries:5,retryDelay:50}));// detached --mutate handlers still write in it
  const cache=path.join(repo,'.cache'),data=path.join(cache,'repos',m.hash(repo)),corpus=path.join(root,'test/payloads/copilot/cli-native'),put=(f,s='')=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s);},rootId='b738a909-8f72-41f4-8cc6-7e07895006a8';
  put(path.join(repo,'src/calc.js'),'export const add = (a, b) => a + b;\n');put(path.join(repo,'test/calc.test.js'),"import test from 'node:test';\n");
  const base=scrubEnv(),cloud=CLOUD_ENV;
@@ -65,7 +65,7 @@ for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])test(executable+' C
  const recorded=path.join(cache,'recorded','copilot'),raw=fs.readdirSync(recorded).sort().map(f=>[f.split('-')[0],JSON.parse(fs.readFileSync(path.join(recorded,f),'utf8'))]);assert.deepEqual(raw.map(([e])=>e).sort(),['PostToolUse','PostToolUse','PostToolUse','PostToolUse','SubagentStart'],'one raw payload per call, none from the --mutate handler');assert.ok(raw.every(([,p])=>!('session_id' in p)&&!('tool_input' in p)),'raw, not normalized');
 });
 test('every result-affecting helper is hashed into fingerprint',()=>{
- const list=JSON.parse(fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').match(/const implementation = (\[[^\]]*\])/)[1].replaceAll("'",'"'));
+ const list=JSON.parse(fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').match(/const helpers = (\[[^\]]*\])/)[1].replaceAll("'",'"'));
  for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')&&!['install.cjs','doctor.cjs','prune.cjs','copilot.cjs','harness.cjs','mutagate-hook.cjs'].includes(f)))assert.ok(list.includes(f),f);
 });
 test('size limits and Kotlin labeled-corpus precision',()=>{

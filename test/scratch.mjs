@@ -13,7 +13,8 @@ export const scrubEnv=(env=process.env)=>Object.fromEntries(Object.entries(env).
 // A recorded hook payload (test/payloads/) with its /repo placeholder replaced by repo.
 export const recordedPayload=(file,repo)=>JSON.parse(fs.readFileSync(file,'utf8'),(k,v)=>typeof v==='string'?v.replaceAll('/repo',repo):v);
 // A copy of a fixture or eval task at a real temp path (macOS tmpdir is a /private symlink), with its own cache root and CLI session; s.env is read at each cli call.
-export function scratch(src,{session='scratch',env={}}={}){
+// skill: the skill dir whose scripts/ the CLI runs, the repo by default; test/driver.mjs passes a package (packageSkill), which has no mutagate.mjs.
+export function scratch(src,{session='scratch',env={},skill=root}={}){
  const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-scratch-'))),repo=path.join(dir,'repo'),cache=path.join(dir,'cache');
  const s={dir,repo,env:{...scrubEnv(),CLAUDE_PLUGIN_DATA:cache,MUTAGATE_SESSION:session,...env}};
  // Session state (repos/, trace, recorded/) stays in the temp cache root. jars/ (SHA-256 pinned) and tools/ (version-keyed, locked) link to the real cache root, so no scratch repo downloads them again; s.rm removes the links, not their targets.
@@ -22,7 +23,7 @@ export function scratch(src,{session='scratch',env={}}={}){
  copyRepo(src,repo);
  // variants/<stem>.<weak|strong><ext> in the nearest dir above the test replaces the test.
  s.swap=(test,kind)=>{const ext=path.extname(test),stem=path.basename(test,ext);let d=path.dirname(test);while(d!=='.'&&!fs.existsSync(path.join(repo,d,'variants')))d=path.dirname(d);fs.copyFileSync(path.join(repo,d,'variants',`${stem}.${kind}${ext}`),path.join(repo,test));};
- s.cli=(args,{entry=process.env.MUTAGATE_TEST_ENTRY||'mutagate.mjs',...o}={})=>spawnSync(process.execPath,[path.join(root,'scripts',entry),...args],{cwd:repo,env:s.env,encoding:'utf8',timeout:600000,maxBuffer:50_000_000,...o});
+ s.cli=(args,{entry=process.env.MUTAGATE_TEST_ENTRY||'mutagate.mjs',...o}={})=>spawnSync(process.execPath,[path.join(skill,'scripts',entry),...args],{cwd:repo,env:s.env,encoding:'utf8',timeout:600000,maxBuffer:50_000_000,...o});
  s.rm=()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5});
  return s;
 }

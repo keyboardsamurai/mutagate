@@ -9,7 +9,7 @@ import * as m from '../scripts/mutagate.mjs';
 const root=path.resolve(import.meta.dirname,'..'),doctor=createRequire(import.meta.url)('../scripts/doctor.cjs');
 const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(CLAUDE_|CODEX_|MUTAGATE_|COPILOT_)/.test(k)));
 const cli=(entry,args,opts={})=>spawnSync(process.execPath,[path.join(root,'scripts',entry),...args],{encoding:'utf8',env,...opts});
-const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-doctor-unit-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d;};
+const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-doctor-unit-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:50}));return d;};
 for(const entry of ['mutagate.mjs','mutagate-hook.cjs'])for(const args of [['--version'],['version']])test(`${entry} ${args[0]} prints the version`,()=>{
  const r=cli(entry,args);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,`mutagate ${m.VERSION}\n`);});
 test('install --agent auto without a harness names the real script path on stderr',t=>{
@@ -76,9 +76,9 @@ test('doctor checks the Copilot hook files, a Claude project install that stays 
  assert.equal(run(['install','--agent','copilot']).status,0);assert.deepEqual(checks(),[['copilot hook files','PASS',proj],ok,setup]);
  fs.mkdirSync(path.dirname(user),{recursive:true});fs.copyFileSync(proj,user);fs.copyFileSync(proj,old);put('.github/hooks/other.json',JSON.stringify({version:1,hooks:{agentStop:[{type:'command',bash:'echo other'}]}}));
  assert.deepEqual(checks()[0],['copilot hook files','WARN',`Copilot runs each of ${proj}, ${old}, ${user}: keep one (mutagate uninstall --agent copilot [--scope user] removes a scope)`]);fs.rmSync(user);fs.rmSync(old);
- put('.agents/skills/mutagate/scripts/mutagate.mjs',"export const VERSION = '0.8.0';\n");
+ put('.agents/skills/mutagate/scripts/mutagate-hook.cjs',"const VERSION = '0.8.0';\n"); // the package has no mutagate.mjs (#58)
  assert.deepEqual(checks(),[['copilot hook files','PASS',proj],['copilot skill copy','WARN',`Copilot loads ${path.join(repo,'.agents/skills/mutagate')} (mutagate 0.8.0), its hooks run ${root} (mutagate ${m.VERSION}): keep one copy`],ok,setup]);
- put('.github/skills/mutagate/scripts/mutagate.mjs',`export const VERSION = '${m.VERSION}';\n`);assert.deepEqual(checks().map(x=>x[0]),['copilot hook files','cache root writable','copilot setup'],'.github/skills comes first');
+ put('.github/skills/mutagate/scripts/mutagate-hook.cjs',`const VERSION = '${m.VERSION}';\n`);assert.deepEqual(checks().map(x=>x[0]),['copilot hook files','cache root writable','copilot setup'],'.github/skills comes first');
  fs.chmodSync(ro,0o555);try{assert.deepEqual(checks(ro)[1],['cache root writable','FAIL',`mutagate inactive: cannot write ${path.join(ro,'repos',m.hash(repo),'state')}`]);}finally{fs.chmodSync(ro,0o755);}});
 test('doctor reads the skill dir that each Copilot hook command form of install runs: portable, absolute, Windows (#35 D26)',t=>{
  const dir=tmp(t),file=path.join(dir,'mutagate.json'),platform=process.platform,skill=c=>{fs.writeFileSync(file,JSON.stringify(m.hookConfig('copilot',c)));return doctor.hookSkill(file,dir);};

@@ -10,7 +10,8 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-installer-')),stage=pat
 // scrubEnv drops MUTAGATE_NODE too: hooks must find Node through .node-path.
 const env={...process.env,DISABLE_TELEMETRY:'1',DO_NOT_TRACK:'1'},hookEnv={...scrubEnv(env),CLAUDE_PLUGIN_DATA:path.join(dir,'cache'),XDG_CACHE_HOME:path.join(dir,'xdg'),GIT_CEILING_DIRECTORIES:path.dirname(dir),COPILOT_HOME:path.join(dir,'copilot-home')};
 const add=(cwd,...flags)=>command('npx',['--yes','skills@1.5.26','add',stage,'--skill','mutagate','--agent','claude-code','codex','opencode','pi','--yes',...flags],{cwd,timeout:120000,env});
-const cli=(repo,...args)=>{const r=spawnSync(process.execPath,[path.join(repo,'.claude/skills/mutagate/scripts/mutagate.mjs'),...args,'--repo',repo],{cwd:repo,env:hookEnv,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;};
+// The CLI wrapper of the installed package, as the README tells users to run it; it runs mutagate-hook.cjs (#58).
+const cli=(repo,...args)=>{const r=spawnSync(path.join(repo,'.claude/skills/mutagate/scripts/mutagate'),[...args,'--repo',repo],{cwd:repo,env:hookEnv,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;};
 const configs=repo=>['.claude/settings.json','.codex/hooks.json'].filter(f=>fs.existsSync(path.join(repo,f))).map(f=>fs.readFileSync(path.join(repo,f),'utf8'));
 const commands=repo=>[...new Map(configs(repo).flatMap(t=>Object.entries(JSON.parse(t).hooks).flatMap(([event,groups])=>groups.flatMap(g=>g.hooks.map(h=>[h.command,event]))))).entries()];
 // Run each distinct hook command as the harnesses do: sh -c in the session cwd, event payload on stdin.
@@ -36,7 +37,7 @@ else try {
  const bytes=packageSkill(stage);for(const p of [project,linked]){fs.mkdirSync(p);fs.writeFileSync(path.join(p,'package.json'),'{"name":"install-test","private":true}');}
  assert.equal(spawnSync('git',['init','-q'],{cwd:linked}).status,0);
  await add(project,'--copy');await add(linked);
- for(const location of ['.claude/skills/mutagate','.agents/skills/mutagate','.pi/skills/mutagate'])for(const repo of [project,linked]){const installed=path.join(repo,location);assert.ok(fs.existsSync(path.join(installed,'SKILL.md')));assert.ok(!fs.existsSync(path.join(installed,'test')));assert.equal(fs.readFileSync(path.join(installed,'scripts/mutagate.mjs'),'utf8'),fs.readFileSync(path.join(stage,'scripts/mutagate.mjs'),'utf8'));assert.ok(fs.existsSync(path.join(installed,'scripts/.gitignore')));assert.ok(!fs.existsSync(path.join(installed,'scripts/.node-path')));}
+ for(const location of ['.claude/skills/mutagate','.agents/skills/mutagate','.pi/skills/mutagate'])for(const repo of [project,linked]){const installed=path.join(repo,location);assert.ok(fs.existsSync(path.join(installed,'SKILL.md')));assert.ok(!fs.existsSync(path.join(installed,'test')));assert.equal(fs.readFileSync(path.join(installed,'scripts/mutagate-hook.cjs'),'utf8'),fs.readFileSync(path.join(stage,'scripts/mutagate-hook.cjs'),'utf8'));assert.ok(!fs.existsSync(path.join(installed,'scripts/mutagate.mjs')));assert.ok(fs.existsSync(path.join(installed,'scripts/.gitignore')));assert.ok(!fs.existsSync(path.join(installed,'scripts/.node-path')));}
  assert.ok(fs.lstatSync(path.join(linked,'.claude/skills/mutagate')).isSymbolicLink()&&!fs.lstatSync(path.join(project,'.claude/skills/mutagate')).isSymbolicLink());
  // Symlink mode in a Git repo: repo-relative commands that run from the root, a subdirectory and a moved clone.
  for(const agent of ['claude','codex','opencode','pi','copilot'])assert.doesNotMatch(cli(linked,'install','--agent',agent),/machine-local/);

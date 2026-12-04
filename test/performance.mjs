@@ -4,7 +4,9 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
-import {context,hookConfig,register,runTarget,hash,updateState,DEFAULTS} from '../scripts/mutagate.mjs';
+import {createRequire} from 'node:module';
+// The engine the hooks below run: a Result is fresh only for the engine file that made it (#58).
+const {context,hookConfig,register,runTarget,hash,updateState,DEFAULTS}=createRequire(import.meta.url)('../scripts/mutagate-hook.cjs');
 const repo=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-perf-')),big=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-perf-big-')),root=path.resolve(import.meta.dirname,'..');
 try {
  // The installed project command: sh wrapper plus git rev-parse, as Claude and Codex run it.
@@ -40,15 +42,19 @@ try {
  // A write to a Rust file with inline tests that is not yet a Target runs the test-code check on each new event (git diff HEAD, and git ls-files when the diff is empty).
  // The 2,000-line file stays as committed, so each sample pays both git calls and the write stays an Edited file. After the other events, which keep their 15,002 files.
  put('.mutagate/config.json',JSON.stringify({languages:[...DEFAULTS.languages,'rust']}));put('rs/Cargo.toml','[package]\nname = "rs"\nversion = "0.1.0"\n');
+ // A3: a crate with 10,000 source files; a test registration reads only the files that resolution needs, not each source file of the crate.
+ for(let n=0;n<10000;n++)put(`rs/src/m${n}.rs`,`pub fn m${n}() -> u32 {\n    ${n}\n}\n`);put('rs/src/calc.rs','pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n');put('rs/tests/calc.rs','#[test]\nfn adds() {\n    assert_eq!(rs::calc::add(1, 2), 3);\n}\n');
  put('rs/src/lib.rs',Array.from({length:665},(_,n)=>`pub fn f${n}() -> u32 {\n    ${n}\n}\n`).join('')+'#[cfg(test)]\nmod tests {\n    #[test]\n    fn f0_is_0() {\n        assert_eq!(super::f0(), 0);\n    }\n}\n');
  for(const args of [['add','-A'],['-c','user.name=perf','-c','user.email=perf@example.invalid','-c','commit.gpgsign=false','commit','-q','--no-verify','-m','perf']])if(spawnSync('git',args,{cwd:big}).status!==0)throw Error('git '+args.join(' ')+' failed');
  large_tree.rust_PostToolUse=event('PostToolUse',n=>({tool_name:'Edit',tool_input:{file_path:'rs/src/lib.rs'},tool_use_id:'rust-'+n}));
+ large_tree.rust_test_PostToolUse=event('PostToolUse',n=>({tool_name:'Edit',tool_input:{file_path:'rs/tests/calc.rs'},tool_use_id:'rust-test-'+n}));
  const states=()=>fs.readdirSync(path.join(repo,'.cache/repos')).flatMap(d=>{const dir=path.join(repo,'.cache/repos',d,'state');return fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(dir,f),'utf8'))):[];}),own=()=>states().some(s=>Object.values(s.targets).some(t=>t.file==='rs/src/lib.rs'));
  assert.ok(states().some(s=>s.edited?.includes('rs/src/lib.rs'))&&!own(),'the Rust write is an Edited file: rust is on and the check found no test change');
+ assert.ok(states().some(s=>Object.values(s.targets).some(t=>t.file==='rs/src/calc.rs'&&t.tests.includes('rs/tests/calc.rs'))),'the Rust test registers rs/src/calc.rs');
  // The same path registers the file when a write changes its test code, so the samples above ran the check (the Claude sync hook starts no run).
  {const f=path.join(big,'rs/src/lib.rs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace('assert_eq!(super::f0(), 0);','assert_eq!(super::f0(), 0, "f0");'));}spawnSync('sh',['-c',hooks.PostToolUse[0].hooks[0].command],{cwd:root,input:JSON.stringify({cwd:big,session_id:'perf-big',harness:'claude',tool_name:'Edit',tool_input:{file_path:'rs/src/lib.rs'},tool_use_id:'rust-test'}),env});
  assert.ok(own(),'a write to the inline tests registers the file');
  await new Promise(r=>setTimeout(r,Math.max(0,handlersDone-Date.now()))); // the handlers exit before the repo is removed
  console.log(JSON.stringify({entrypoint:installed+' (installed hook command)',samples:count,p95_ms,runtime_entrypoint:'scripts/mutagate-hook.cjs',runtime_p95_ms:runtime,copilot_test_edit_p95_ms,copilot_drain_p95_ms,budget_ms:80,tolerance_ms:80,large_tree}));
- if(p95_ms>80||copilot_test_edit_p95_ms>80||copilot_drain_p95_ms>80||[large_tree.PreToolUse,large_tree.PostToolUse,large_tree.inherited_PostToolUse,large_tree.copilot_PostToolUse].some(v=>v>large_tree.budget_ms)||[large_tree.SessionStart,large_tree.test_PostToolUse,large_tree.rust_PostToolUse].some(v=>v>large_tree.listing_budget_ms))process.exitCode=1;
+ if(p95_ms>80||copilot_test_edit_p95_ms>80||copilot_drain_p95_ms>80||[large_tree.PreToolUse,large_tree.PostToolUse,large_tree.inherited_PostToolUse,large_tree.copilot_PostToolUse].some(v=>v>large_tree.budget_ms)||[large_tree.SessionStart,large_tree.test_PostToolUse,large_tree.rust_PostToolUse,large_tree.rust_test_PostToolUse].some(v=>v>large_tree.listing_budget_ms))process.exitCode=1;
 }finally{for(const dir of [repo,big])fs.rmSync(dir,{recursive:true,force:true});}

@@ -74,7 +74,7 @@ Add `"eval": "node test/eval/run.mjs"` to package.json. `.env` is gitignored.
    dir because that does not survive a reboot.
 3. **Install.** Reuse `packageSkill` (test/package.mjs), then
    `npx --yes skills@1.5.26 add <stage> --skill mutagate --agent <a> --yes --copy`,
-   then `mutagate.mjs install --agent <h> --repo <repo>` in the driver env (for
+   then `scripts/mutagate-hook.cjs install --agent <h> --repo <repo>` in the driver env (for
    Copilot the per-run `COPILOT_HOME`, so a host user install is not a second
    scope). This is the same flow as live.mjs:27-30.
 4. **Baseline.** `git init` and commit a baseline (live.mjs:46-47).

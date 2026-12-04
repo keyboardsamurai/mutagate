@@ -31,7 +31,7 @@ function copilotChecks(c, { inst, cp, found, detected, cli }) {
   if (!files.length && !detected.includes('copilot')) return [];
   const top = cp.top(c.repo) || c.repo, off = cp.probe(path.join(c.data, 'state')), name = 'copilot hook files',
     copies = [['.github', '.agents', '.claude'].map(d => path.join(top, d, 'skills/mutagate')).find(d => fs.existsSync(d)), hookSkill(files[0], top)],
-    [a, b] = copies.map(d => { try { return fs.readFileSync(path.join(d, 'scripts/mutagate.mjs'), 'utf8').match(/^export const VERSION = '(.+)'/m)[1]; } catch {} });
+    [a, b] = copies.map(d => { try { return fs.readFileSync(path.join(d, 'scripts/mutagate-hook.cjs'), 'utf8').match(/^const VERSION = '(.+)'/m)[1]; } catch {} });
   return [...files.length > 1 ? [{ name, pass: true, warn: true, note: `Copilot runs each of ${files.join(', ')}: keep one (${cli} uninstall --agent copilot [--scope user] removes a scope)` }]
     : files.length ? [{ name, pass: true, note: files[0] }] : found.some(([h, s]) => h === 'claude' && s === 'project')
       ? [{ name, pass: true, warn: true, note: `none; mutagate keeps its hooks in .claude/settings.json inert under Copilot: run ${cli} install --agent copilot` }] : [],

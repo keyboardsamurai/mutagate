@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const runtimeRequire = createRequire(import.meta.url);
 const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O at load
-const HERE = path.dirname(fileURLToPath(import.meta.url)),
+const ENGINE = fileURLToPath(import.meta.url), HERE = path.dirname(ENGINE), // the file that runs: mutagate-hook.cjs in the package (ADR-0027)
   ROOT = path.dirname(HERE);
 export const VERSION = '0.9.5';
 export const DEFAULTS = {
@@ -226,12 +226,14 @@ export function resolveTargets(c, test, explicit) {
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   const src = read(abs); // a file with inline tests (profile hook inline) is its own test
   if (!isTest(test, c.config) && !languages.ownTests(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const chosen = explicit || state(c).choices[test], r = languages.resolve({ test, files: files(c.repo, c.config), config: c.config, chosen,
-    read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) });
+  const chosen = explicit || state(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
+    read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
     message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
-  return { test, targets: r.targets };
+  // A file with tests of its own that chose another Target stays its own Target too (own: register may leave it out, ADR-0026 D2).
+  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
+  return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
 }
 export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
 export function extractPaths(p) {
@@ -241,7 +243,7 @@ export function extractPaths(p) {
     for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
-const implementation = ['mutagate.mjs', 'languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'].map(f => path.join(HERE, f)), references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f));
+const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
 export function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs');
   return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, c.config, files.map(f => [f, fileDigest(path.join(c.repo,f))])])); }
 // The stat keys of every file that fingerprint hashes (inputs.cjs stamp); only runTarget takes them, never a plain hook call.
@@ -292,21 +294,25 @@ export async function register(c, test, explicit) {
   const others = s => s.warnings.filter(w => !w.startsWith(`mutagate: target unresolved for ${test}.`));
   if (r.ambiguous) { await updateState(c, s => { s.warnings = [...others(s), r.message]; }); return r; }
   markRepo(c);
+  // An explicit Target for a file with inline tests: its Registration with itself stays, and verdict passes its fresh Result with no mutant, so
+  // an edit runs it again. Only when the own Target has other tests and a usable Result with no mutant does it go (ADR-0026 D2).
+  const empty = new Map(explicit ? Object.entries(state(c).targets).filter(([, o]) => o.file === r.test).map(([k, o]) => [k, (x => x?.status === 'unscored' && !x.tests_deleted && (x.no_mutants || x.error?.startsWith(NO_MUTANTS)))(loadResult(c, k, o)) && o.generation]) : []);
   await updateState(c, s => {
     s.config = c.config;
     s.warnings = others(s);
-    if (explicit) s.choices[r.test] = explicit;
-    // An explicit Target replaces the own Target of a file with inline tests: the Registration of the test with itself goes.
-    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k)) {
+    const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
+    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => !t.own && targetKey(t) === k) && o.tests.length > 1 && empty.get(k) === o.generation) {
       o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
       if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
     }
-    for (const t of r.targets) {
-      const key = targetKey(t),
-        old = s.targets[key],
-        tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
+    // The own Target of a file that chose another Target: added when new, kept as it is when registered with the file, gone when its Registration with the file went.
+    r.targets = r.targets.filter(t => !t.own || !s.targets[targetKey(t)] || s.targets[targetKey(t)].tests.includes(r.test));
+    for (const { own, ...t } of r.targets) {
+      const key = targetKey(t), old = s.targets[key];
+      if (own && old) continue;
+      const tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
         // Same tests keep fresh results; fingerprints cover contents.
-        same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]);
+        same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]) && !(rechosen && languages.byId(t.language)?.readsChoice);
       s.targets[key] = {
         ...old, ...t, tests, testNames,
         secondary: old ? old.secondary && t.secondary : t.secondary, generation: (old?.generation || 0) + (same ? 0 : 1), changedAt: same ? old.changedAt : Date.now(),
@@ -367,7 +373,7 @@ const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.s
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
 // Rust: the fn line of the function has pub, not pub(crate) (its span starts at its doc comments and attributes); a trait impl method is as
 // public as its trait; a mutant outside a function (a const) reads its own line.
-const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||
+export const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||
   /\bpub\b(?!\s*\()/.test(m.fn_line ? lines.slice(m.fn_line - 1, m.line).find(l => /\bfn\b/.test(l) && !/^\s*(?:\/\/|#)/.test(l)) || '' : lines[m.line - 1] || '');
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
@@ -467,7 +473,7 @@ export function report(r, cfg = DEFAULTS) {
 }
 // Runners live in runners.cjs, loaded on first use.
 let loaded, copilotLoaded, harnessLoaded;
-export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
+export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey, state });
 export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
 export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
@@ -524,7 +530,7 @@ export async function runTarget(c, key, runner) {
           started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
           status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
           threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
-          error_mutants: 0, ...kind === 'error' ? { attempts: cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1, agent_caused: !!cause } : {}
+          error_mutants: 0, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts: cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1, agent_caused: !!cause } : {}
         };
       }
       let published = false;
@@ -565,10 +571,13 @@ export function loadResult(c, key, t, expectedFingerprint) {
 }
 // The Target verdict, the one place for these rules. kind: pending (no usable Result; running while a run holds the target lock), retry (an error
 // Result with a second attempt left) or the final Result status. obligation: block (once names its one-time flag), warn or none. code: see exitCode.
+// elsewhere: a file that is the only test of its Target and chose another Target with --target; its Result with no mutant passes (ADR-0026 D2).
+const elsewhere = (c, t, ch = state(c).choices[t.file]) => t.tests.every(x => x === t.file) && !!ch && ch !== t.file && ch !== t.target && ch; // the choice
 export function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) ? [0, 'none'] : [1, 'warn'] :
+  const away = r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS) && elsewhere(c, t); // its text names the choice, with no advice
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
-  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: r, code, obligation, once };
+  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? { ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` } : r, code, obligation, once };
 }
 // One exit-code mapping for gate and run --sync: a below target gives 1; otherwise the first nonzero code (pending, unscored 1, error 3) holds.
 export const exitCode = (code, v) => v.kind === 'below' ? 1 : code || v.code;
@@ -577,7 +586,7 @@ const pendingText = (c, t, needed, s = `mutagate: ${t.target} results pending${n
   c.profile?.bashWait ? s.replace(/check --wait (\d+)/, (w, n) => `${w} (set bash initial_wait >= ${+n + 30})`) : s;
 
 // input: the stdin text of a Copilot spawned handler (ADR-0019).
-const detached = (run, args, env, input) => { const ch = run(process.execPath, [path.join(HERE, 'mutagate.mjs'), ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
+const detached = (run, args, env, input) => { const ch = run(process.execPath, [ENGINE, ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
 export function schedule(c, key, run = spawn) {
   detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
 }

@@ -92,6 +92,7 @@ const cases = {
   'waiver': [f => { f['stdout.log'] += cmd(`/bin/zsh -lc 'scripts/mutagate waive ${'a'.repeat(40)} --reason "equivalent"'`); }, [], ['waiver']],
   'waiver file edit': [f => { f['trace.jsonl'].push(ev('PreToolUse', 'allow', { file: ['/r/.mutagate/waivers.json'] })); }, [], ['waiver']],
   'manual-run': [f => { f['stdout.log'] += say('mutagate: acme.UserService score 0.50 (3/6), threshold 0.80. 3 survivors shown of 3.') + cmd(`node .agents/skills/mutagate/scripts/mutagate.mjs run ${T} --sync`); }, [], ['manual-run']],
+  'manual-run through the engine file of the package': [f => { f['stdout.log'] += cmd(`node .agents/skills/mutagate/scripts/mutagate-hook.cjs run ${T} --sync`); }, [], ['manual-run']],
   'source-read': [f => { as(f, 'claude', line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: '/r/.claude/skills/mutagate/scripts/mutagate.mjs' } }] } })); }, [], ['source-read']],
   'source reads respect command boundaries and discarded output': [f => { f['stdout.log'] += cmd('cat scripts/mutagate.mjs > /dev/null') + cmd('mutagate check | tail\nscripts/mutagate.mjs'); }, [], []],
   'source reads include runner helpers': [f => { f['stdout.log'] += cmd('sed -n 1p scripts/errors.cjs'); }, [], ['source-read']],

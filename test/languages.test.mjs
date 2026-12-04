@@ -332,6 +332,27 @@ test('resolve: a Rust test with no name match is unresolved with the source file
   assert.deepEqual(resolve(lone, 'tests/cli.rs').targets.map(x => x.file), ['src/main.rs']);
 });
 
+test('B1: named tells a Rust name match (stem, prefix) from the one source file of the crate and from src/tests.rs to the crate root', () => {
+  // src/calc.rs dropped, as when the test-code check misses a shape: tests/calc.rs gets src/lib.rs as the one source file of the crate.
+  const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n#[cfg(test)]\nmod tests;\n', 'tests/calc.rs': '', 'src/tests.rs': ''};
+  assert.deepEqual(resolve(repo, 'tests/calc.rs').targets.map(x => x.file), ['src/lib.rs']);
+  assert.equal(languages.named('tests/calc.rs', 'src/lib.rs'), false, 'the one source file of the crate');
+  assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/lib.rs']);
+  assert.equal(languages.named('src/tests.rs', 'src/lib.rs'), false, 'src/tests.rs to the crate root');
+  for (const [test, target] of [['tests/calc.rs', 'src/calc.rs'], ['tests/calc_edges.rs', 'src/calc.rs'], ['tests/shape_test.rs', 'src/shape/mod.rs'], ['src/net/tests.rs', 'src/net.rs'],
+    ['tests/calc/main.rs', 'src/calc.rs'], ['tests/lib.rs', 'src/lib.rs']]) assert.equal(languages.named(test, target), true, `${test} names ${target}`);
+});
+
+test('B1: a new --target choice of a registered Rust Target runs it again (its Runner reads the choice); a Python Target keeps its generation', async t => {
+  const gen = async (c, test, target, explicit) => { await m.register(c, test, explicit); return Object.values(m.state(c).targets).find(x => x.target === target).generation; };
+  const r = rustRepo(t);
+  r.put('src/lib.rs', 'pub mod calc;\n'); r.put('tests/calc.rs', '#[test]\nfn t() {}\n');
+  assert.deepEqual([await gen(r.c, 'tests/calc.rs', 'src/lib.rs'), await gen(r.c, 'tests/calc.rs', 'src/lib.rs', 'src/lib.rs'), await gen(r.c, 'tests/calc.rs', 'src/lib.rs', 'src/lib.rs')], [1, 2, 2]);
+  const p = fixture(t);
+  p.put('src/app.py', 'X = 1\n'); p.put('tests/test_app.py', 'def test_x(): pass\n');
+  assert.deepEqual([await gen(p.c, 'tests/test_app.py', 'src/app.py'), await gen(p.c, 'tests/test_app.py', 'src/app.py', 'src/app.py')], [1, 1]);
+});
+
 test('resolve: Rust locality is the module root (local "module"), not the package clause that pkg reads', () => {
   // A raw string line "package util" gives pkg a package; with locality from pkg, a/src/util.rs would not be local to a/tests/util.rs.
   const repo = {'Cargo.toml': '[workspace]', 'a/Cargo.toml': '', 'a/src/util.rs': 'const S: &str = r"\npackage util\n";', 'b/Cargo.toml': '', 'b/src/util.rs': '', 'a/tests/util.rs': '',
@@ -366,8 +387,19 @@ test('resolve: a Rust file with only test code is no Target and no candidate for
   const repo = {...TEST_MOD, 'src/checks.rs': ONLY, 'tests/checks.rs': '#[test]\nfn t() {}\n'};
   assert.deepEqual(resolve(repo, 'tests/checks.rs'), {candidates: ['src/lib.rs', 'src/calc.rs']}, 'no name match on src/checks.rs');
   assert.deepEqual(resolve(repo, 'tests/edge.rs'), {candidates: ['src/lib.rs', 'src/calc.rs']}, 'not in the candidate list');
-  assert.deepEqual(resolve(repo, 'tests/checks.rs', {chosen: 'src/foo_test.rs'}), {unmatched: true}, 'not an explicit choice');
+  // H7: the user chose it; a miss of the text check is no dead end (the Runner tells a file with only test code).
+  assert.deepEqual(resolve(repo, 'tests/checks.rs', {chosen: 'src/foo_test.rs'}).targets.map(x => x.file), ['src/foo_test.rs'], 'an explicit choice takes it');
+  assert.deepEqual(resolve(repo, 'tests/checks.rs', {chosen: 'tests/checks.rs'}), {unmatched: true}, 'never a file of a test glob');
   assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub fn f() {}\n#[cfg(test)]\nmod foo_test;\n', 'src/foo_test.rs': ONLY}, 'tests/x.rs').targets.map(x => x.file), ['src/lib.rs'], 'a crate with one source file');
+});
+
+test('H7: code after an attribute or a block comment on its line is code, a use in a block comment swallows nothing; attributes and comments alone are no code', () => {
+  const tests = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {\n        let _ = super::add(1, 2);\n    }\n}\n';
+  for (const code of ['#[inline] pub fn add(a: i32, b: i32) -> i32 { a + b }\n', '#[derive(Debug)] pub struct P(i32);\n', '/* c */ pub fn f() {}\n', '#[macro_export] macro_rules! add { ($a:expr) => { $a } }\n',
+    '/*\nuse this module to add numbers\n*/\npub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n', 'pub fn bump(x: &mut i32) {\n    *x += 1;\n}\n', '#[cfg_attr(a, b[c])] /* x */ pub const A: i32 = 1;\n'])
+    assert.equal(languages.testCode('src/calc.rs', code + tests), false, code);
+  for (const head of ['#![allow(dead_code)]\n', '#[allow(unused)] // why\n', '/* a\n * b */\n', '/// doc\n#[doc = "x ] y"]\n', '#[derive(\n'])
+    assert.equal(languages.testCode('src/calc.rs', head + tests), true, head);
 });
 
 test('a Rust file is all test code also with a use over several lines (rustfmt) or #![cfg(test)] above its first item', () => {
@@ -382,6 +414,128 @@ test('a Rust file is all test code also with a use over several lines (rustfmt) 
   assert.ok(languages.testCode('src/fx.rs', header), 'a /* */ header and a #![..] over several lines');
   const repo = {...TEST_MOD, 'src/checks.rs': multi, 'src/inner.rs': inner, 'tests/checks.rs': '', 'tests/inner.rs': ''};
   for (const test of ['tests/checks.rs', 'tests/inner.rs']) assert.deepEqual(resolve(repo, test), {candidates: ['src/lib.rs', 'src/calc.rs']}, test);
+});
+
+test('A1, A2: the #![cfg(test)] head check is linear, and a comment that names #![cfg(test)] is no attribute', () => {
+  const links = Array.from({length: 40}, (_, i) => `//! [l${i}]: https://docs.rs/x/${i}`).join('\n'), banner = '/'.repeat(60) + '\n// x\n' + '/'.repeat(60);
+  const head = links + '\n' + banner + '\n', body = 'pub mod a;\npub fn f() -> i32 { 1 }\n', start = performance.now();
+  assert.deepEqual(languages.inline('src/lib.rs', head + body), []);
+  assert.deepEqual(languages.inline('src/lib.rs', head + '#![cfg(test)]\n' + body), [[1, 47]]);
+  assert.ok(performance.now() - start < 200, 'no backtracking over the // runs of the head');
+  assert.deepEqual(languages.inline('src/a.rs', '﻿// MIT\r\n\r\n#![cfg(test)]\r\nfn h() {}\r\n'), [[1, 5]], 'a BOM and CRLF');
+  assert.deepEqual(languages.inline('src/a.rs', '/* open\n#![cfg(test)]\n'), [], 'an unterminated /* ends the head');
+  const mention = '//! Price rules. Unlike a `#![cfg(test)]` helper file, this module ships.\npub fn eligible(age: u32) -> bool { age >= 18 }\n';
+  assert.deepEqual([languages.inline('src/calc.rs', mention), languages.inline('src/calc.rs', '/* #![cfg(test)] */\n' + body)], [[], []]);
+  assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n', 'src/calc.rs': mention, 'tests/calc.rs': ''}, 'tests/calc.rs').targets.map(x => x.file), ['src/calc.rs']);
+});
+
+test('A1: inline and testCode stay fast on a 5,000-line file with long comment lines, nested generics and unbalanced braces', () => {
+  const lines = Array.from({length: 5000}, (_, i) => i % 5 === 0 ? '// ' + 'see https://x.io/a//b '.repeat(40) : i % 5 === 1 ? `fn f${i}<T: Into<Vec<Option<Box<dyn Fn(&str) -> Result<T, E>>>>>>(x: T) -> T {` :
+    i % 5 === 2 ? `    let s = "{{{ \\" ${'"'.repeat(i % 7)} '{'; // }}} //` : i % 5 === 3 ? (i % 1000 === 3 ? '#[test]' : '    x') : '/* { */ } {'), src = '#![allow(x)]\n' + lines.join('\n'), start = performance.now();
+  assert.ok(languages.inline('src/big.rs', src).length > 0);
+  assert.equal(languages.testCode('src/big.rs', src), false);
+  assert.ok(performance.now() - start < 200, `${performance.now() - start} ms`);
+});
+
+test('A7: a use declaration ends at the first ; of its line outside a comment; code after it is code', () => {
+  const t = '\n#[test]\nfn t() {}\nconst X: i32 = 1;\n';
+  assert.equal(languages.testCode('src/a.rs', 'use a::b; pub fn p() -> i32 {\n    1\n}' + t), false, 'code after the ; on the use line');
+  assert.equal(languages.testCode('src/a.rs', 'use x; /* c */' + t), false, 'a comment after the ; does not keep the use open');
+  assert.equal(languages.testCode('src/a.rs', 'use x; /* c */\n#[test]\nfn t() {}\n'), true);
+  assert.equal(languages.testCode('src/a.rs', 'use a::b; pub fn p() -> i32 { 1 }\n#[test]\nfn t() {}\n'), false, 'code after the ; on a one-line use');
+  assert.equal(languages.testCode('src/a.rs', 'use super::*; use x::y;\n#[test]\nfn t() {}\n'), true, 'two uses on one line');
+  assert.equal(languages.testCode('src/a.rs', 'use a; pub use b::{\n    c,\n};\n#[test]\nfn t() {}\n'), true, 'a second use that goes on to the next lines');
+});
+
+test('a nested /* */ comment in the head, or a cfg(test) item that does not end (a brace miscount or a /* */ comment), makes no production code test code', () => {
+  const body = 'pub fn eligible(age: u32) -> bool { age >= 18 }\npub fn double(x: i32) -> i32 { x * 2 }\n';
+  const nested = '/* Notes: /* nested */\n#![cfg(test)] is not used here */\n' + body;
+  const raw = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn label() { assert_eq!(super::label(), r#"say "hi{"#); }\n}\n\npub fn label() -> &\'static str { "say \\"hi{" }\n' + body;
+  const commented = '/* old tests, kept for reference:\n#[cfg(test)]\nmod old {\n    fn helper() {\n*/\n' + body;
+  for (const src of [nested, raw, commented]) {
+    assert.deepEqual([languages.inline('src/calc.rs', src), languages.testCode('src/calc.rs', src)], [[], false], src);
+    assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n', 'src/calc.rs': src, 'tests/calc.rs': ''}, 'tests/calc.rs').targets.map(x => x.file), ['src/calc.rs']);
+  }
+  assert.deepEqual(languages.inline('src/a.rs', '/* a /* b */ c */\n#![cfg(test)]\nfn h() {}\n'), [[1, 4]], '#![cfg(test)] below a nested comment');
+  assert.deepEqual(languages.inline('src/a.rs', '#[test]\nfn t() { let p = "/x"; let c = \'/\'; /* } */ if p {\n    }\n}\npub fn f() {}\n'), [[1, 4]], 'a / in a string or char, a } in a /* */');
+});
+
+test('mods: the mod x; declarations of a Rust file outside its test code, also with a raw identifier and over more than one line', () => {
+  const src = 'pub mod a;\n#[path = "x.rs"] pub mod r#type;\npub(crate) mod\n    b\n    ;\nmod /* c */ c; mod d {\n}\npub mod e\n{\n}\nmod\n\n// f\nf;\nmod g // no ;\nfn h() {}\n#[cfg(test)]\nmod tests;\n';
+  assert.deepEqual(languages.mods('src/a.rs', src), ['a', 'type', 'b', 'c', 'f']);
+  assert.deepEqual(languages.mods('src/a.rs', src.replaceAll('\n', '\r\n')), ['a', 'type', 'b', 'c', 'f'], 'CRLF');
+});
+
+test('A6: src/tests.rs goes to the one of src/lib.rs and src/main.rs that declares mod tests;, else it is unresolved', () => {
+  const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub fn l(a: i32) -> i32 { a + 1 }\n', 'src/main.rs': 'fn m(a: i32) -> i32 { a * 2 }\nfn main() {}\n#[cfg(test)]\nmod tests;\n', 'src/tests.rs': 'use super::*;\n#[test]\nfn t() {}\n'};
+  assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/main.rs']);
+  assert.deepEqual(resolve({...repo, 'src/main.rs': repo['src/main.rs'].replaceAll('\n', '\r\n')}, 'src/tests.rs').targets.map(x => x.file), ['src/main.rs'], 'CRLF');
+  assert.deepEqual(resolve({...repo, 'src/main.rs': 'fn main() {}\n'}, 'src/tests.rs'), {candidates: ['src/lib.rs', 'src/main.rs']}, 'neither declares it');
+  assert.deepEqual(resolve({...repo, 'src/lib.rs': 'pub fn l() {}\n#[cfg(test)] mod tests;\n'}, 'src/tests.rs'), {candidates: ['src/lib.rs', 'src/main.rs']}, 'both declare it');
+});
+
+test('the Rust test-code checks stay linear: many #[ in a test item, many ranges, a long line with an unterminated string', () => {
+  const time = f => { const start = performance.now(); f(); return performance.now() - start; };
+  const hashes = '#[cfg(test)]\nmod t {\n' + '#['.repeat(50000) + '\n}\n', tests = Array.from({length: 20000}, (_, i) => `#[test]\nfn t${i}() {\n}`).join('\n');
+  const quotes = '#[cfg(test)]\nmod t {\n    let s = "' + '\\"'.repeat(30000) + '\n}\n';
+  // JSON in a string literal that goes on after the line-end \ (also with CRLF): no " may scan to the line end and fail.
+  const json = eol => 'pub fn f() -> &\'static str {\n    "' + '{\\"key\\": \\"value\\"}, '.repeat(10000) + '\\' + eol + '\n    "\n}\n';
+  for (const [name, f] of [['ownTests', () => languages.ownTests('src/a.rs', hashes)], ['testOnly', () => languages.testCode('src/a.rs', tests)], ['inline', () => languages.inline('src/a.rs', quotes)],
+    ['inline, JSON line', () => languages.inline('src/a.rs', json(''))], ['inline, JSON line, CRLF', () => languages.inline('src/a.rs', json('\r'))],
+    // src/tests.rs with src/lib.rs and src/main.rs reads both for mod tests;: no line start may scan past its line end
+    ['stem, 60 KB of newlines', () => languages.PROFILES.rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => '\n'.repeat(60000))]]) {
+    const ms = time(f);
+    assert.ok(ms < 200, `${name}: ${ms} ms`);
+  }
+});
+
+// H10: every function that reads Rust file text or cargo output, on adversarial inputs of about 300 KB. Each pair ends under a bound that a slow
+// CI runner keeps (measured: under 50 ms each); a slower than linear pattern takes seconds here. A new pattern on such text gets a row.
+test('H10: the Rust text and cargo output scans stay linear on adversarial inputs: each function and input pair ends in 400 ms', () => {
+  const N = 300000, rep = (s, n = N) => s.repeat(Math.ceil(n / s.length)).slice(0, n), lines = n => Array.from({length: n}, (_, i) => `#[test]\nfn t${i}() {\n}`).join('\n');
+  const inputs = {
+    'one line of \\" that ends in \\': '    let s = "' + rep('\\"') + '\\', 'the same with CRLF': '    let s = "' + rep('\\"') + '\\\r\n}\n', 'quotes': rep('"'), 'quote and \\': rep('"\\'),
+    'newlines': rep('\n'), 'CRLF': rep('\r\n'), 'a constant table with no /': 'pub const T: [u32; 9] = [\n' + rep('    1, 2, 3, 4, 5, 6, 7, 8, 9,\n') + '];\n',
+    '#[ with no ]': rep('#['), '#[ lines in a test item': '#[cfg(test)]\nmod t {\n' + rep('#[a\n') + '}\n', '#![ with no ]': '#![' + rep('a'),
+    'braces on one line': '#[cfg(test)]\nmod t ' + rep('{'), 'brace pairs on one line': '#[cfg(test)]\n' + rep('{}'), 'closing braces': '#[test]\n' + rep('}\n'),
+    '// runs and URLs in the head': rep('//// see https://example.com/a//b ///\n') + '#![cfg(test)]\n', 'slashes': rep('/'), 'unterminated /*': '/*' + rep('a'), '/* runs': rep('/*'), '/* lines': rep('/*\n'),
+    'nested /* /* */': rep('/* /* */\n'), '*/ runs': rep('*/'), '20,000 three-line tests': lines(20000), 'tests then an open one': lines(15000) + '\n#[test]\nfn b() {\n',
+    'a long use list': 'use a::{\n' + rep('    b,\n') + '};\n', 'use lines': rep('use a::b;\n'), 'use; on one line': rep('use a;'), 'pub( with no )': 'pub(' + rep('a'),
+    'mod and spaces': rep('mod' + ' '.repeat(500) + '\n'), 'mod names with no ;': rep('mod ' + 'a'.repeat(500) + '\n'), 'a line of spaces': ' '.repeat(N), 'spaces then x': rep(' ') + 'x',
+    'chars and lifetimes': rep("'a' &'b x '\\'' "), 'pub and spaces': rep('pub' + ' '.repeat(200) + '\n'), 'fn lines': rep('pub fn f() {\n'),
+    'error --> lines': 'error\n' + rep('  --> src/a.rs:1:1\n'), '--> with colons': 'error\n --> ' + rep(':1'), 'FAILED lines': rep('test a::b ... FAILED\n'), 'test ... dots': rep('test a ... ... ... \n'), 'ERROR then spaces': rep('ERROR' + ' '.repeat(100) + '\n'),
+    '[ and spaces lines': rep(' [' + ' '.repeat(100) + '\n'), 'blank lines with spaces': rep('  \n'), 'import lines': rep('import a.b\n'), 'from and spaces lines': rep('from' + ' '.repeat(100) + '\n'), 'func and spaces lines': rep('func' + ' '.repeat(100) + '\n'),
+    // mod x; over more lines: the open end of a line goes on with the next line that is not blank
+    'mod lines': rep('pub mod\n'), 'mod r# lines': rep('mod r#\n'), 'mod and name lines': rep('mod\n    a\n'), 'mod, blank lines, then a name': 'mod' + rep('\n', N - 10) + '\n  a;\n',
+    'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2)
+  };
+  // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
+  for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
+  const rust = languages.PROFILES.rust, {cargoCause, cargoLocated, cargoPackage, goTests} = m.runners();
+  const fns = {
+    inline: s => languages.inline('src/a.rs', s), testCode: s => languages.testCode('src/a.rs', s), 'testOnly, no range': s => languages.testOnly(s, []),
+    'testOnly, all lines': s => languages.testOnly(s, [[1, s.split('\n').length]]), ownTests: s => languages.ownTests('src/a.rs', s),
+    strip: s => { const st = {d: 0}; for (const l of s.split('\n')) languages.strip(l, st); return languages.strip(s, {d: 0}); }, mods: s => languages.mods('src/a.rs', s),
+    'stem of src/tests.rs': s => rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => s), named: s => languages.named('tests/' + s + '.rs', 'src/' + s + '.rs'),
+    rustPublic: s => { const l = s.split('\n'); return m.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
+    cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage,
+    // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
+    pkg: languages.pkg, importsOf: languages.importsOf, goTests
+  };
+  const slow = [];
+  for (const [fn, f] of Object.entries(fns)) for (const [name, s] of Object.entries(inputs)) {
+    const start = performance.now(); f(s); const ms = performance.now() - start;
+    if (ms > 400) slow.push(`${fn} on ${name} (${s.length} B): ${ms.toFixed(0)} ms`);
+  }
+  assert.deepEqual(slow, []);
+});
+
+test('A6: a crate-root src/tests.rs belongs to src/lib.rs, else to src/main.rs', () => {
+  const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub fn f() {}\n#[cfg(test)]\nmod tests;\n', 'src/main.rs': 'fn main() {}\n', 'src/util.rs': '', 'src/tests.rs': '#[test]\nfn t() {}\n'};
+  assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/lib.rs']);
+  const {['src/lib.rs']: _, ...bin} = repo;
+  assert.deepEqual(resolve(bin, 'src/tests.rs').targets.map(x => x.file), ['src/main.rs']);
+  assert.deepEqual(resolve({...repo, 'b/Cargo.toml': '', 'b/src/lib.rs': '', 'b/src/tests.rs': ''}, 'b/src/tests.rs', {module: 'b'}).targets.map(x => x.file), ['b/src/lib.rs']);
 });
 
 test('G7: a bare mod or use declaration under #[cfg(test)] makes no own test, but it is test code', async t => {
@@ -404,9 +558,20 @@ test('G3: Rust resolution reads only the candidates of the crate of the test and
   repo['crates/c0/tests/calc.rs'] = '#[test]\nfn t() {}\n';
   const reads = [], at = (more = {}) => { reads.length = 0; return languages.resolve({test: 'crates/c0/tests/calc.rs', files: Object.keys(repo), read: f => { reads.push(f); return repo[f] ?? ''; }, config: {}, module: 'crates/c0', ...more}); };
   assert.deepEqual(at().targets.map(x => x.file), ['crates/c0/src/calc.rs']);
-  assert.deepEqual(reads.sort(), ['crates/c0/src/calc.rs', 'crates/c0/src/lib.rs', 'crates/c0/src/m0.rs', 'crates/c0/tests/calc.rs']);
+  assert.deepEqual(reads.sort(), ['crates/c0/src/calc.rs', 'crates/c0/tests/calc.rs'], 'A3: only the name match');
   assert.deepEqual(at({chosen: 'crates/c9/src/calc.rs'}).targets.map(x => x.file), ['crates/c9/src/calc.rs']);
-  assert.ok(reads.includes('crates/c9/src/calc.rs') && reads.length === 5, reads.join());
+  assert.deepEqual(reads.sort(), ['crates/c0/src/calc.rs', 'crates/c0/tests/calc.rs', 'crates/c9/src/calc.rs']);
+});
+
+test('A3: in a large crate a Rust test reads only the files that resolution needs: the name match, else as many as the candidate list', () => {
+  const repo = {'Cargo.toml': '', 'tests/calc.rs': '#[test]\nfn t() {}\n', 'tests/zzz.rs': '', 'src/calc.rs': 'pub fn f() {}\n', 'src/a_test.rs': '#[test]\nfn t() {}\n'};
+  for (let i = 0; i < 3000; i++) repo[`src/m${i}.rs`] = 'pub fn f() {}\n';
+  const reads = [], at = test => { reads.length = 0; return languages.resolve({test, files: Object.keys(repo), read: f => { reads.push(f); return repo[f] ?? ''; }, config: {}}); };
+  assert.deepEqual(at('tests/calc.rs').targets.map(x => x.file), ['src/calc.rs']);
+  assert.equal(reads.length, 2, reads.join());
+  const r = at('tests/zzz.rs');
+  assert.deepEqual([r.candidates.length, r.candidates.includes('src/a_test.rs')], [10, false], 'a test-only file is no candidate');
+  assert.equal(reads.length, 12, 'the test and the files up to the tenth candidate (one is test-only)');
 });
 
 test('resolve: a Rust name match in another crate is dropped: the test is unresolved with the files of its own crate', () => {
@@ -549,11 +714,13 @@ test('mutagate run src/foo.rs registers a Rust file with inline tests without th
   assert.deepEqual([off.status, JSON.parse(off.stdout).status], [0, 'disabled'], off.stderr);
 });
 
-test('G6: an explicit Target for a file with inline tests removes its Registration with itself; status and check follow the chosen Target only', async t => {
+test('G6: an explicit Target for a file with inline tests removes its Registration with itself only when its own Target has other tests and a usable Result with no mutant', async t => {
+  const none = async () => ({raw: []}), own = async (c, runner = none) => m.runTarget(c, Object.keys(m.state(c).targets).find(k => m.state(c).targets[k].file === 'src/lib.rs'), runner);
   const {c, put} = rustRepo(t);
   put('src/lib.rs', LIB); put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n'); put('tests/lib.rs', '#[test]\nfn t() {}\n');
   await m.register(c, 'src/lib.rs');
   await m.register(c, 'tests/lib.rs');
+  await own(c);
   await m.register(c, 'src/lib.rs', 'src/calc.rs');
   const files = () => Object.values(m.state(c).targets).map(x => [x.file, x.tests]).sort();
   assert.deepEqual(files(), [['src/calc.rs', ['src/lib.rs']], ['src/lib.rs', ['tests/lib.rs']]], 'src/lib.rs keeps the Registration of tests/lib.rs');
@@ -562,10 +729,90 @@ test('G6: an explicit Target for a file with inline tests removes its Registrati
   const {c: d, put: p2} = rustRepo(t);
   p2('src/lib.rs', LIB); p2('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n');
   await m.register(d, 'src/lib.rs');
+  const empty = async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); }, codes = (x, k) => (({code, obligation}) => [code, obligation])(m.verdict(x, k, m.state(x).targets[k]));
+  await own(d, empty);
+  const key = Object.keys(m.state(d).targets).find(k => m.state(d).targets[k].file === 'src/lib.rs');
+  assert.deepEqual(codes(d, key), [1, 'warn'], 'no choice yet: unscored');
   await m.register(d, 'src/lib.rs', 'src/calc.rs');
-  assert.deepEqual(JSON.parse(m.status(d, true)).map(x => [x.file, x.tests]), [['src/calc.rs', ['src/lib.rs']]]);
+  const both = [['src/calc.rs', ['src/lib.rs']], ['src/lib.rs', ['src/lib.rs']]], seen = () => JSON.parse(m.status(d, true)).map(x => [x.file, x.tests]).sort();
+  assert.deepEqual(seen(), both, 'its only test: the Registration with itself stays');
+  assert.deepEqual(codes(d, key), [0, 'none'], 'its Result with no mutant passes');
+  // check and status name the choice and give no advice; the Stop hook prints nothing for it.
+  const text = 'src/lib.rs unscored: no mutants to test in src/lib.rs; its tests check src/calc.rs';
+  assert.ok(m.status(d).split('\n').includes(text.replace(' unscored', ': unscored')), m.status(d));
+  assert.ok((await m.gate(d, {runner: none})).report.split('\n').includes('mutagate: ' + text));
+  const stop = await m.gate(d, {hook: true, runner: none});
+  assert.ok(!stop.reason.includes('src/lib.rs') && !stop.block, stop.reason);
   await write(d, 'src/lib.rs');
-  assert.deepEqual(Object.values(m.state(d).targets).map(x => x.file), ['src/calc.rs'], 'a later write keeps the choice');
+  assert.deepEqual(seen(), both, 'a later write keeps the choice and the own Target');
+  await m.register(d, 'src/lib.rs', 'src/lib.rs'); await own(d, empty);
+  assert.deepEqual(codes(d, key), [1, 'warn'], 'the file chose itself: unscored');
+  // Other tests and no Result at the choice: the Registration with itself stays, and its Result with no mutant stays unscored until --target again.
+  const {c: e, put: p3} = rustRepo(t);
+  p3('src/lib.rs', LIB); p3('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n'); p3('tests/lib.rs', '#[test]\nfn t() {}\n');
+  await m.register(e, 'src/lib.rs'); await m.register(e, 'tests/lib.rs'); await m.register(e, 'src/lib.rs', 'src/calc.rs'); await own(e, empty);
+  assert.deepEqual(codes(e, Object.keys(m.state(e).targets).find(k => m.state(e).targets[k].file === 'src/lib.rs')), [1, 'warn'], 'other tests: unscored');
+});
+
+// The hollow flow: weak inline tests, the code made a constant, run, --target to a file with no mutant, the code back; and a facade that
+// gains code. The own Target stays, its Result goes stale, and the run with mutants blocks.
+test('G6: after an explicit Target, an edit that gives the file with inline tests mutants makes its own Target run again and block', async t => {
+  const survivor = {file: 'src/lib.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
+  for (const flow of ['hollow', 'facade']) {
+    const {c, put} = rustRepo(t), tests = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n';
+    put('src/lib.rs', flow === 'hollow' ? 'pub const X: u32 = 1;\n' + tests : 'mod calc;\npub use calc::*;\n' + tests); put('src/calc.rs', 'pub const Y: u32 = 2;\n');
+    await m.register(c, 'src/lib.rs');
+    const key = Object.keys(m.state(c).targets)[0];
+    await m.runTarget(c, key, async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); });
+    await m.register(c, 'src/lib.rs', 'src/calc.rs');
+    put('src/lib.rs', LIB.replace('\n\n#', '\npub fn four(x: u32) -> u32 {\n    x + 4\n}\n\n#'));
+    await write(c, 'src/lib.rs');
+    const v = () => m.verdict(c, key, m.state(c).targets[key]);
+    assert.deepEqual([v().kind, v().obligation], ['pending', 'block'], flow);
+    await m.runTarget(c, key, async () => ({raw: [survivor]}));
+    assert.deepEqual([v().kind, v().obligation], ['below', 'block'], flow);
+  }
+});
+
+// K2: the CLI path, with no hooked write before it. A file with tests of its own that chose another Target stays its own Target.
+test('G6: an explicit or stored choice of another Target keeps a file with tests of its own its own Target: register adds it, and run --sync runs both and folds their exit codes', async t => {
+  const CALC = 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n', files = r => r.targets.map(x => [x.file, x.tests]);
+  const repo = () => { const f = rustRepo(t); f.put('src/lib.rs', 'pub mod calc;\npub mod consts;\n'); f.put('src/calc.rs', CALC); f.put('src/consts.rs', 'pub const MAX: u32 = 10;\n'); return f; };
+  const {c} = repo(), both = [['src/consts.rs', ['src/calc.rs']], ['src/calc.rs', ['src/calc.rs']]];
+  assert.deepEqual(files(await m.register(c, 'src/calc.rs', 'src/consts.rs')), both, 'not yet registered: the chosen Target and the own Target');
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => [x.file, x.tests]), both);
+  assert.deepEqual(files(await m.register(c, 'src/calc.rs')), both, 'the stored choice');
+  assert.deepEqual(files(await m.register(c, 'src/calc.rs', 'src/calc.rs')), [['src/calc.rs', ['src/calc.rs']]], 'the file chose itself');
+  const {c: d, put} = repo(), out = [], keys = ['CLAUDE_PLUGIN_DATA', 'MUTAGATE_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'MUTAGATE_HOOK_SESSION', 'COPILOT_AGENT_SESSION_ID', 'COPILOT_CLI', 'CLAUDE_PROJECT_DIR'], old = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  t.after(() => { for (const k of keys) if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; });
+  for (const k of keys) delete process.env[k];
+  Object.assign(process.env, {CLAUDE_PLUGIN_DATA: d.root, MUTAGATE_SESSION: d.session});
+  put('.mutagate/config.json', JSON.stringify(rust));
+  const survivor = {file: 'src/calc.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
+  t.mock.method(m.runners(), 'cargoRunner', async (_, x) => ({raw: x.file === 'src/calc.rs' ? [survivor] : []}));
+  t.mock.method(console, 'log', s => out.push(s));
+  assert.equal(await m.main(['run', 'src/calc.rs', '--target', 'src/consts.rs', '--sync', '--repo', d.repo]), 1, 'the own Target is below');
+  assert.match(out.join('\n'), /src\/consts\.rs unscored: no mutants to test/);
+  assert.match(out.join('\n'), /src\/calc\.rs score 0\.00 \(0\/1\)/);
+  out.length = 0;
+  assert.equal(await m.main(['run', 'src/calc.rs', '--sync', '--repo', d.repo]), 1, 'the stored choice');
+  assert.match(out.join('\n'), /src\/calc\.rs score 0\.00 \(0\/1\)/);
+});
+
+test('G6: an explicit Target keeps the Registration of a file with itself when its own Target has mutants, no Result yet, a stale Result or another unscored Result', async t => {
+  const survivor = {file: 'src/lib.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
+  const runners = {mutants: async () => ({raw: [survivor]}), 'no Result': null, stale: async () => ({raw: []}), 'budget': async () => { throw Object.assign(Error('mutation run budget exceeded'), {unscored: true}); }};
+  for (const [name, runner] of Object.entries(runners)) {
+    const {c, put} = rustRepo(t);
+    put('src/lib.rs', LIB); put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n');
+    await m.register(c, 'src/lib.rs');
+    const [key] = Object.keys(m.state(c).targets);
+    if (runner) await m.runTarget(c, key, runner);
+    if (name === 'stale') put('src/lib.rs', LIB + 'pub fn g() -> u32 {\n    2\n}\n');
+    await m.register(c, 'src/lib.rs', 'src/calc.rs');
+    assert.deepEqual(Object.values(m.state(c).targets).map(x => [x.file, x.tests]).sort(), [['src/calc.rs', ['src/lib.rs']], ['src/lib.rs', ['src/lib.rs']]], name);
+    if (name === 'mutants') assert.equal(m.verdict(c, key, m.state(c).targets[key]).obligation, 'block', 'the weak own tests still block');
+  }
 });
 
 test('G5: an Edited file that is a test of a Target or holds only test code is no file without a test', async t => {

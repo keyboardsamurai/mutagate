@@ -27,7 +27,7 @@ npm run generate:hooks
 npm test
 npm run test:installer
 npm run test:performance
-d="$(mktemp -d)/pkg" && node test/package.mjs "$d" && MUTAGATE_INSTALL_SOURCE="$d" npm run test:installer   # prints bytes, fails at >= 350 KB; then the install check of the publish job
+d="$(mktemp -d)/pkg" && node test/package.mjs "$d" && MUTAGATE_INSTALL_SOURCE="$d" npm run test:installer   # prints bytes, fails at >= 300 KB; then the install check of the publish job
 # 5. Commit, push, open the pull request.
 git commit -am "mutagate $V"
 git push origin HEAD
@@ -209,6 +209,5 @@ The Claude Code plugin is not on the 1.0 path.
 ## Before 1.0
 
 - **SSH tag signing** ([#60](https://github.com/keyboardsamurai/mutagate/issues/60)). `git config gpg.format ssh && git config user.signingkey ~/.ssh/id_ed25519.pub`, add the key as a signing key on GitHub, then tag with `git tag -s`. Update this doc.
-- **`.cjs`-only package** ([#58](https://github.com/keyboardsamurai/mutagate/issues/58)). Ship `mutagate-hook.cjs` once, hash it in `fingerprint`, and drop `mutagate.mjs` from the package.
 - **Evidence enforcement** ([#59](https://github.com/keyboardsamurai/mutagate/issues/59)). `test/eval.test.mjs` fails a release version whose ✅ cells have a record from another minor line of mutagate or from another harness version than the pin. The record keeps the package digest for audit; the digest is not checked, because each README or runner fix would then cost a full sweep. Run the full sweep on the release candidate, after all other 1.0 work: `npm run eval -- --repeat 2`.
 - **Release candidate tags** ([#60](https://github.com/keyboardsamurai/mutagate/issues/60)). `release.yml` marks only `0.*` as prerelease. A tag with a suffix (`v1.0.0-rc.1`) must be a prerelease too.

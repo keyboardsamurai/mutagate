@@ -120,7 +120,7 @@ async function execute(run,{sweepDir,config,base,pre,secrets,started}){
  const repoDir=runRepo(path.basename(sweepDir),run.name);fs.mkdirSync(path.dirname(repoDir),{recursive:true,mode:0o311});fs.mkdirSync(repoDir,{mode:0o700});
  const repo=fs.realpathSync(repoDir);fs.symlinkSync(repo,path.join(dir,'repo'));
  const own={harness,dir,repo,data:path.join(cacheRoot(base),'repos',hash(repo)),rec:path.join(cacheRoot(base),'recorded'),since:budget.start};started.push(own);
- const cli=path.join(repo,h.skillDir,'scripts/mutagate.mjs'),sh=(exe,args,o={})=>command(exe,args,{cwd:repo,env:base,timeout:stepTimeout(budget),...o});
+ const cli=path.join(repo,h.skillDir,'scripts/mutagate-hook.cjs'),sh=(exe,args,o={})=>command(exe,args,{cwd:repo,env:base,timeout:stepTimeout(budget),...o});
  try{
   seedRepo(task,taskDir,repo);
   const stage=path.join(dir,'stage');packageSkill(stage);
