@@ -370,6 +370,29 @@ test('resolve: a Rust file with only test code is no Target and no candidate for
   assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub fn f() {}\n#[cfg(test)]\nmod foo_test;\n', 'src/foo_test.rs': ONLY}, 'tests/x.rs').targets.map(x => x.file), ['src/lib.rs'], 'a crate with one source file');
 });
 
+test('a Rust file is all test code also with a use over several lines (rustfmt) or #![cfg(test)] above its first item', () => {
+  const multi = 'use crate::calc::{\n    double,\n    eligible,\n};\n\n#[test]\nfn weak4() {\n    let _ = eligible(18);\n}\n';
+  assert.ok(languages.testCode('src/checks.rs', multi), 'a use to its closing ;');
+  assert.ok(!languages.testCode('src/checks.rs', multi.replace('};\n', '};\nfn helper() {}\n')), 'a fn after it is code');
+  const inner = '//! Fixtures.\n#![allow(unused)]\n#![cfg(test)]\n\nconst LIMIT: i32 = 18;\nfn fixture() -> i32 {\n    LIMIT\n}\n';
+  assert.deepEqual(languages.inline('src/inner.rs', inner), [[1, 9]], 'the whole file');
+  assert.ok(languages.testCode('src/inner.rs', inner) && languages.testCode('src/inner.rs', inner + '#[test]\nfn t() {}\n'));
+  assert.deepEqual(languages.inline('src/lib.rs', 'pub fn f() {}\n#![cfg(test)]\n'), [], 'not below an item');
+  const repo = {...TEST_MOD, 'src/checks.rs': multi, 'src/inner.rs': inner, 'tests/checks.rs': '', 'tests/inner.rs': ''};
+  for (const test of ['tests/checks.rs', 'tests/inner.rs']) assert.deepEqual(resolve(repo, test), {candidates: ['src/lib.rs', 'src/calc.rs']}, test);
+});
+
+test('G3: Rust resolution reads only the candidates of the crate of the test and the chosen one, also with a name match in each crate', () => {
+  const repo = {'Cargo.toml': '[workspace]'};
+  for (let i = 0; i < 50; i++) for (const f of ['Cargo.toml', 'src/lib.rs', `src/m${i}.rs`, 'src/calc.rs']) repo[`crates/c${i}/${f}`] = 'pub fn f() {}\n';
+  repo['crates/c0/tests/calc.rs'] = '#[test]\nfn t() {}\n';
+  const reads = [], at = (more = {}) => { reads.length = 0; return languages.resolve({test: 'crates/c0/tests/calc.rs', files: Object.keys(repo), read: f => { reads.push(f); return repo[f] ?? ''; }, config: {}, module: 'crates/c0', ...more}); };
+  assert.deepEqual(at().targets.map(x => x.file), ['crates/c0/src/calc.rs']);
+  assert.deepEqual(reads.sort(), ['crates/c0/src/calc.rs', 'crates/c0/src/lib.rs', 'crates/c0/src/m0.rs', 'crates/c0/tests/calc.rs']);
+  assert.deepEqual(at({chosen: 'crates/c9/src/calc.rs'}).targets.map(x => x.file), ['crates/c9/src/calc.rs']);
+  assert.ok(reads.includes('crates/c9/src/calc.rs') && reads.length === 5, reads.join());
+});
+
 test('resolve: a Rust name match in another crate is dropped: the test is unresolved with the files of its own crate', () => {
   const ws = {'Cargo.toml': '[workspace]', 'crates/core/Cargo.toml': '', 'crates/core/src/lib.rs': '', 'crates/core/src/calc.rs': '', 'crates/itests/Cargo.toml': '',
     'crates/itests/src/lib.rs': '', 'crates/itests/tests/calc.rs': '', 'crates/itests/tests/calc_edges.rs': ''}, at = {module: 'crates/itests'};

@@ -405,7 +405,16 @@ function parseCargo(outcomes, listed, repo, ws) {
   return [...raw, ...(listed || []).filter(m => !seen.has(m.name)).map(m => mutant(m, 'PENDING'))];
 }
 async function cargoRunner(c, t, dir, opts) {
-  const exe = await tool(c, 'cargo-mutants', toolInstall(c, 'cargo-mutants'), opts), real = p => fs.realpathSync(p), mod = path.resolve(c.repo, t.module || '');
+  // A failed install is an infrastructure error: its log names files of the cargo registry (.../src/main.rs), never a cause.
+  const exe = await tool(c, 'cargo-mutants', toolInstall(c, 'cargo-mutants'), opts).catch(e => { throw Object.assign(e, { infra: true }); });
+  const real = p => fs.realpathSync(p), mod = path.resolve(c.repo, t.module || ''), where = slash(path.relative(c.repo, mod)) || '.';
+  // cargo-mutants mutates the package of the module root (all members for a manifest with no [package]), so the Target file must
+  // be in that package (its nearest Cargo.toml is in the module root): else the score comes from other tests, or 0 mutants.
+  let crate = path.dirname(path.resolve(c.repo, t.file));
+  while (!exists(path.join(crate, 'Cargo.toml')) && path.relative(c.repo, crate) && !path.relative(c.repo, crate).startsWith('..')) crate = path.dirname(crate);
+  if (crate !== mod) throw Object.assign(Error(`cargo-mutants tests the package in ${where}, and ${t.file} is in another package; put the test in the package of its Target`), { unscored: true });
+  const manifest = path.join(mod, 'Cargo.toml');
+  if (exists(manifest) && !/^\s*\[\s*package\s*\]/m.test(readOrEmpty(manifest))) throw Object.assign(Error(`${slash(path.relative(c.repo, manifest))} has no [package], so cargo builds no test there; put the test in the package of its Target`), { unscored: true });
   // No shared target dir: each copy builds in its own target/ (a shared one is slower, and parallel jobs would share it).
   const env = { ...(opts.env || process.env), TMPDIR: path.join(dir, 'tmp'), CARGO_TERM_COLOR: 'never' }; delete env.CARGO_TARGET_DIR; delete env.CARGO_BUILD_TARGET_DIR;
   mkdir(env.TMPDIR);
@@ -438,18 +447,15 @@ async function cargoRunner(c, t, dir, opts) {
   if (outcomes && outcomes.end_time == null) throw Object.assign(Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`), { infra: true });
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
   if (raw.length) return { raw };
-  // 0 mutants: a pass only when the Target file is in the package of the run (its nearest Cargo.toml is in the module root), cargo-mutants
-  // lists no mutant in it at all (else --file missed it: a wrong path is no pass), and it is not its own test (its tests check another file).
-  let crate = path.dirname(path.resolve(c.repo, t.file));
-  while (!exists(path.join(crate, 'Cargo.toml')) && path.relative(c.repo, crate) && !path.relative(c.repo, crate).startsWith('..')) crate = path.dirname(crate);
-  if (crate !== mod) throw Object.assign(Error(`cargo-mutants tests the package in ${slash(path.relative(c.repo, mod)) || '.'}, and ${t.file} is in another package; put the test in the package of its Target`), { unscored: true });
-  const list = await command(exe, ['mutants', '--list', '--json', '--colors', 'never'], { ...opts, cwd: mod, env });
-  const found = JSON.parse(list.output).filter(m => slash(path.relative(repo, path.join(ws, m.file))) === t.file).length;
+  // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file (else --file missed it: a wrong path is no pass), it
+  // visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches), and the file holds no tests (they check other files).
+  const listed = async arg => JSON.parse((await command(exe, ['mutants', arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env })).output).map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path))));
+  const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
-  // A Target file with only test code (a Target stored before it lost its code): no pass for the tests of another file.
-  const L = require('./languages.cjs'), abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '', ranges = L.inline(t.file, src);
-  if (ranges.length && L.testOnly(src, ranges)) throw Object.assign(Error(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${t.tests[0]} --target <file>`), { unscored: true });
-  if (t.tests.includes(t.file)) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${t.file} --target <file>`), { unscored: true });
+  const L = require('./languages.cjs'), abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '';
+  if (L.testCode(t.file, src)) throw Object.assign(Error(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${test} --target <file>`), { unscored: true });
+  if (!(await listed('--list-files')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, or only one under #[cfg(test)]; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
+  if (t.tests.includes(t.file) || L.ownTests(t.file, src).length) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`), { unscored: true });
   return { raw: [] };
 }
 return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoRunner };
