@@ -1,12 +1,14 @@
 # Changelog
 
-All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version can break config or output.
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). From 1.0.0, the stable surface ([ADR-0028](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)) changes only in a major version, and a minor version can add to it; in 0.x, a minor version can still break config or output.
 
 ## [Unreleased]
 
 ### Added
 
 - Rust, experimental and opt-in: name `rust` in `languages` of `.mutagate/config.json`. cargo-mutants 27.1.0 (installed into the tools cache, needs Rust 1.88+) mutates the target file and runs the tests of its package. `tests/<name>.rs` resolves to `src/<name>.rs`, and a file with inline tests is its own test when a write changes its test code. `doctor` checks the Rust toolchain only when the config names `rust` (ADR-0026).
+- `doctor` and `check` name each config key that mutagate does not know, for the project and the user config file: `unknown config key: treshold in <file>`. mutagate ignores the key and applies the rest of the config. Before, it kept the key and said nothing, so a typo had no effect and no message. The exit codes do not change, and hooks say nothing about it (ADR-0028).
+- ADR-0028 states the stable surface from 1.0: what changes only in a major version (config keys and defaults, commands and flags, exit codes, the result format, the waiver file, the files that `install` writes, the entry points) and what can change in a minor version. The README lists the `schema` key and marks `copilotCloud` and Rust as outside it. The usage line of `check` and `doctor` names `--json`.
 
 ### Changed
 
@@ -14,6 +16,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The candidate list of an unresolved JavaScript or TypeScript test also names its sibling `.mjs`, `.cjs`, `.mts`, `.cts`, `.vue` and `.svelte` files. Before, it left them out, although `--target` accepted them.
 - A test file with one of these six extensions resolves by the same naming rule as a `.js` test. For example, `test/FooSpec.mjs` with the test glob `**/*Spec.mjs` now resolves to `lib/Foo.mjs`. Before, it found no target.
 - The package has one engine file, `scripts/mutagate-hook.cjs`, and no `scripts/mutagate.mjs` (266.7 KB, from 348.6 KB; the size limit is 300 KB again). `scripts/mutagate` and `scripts/mutagate.cmd` run it, as the hooks do. Cached Results run again one time, because the Fingerprint now hashes the engine file that runs.
+
+### Removed
+
+- The config key `javaRunner`. Nothing read it, and `"standalone"` was its only valid value. A config that sets it now gets the unknown config key report; before, another value made the config invalid, so mutagate used only the defaults.
 
 ### Fixed
 
