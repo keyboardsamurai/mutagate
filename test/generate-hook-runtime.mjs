@@ -15,7 +15,8 @@ export function hookRuntime() {
   source = source.replace(/^import (.+) from '([^']+)';$/gm, (_, binding, specifier) => `const ${binding} = require('${specifier}');`);
   source = source.replace(/^export (?=(?:async )?function|const)/gm, '');
   source = source.replaceAll('fileURLToPath(import.meta.url)', '__filename').replaceAll('import.meta.url', '__filename');
-  source = source.replace('process.exitCode = await main();', 'main().then(code => { process.exitCode = code; });');
+  // The runtime runs main only when node runs it, not when a file requires it with its path in argv[1] (#58).
+  source = source.replace(/^if \(process\.argv\[1\] && .+\) process\.exitCode = await main\(\);$/m, 'if (require.main === module) main().then(code => { process.exitCode = code; });');
   if (/^import |^export |await main\(\)/m.test(source)) throw Error('Unsupported module syntax in generated hook runtime');
   return source + `module.exports = { ${names.join(', ')} };\n`;
 }

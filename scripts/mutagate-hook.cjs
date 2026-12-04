@@ -1049,5 +1049,5 @@ async function main(argv = process.argv.slice(2)) {
     return e.usage ? 2 : 3;
   }
 }
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === __filename) main().then(code => { process.exitCode = code; });
+if (require.main === module) main().then(code => { process.exitCode = code; });
 module.exports = { glob, VERSION, DEFAULTS, hash, atomic, safePath, parseArgs, cacheRoot, configFor, context, state, updateState, trace, isTest, files, language, RUNNER, moduleRoot, resolveTargets, PATCH_HEADER, extractPaths, fingerprint, targetKey, buildRunning, status, register, junkRule, plainMutation, cliName, NO_MUTANTS, normalize, joinReports, report, runners, copilot, harness, runTarget, loadResult, verdict, exitCode, schedule, schedulePrune, gate, handleHook, detect, hookConfig, install, runHook, main };

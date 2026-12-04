@@ -191,6 +191,11 @@ test('installed hook runtime is generated from the core and used by every instal
   }
 });
 
+test('the hook runtime runs main only when node runs it: a require with the runtime path in argv[1] runs nothing (#58)', () => {
+  const r = spawnSync(process.execPath, ['-e', 'require(process.argv[1])', path.resolve(import.meta.dirname, '../scripts/mutagate-hook.cjs'), 'x'], { encoding: 'utf8' });
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+});
+
 test('hook installation remains idempotent when the package path has no skill name', { skip: process.platform === 'win32' }, async t => {
   const { packageSkill } = await import('./package.mjs');
   const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'package-check-')));
