@@ -44,10 +44,13 @@ function markerInterfaces(code) {
   return names;
 }
 
+// The package clause. The indent is white space of one line: \s after ^ with the m flag crosses line ends, and blank lines then cost quadratic time.
+const PACKAGE = /^[^\S\r\n\u2028\u2029]*package\s+([\w.]+)/m;
+
 function dataClassRule(m, source) {
   if (!m.file.endsWith('.kt') || !/^(?:equals|hashCode|toString|component\d+|copy|copy\$default)$/.test(m.method)) return;
   const code = kotlinCode(source);
-  const pkg = code.match(/^\s*package\s+([\w.]+)/m)?.[1];
+  const pkg = code.match(PACKAGE)?.[1];
   // Only top-level declarations are proven here. Nested/local classes stay
   // eligible until their full JVM owner can be established without ambiguity.
   for (const match of code.matchAll(/\bdata\s+class\s+(\w+)\s*\(/g)) {
@@ -94,7 +97,7 @@ function dataClassRule(m, source) {
 // Top-level declarations compile to the file facade `<package>.<File>Kt`, or the
 // @file:JvmName override. ponytail: @JvmMultifileClass parts are not resolved.
 function facadeClass(file, source) {
-  const pkg = kotlinCode(source).match(/^\s*package\s+([\w.]+)/m)?.[1];
+  const pkg = kotlinCode(source).match(PACKAGE)?.[1];
   const name = source.match(/@file\s*:\s*JvmName\s*\(\s*"([^"]+)"/)?.[1] ||
     file.split(/[\\/]/).pop().replace(/\.kt$/, '').replace(/[^\w$]/g, '_').replace(/^[a-z]/, ch => ch.toUpperCase()) + 'Kt';
   return [pkg, name].filter(Boolean).join('.');
@@ -105,7 +108,7 @@ function continuationRule(m, source) {
   const owner = m.class?.match(/^(.*)\$([A-Za-z_]\w*)\$\d+$/);
   if (!owner || m.line !== 0) return;
   const code = kotlinCode(source);
-  const pkg = code.match(/^\s*package\s+([\w.]+)/m)?.[1];
+  const pkg = code.match(PACKAGE)?.[1];
   const name = owner[1].split('.').at(-1);
   if (owner[1] !== facadeClass(m.file, source) && (owner[1] !== [pkg, name].filter(Boolean).join('.') || !new RegExp('\\bclass\\s+' + name + '\\b').test(code))) return;
   if (!new RegExp('\\bsuspend\\s+fun\\s+' + owner[2] + '\\s*\\(').test(code)) return;
