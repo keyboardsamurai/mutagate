@@ -269,6 +269,24 @@ test('resolve: a Go test targets the lone source file of its package and has no 
     {file: 'mod/only.go', target: 'mod/only.go', language: 'go', module: 'mod', tests: ['mod/thing_test.go'], testNames: ['mod/thing_test.go'], secondary: false}]);
 });
 
+// #83: gomutants runs only the tests of the package of the Target, so a Go name match in another directory is no Target.
+test('resolve: a Go test resolves only to a file of its own directory: a name match in another package is dropped', () => {
+  const go = (repo, test) => { const r = resolve({'go.mod': '', ...repo}, test); return r.targets?.map(x => x.file) ?? r; };
+  // a prefix match (matrix_api -> matrix.go) and an exact match (service -> service.go) in another package: the lone file of the package
+  assert.deepEqual(go({'cmd/matrixd/main.go': 'package main', 'internal/matrix/matrix.go': 'package matrix', 'cmd/matrixd/matrix_api_test.go': 'package main'}, 'cmd/matrixd/matrix_api_test.go'), ['cmd/matrixd/main.go']);
+  assert.deepEqual(go({'cmd/x/main.go': 'package main', 'internal/matrix/service.go': 'package matrix', 'cmd/x/service_test.go': 'package main'}, 'cmd/x/service_test.go'), ['cmd/x/main.go']);
+  // a match in the same directory still wins, also a prefix match over an exact match in another directory
+  assert.deepEqual(go({'cmd/x/main.go': 'package main', 'cmd/x/service.go': 'package main', 'internal/matrix/service.go': 'package matrix', 'cmd/x/service_test.go': 'package main'}, 'cmd/x/service_test.go'), ['cmd/x/service.go']);
+  assert.deepEqual(go({'cmd/x/main.go': 'package main', 'cmd/x/service.go': 'package main', 'internal/api/service_api.go': 'package api', 'cmd/x/service_api_test.go': 'package main'}, 'cmd/x/service_api_test.go'), ['cmd/x/service.go']);
+  // a prefix match of the same package name in another directory does not count either
+  assert.deepEqual(go({'cmd/a/main.go': 'package main', 'cmd/a/util.go': 'package main', 'cmd/b/service.go': 'package main', 'cmd/a/service_api_test.go': 'package main'}, 'cmd/a/service_api_test.go'), {candidates: ['cmd/a/main.go', 'cmd/a/util.go']});
+  // ADR-0010: a test with several source files and no name match in its package stays unresolved, also with a match elsewhere
+  assert.deepEqual(go({'internal/api/controller.go': 'package api', 'internal/api/page.go': 'package api', 'internal/api/api_test.go': 'package api'}, 'internal/api/api_test.go'), {candidates: ['internal/api/controller.go', 'internal/api/page.go']});
+  assert.deepEqual(go({'internal/api/controller.go': 'package api', 'internal/api/page.go': 'package api', 'cmd/api/api.go': 'package main', 'internal/api/api_test.go': 'package api'}, 'internal/api/api_test.go'), {candidates: ['internal/api/controller.go', 'internal/api/page.go']});
+  // --target still takes a file in another directory
+  assert.deepEqual(resolve({'go.mod': '', 'cmd/x/main.go': '', 'internal/matrix/service.go': '', 'cmd/x/service_test.go': ''}, 'cmd/x/service_test.go', {chosen: 'internal/matrix/service.go'}).targets.map(x => x.file), ['internal/matrix/service.go']);
+});
+
 test('resolve: an unresolved C# test lists the production files of every project; exclude drops test project files', () => {
   const repo = {'Acme/Pricing.cs': '', 'Acme/Pricing.Designer.cs': '', 'Other/Thing.cs': '', 'Acme.Tests/Helper.cs': '', 'Acme.Tests/ApiTests.cs': ''};
   assert.deepEqual(resolve(repo, 'Acme.Tests/ApiTests.cs', {exclude: f => f.startsWith('Acme.Tests/')}), {candidates: ['Acme/Pricing.cs', 'Other/Thing.cs']});
@@ -624,7 +642,8 @@ test('resolve: a Rust name match in another crate is dropped: the test is unreso
   assert.deepEqual(resolve(ws, 'crates/itests/tests/calc_edges.rs', at), {candidates: ['crates/itests/src/lib.rs']}, 'by prefix');
   assert.deepEqual(resolve({...ws, 'crates/itests/src/calc.rs': ''}, 'crates/itests/tests/calc.rs', at).targets.map(x => x.file), ['crates/itests/src/calc.rs']);
   assert.deepEqual(resolve(ws, 'crates/itests/tests/calc.rs', {...at, chosen: 'crates/core/src/calc.rs'}).targets.map(x => [x.file, x.module]), [['crates/core/src/calc.rs', 'crates/itests']], 'an explicit choice still holds');
-  assert.deepEqual(resolve({'pkg/a.go': 'package pkg', 'other/a_test.go': 'package other'}, 'other/a_test.go').targets.map(x => x.file), ['pkg/a.go'], 'other languages keep a name match outside their locality');
+  assert.deepEqual(resolve({'pkg/a.py': '', 'other/test_a.py': ''}, 'other/test_a.py').targets.map(x => x.file), ['pkg/a.py'], 'other languages keep a name match outside their locality');
+  assert.deepEqual(resolve({'pkg/a.go': 'package pkg', 'other/a_test.go': 'package other'}, 'other/a_test.go'), {candidates: []}, 'except Go (#83)');
 });
 
 test('D2: a write to a Rust file with only test code registers no Target of its own; it gives the target-unresolved hint', async t => {

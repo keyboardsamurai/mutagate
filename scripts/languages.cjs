@@ -32,7 +32,8 @@
 //                  the Repo file list): which candidates count as local to the test
 //   unresolved     (main, source, siblings) => the candidates listed when no Target resolves; siblings are the candidates
 //                  in the directory of the test, or in its module for local 'module'
-//   packageScoped  true when a lone source file of the siblings is the Target
+//   packageScoped  true when a lone source file of the siblings is the Target; with local 'directory', a name match in another
+//                  directory is no Target
 //   secondary      false when a test has no Secondary targets
 //   imports        optional (spec, file, test) => true when an import spec of the test names the file
 //   testName       (test, source) => the test name that the Runner gets
@@ -288,10 +289,13 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   const alongside = x => posix.dirname(x.file) === dir,
     near = x => pkg(read(x.file)) === pkg(src) && (!module || x.file.startsWith(module + '/')),
     local = { package: near, module: inModule }[r.local] ?? alongside;
-  let primary = own ? r.targets(test, read).map(target => ({ file: test, target })) : main.filter(x => name(x) === stem && ok(x));
-  if (!primary.length && r.guess && stem) primary = main.filter(x => r.guess(stem, name(x)) && ok(x));
+  // The name matches. packageScoped with local 'directory' (Go): only in the directory of the test, as the Runner runs only the
+  // tests of the package of the Target; with none, the lone source file of the package or the candidates follow.
+  const byName = r.packageScoped && r.local === 'directory' ? main.filter(alongside) : main;
+  let primary = own ? r.targets(test, read).map(target => ({ file: test, target })) : byName.filter(x => name(x) === stem && ok(x));
+  if (!primary.length && r.guess && stem) primary = byName.filter(x => r.guess(stem, name(x)) && ok(x));
   // FooSmokeTest -> Foo: longest local prefix.
-  const pre = !primary.length && main.filter(x => r.prefix(stem, name(x)) && ok(x));
+  const pre = !primary.length && byName.filter(x => r.prefix(stem, name(x)) && ok(x));
   if (pre.length) { const set = [local, near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => name(x).length)); primary = set.filter(x => name(x).length === max); }
   // A name match only in another module (crate) is dropped for local 'module': cargo-mutants tests the package of the test.
   const narrowed = primary.filter(local), foreign = r.local === 'module' && primary.length > 0 && !narrowed.length;
