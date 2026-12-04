@@ -232,7 +232,7 @@ function resolveTargets(c, test, explicit) {
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
     message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
 
-  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
+  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve(opts).targets ?? [] : [];
   return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
 }
 const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd

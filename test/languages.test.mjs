@@ -799,6 +799,18 @@ test('G6: an explicit or stored choice of another Target keeps a file with tests
   assert.match(out.join('\n'), /src\/calc\.rs score 0\.00 \(0\/1\)/);
 });
 
+// The own Target comes from the resolution with no choice: a file outside src/ and mainRoots is no candidate for --target.
+test('G6: a file with tests of its own outside the production roots stays its own Target when it chose another Target', t => {
+  const {c, put} = rustRepo(t);
+  put('Cargo.toml', '[package]\nname = "x"\n\n[lib]\npath = "core/lib.rs"\n');
+  put('core/lib.rs', 'pub mod calc;\n#[path = "../src/consts.rs"]\npub mod consts;\n');
+  put('core/calc.rs', 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n');
+  put('src/consts.rs', 'pub const MAX: u32 = 10;\n');
+  const files = r => r.targets.map(x => [x.file, x.tests, x.own ?? false]);
+  assert.deepEqual(files(m.resolveTargets(c, 'core/calc.rs', 'src/consts.rs')), [['src/consts.rs', ['core/calc.rs'], false], ['core/calc.rs', ['core/calc.rs'], true]]);
+  assert.deepEqual(files(m.resolveTargets(c, 'core/calc.rs')), [['core/calc.rs', ['core/calc.rs'], false]], 'no choice');
+});
+
 test('G6: an explicit Target keeps the Registration of a file with itself when its own Target has mutants, no Result yet, a stale Result or another unscored Result', async t => {
   const survivor = {file: 'src/lib.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
   const runners = {mutants: async () => ({raw: [survivor]}), 'no Result': null, stale: async () => ({raw: []}), 'budget': async () => { throw Object.assign(Error('mutation run budget exceeded'), {unscored: true}); }};
