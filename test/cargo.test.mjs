@@ -222,3 +222,10 @@ test('Rust inputs: the module and the workspace manifests, Cargo.lock, .cargo co
   assert.ok(!root.some(f => f.startsWith('crates/')), root.join());
   assert.ok(!m.files(c.repo).some(f => f.includes('mutants.out')));
 });
+
+test('Cargo files count only for a Rust Target: a Python Target keeps a fixture crate and skips the root Cargo files', t => {
+  const { c, put } = fixture(t);
+  const py = ['py/pyproject.toml', 'py/calc.py', 'py/tests/test_calc.py', 'py/tests/fixtures/crate/Cargo.toml', 'py/tests/fixtures/crate/src/lib.rs'];
+  for (const f of [...py, 'py/tests/fixtures/crate/.cargo/config.toml', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']) put(f, 'x');
+  assert.deepEqual(inputFiles(c, { file: 'py/calc.py', tests: ['py/tests/test_calc.py'], language: 'python', module: '' }), [...py].sort());
+});
