@@ -26,8 +26,8 @@ function fixture(t) {
 // A fake cargo (locate-project names <repo>/<ws>/Cargo.toml) and a fake cargo-mutants in the tools dir. A run records its argv, cwd and
 // env, copies the outcome files of a recorded run into <output>/mutants.out, prints the given lines and exits with the given code;
 // `hang` waits for SIGTERM and exits 1 ("ERROR interrupted"), as cargo-mutants does; `hang: 'deaf'` ignores it. --list prints `list`,
-// --list-files the workspace-relative paths `files` (`all` with --no-config).
-function fakeCargo(t, { ws = '', run, code = 0, stdout = '', stderr = '', list = [], files = ['src/lib.rs'], all = files, hang = false } = {}) {
+// --list-files the workspace-relative paths `files` (`all` with --no-config), --list with --no-config prints `listAll`.
+function fakeCargo(t, { ws = '', run, code = 0, stdout = '', stderr = '', list = [], listAll = list, files = ['src/lib.rs'], all = files, hang = false } = {}) {
   const f = fixture(t), { c, put } = f, bin = path.join(c.repo, 'fake-bin'), record = path.join(c.repo, 'calls.jsonl');
   put(path.join(ws, 'Cargo.toml'), ws ? '[workspace]\n' : '[package]\nname = "x"\n\n[workspace]\n'); put('src/lib.rs', 'pub fn a() {}\n');
   put('fake-bin/cargo', `#!${process.execPath}\nconsole.log(${JSON.stringify(path.join(c.repo, ws, 'Cargo.toml'))});`);
@@ -35,7 +35,7 @@ function fakeCargo(t, { ws = '', run, code = 0, stdout = '', stderr = '', list =
   fs.mkdirSync(path.dirname(exe), { recursive: true });
   fs.writeFileSync(exe, `#!${process.execPath}\nconst fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2);
 if(a.includes('--list-files')){console.log(JSON.stringify((a.includes('--no-config')?${JSON.stringify(all)}:${JSON.stringify(files)}).map(p=>({package:'x',path:p}))));return;}
-if(a.includes('--list')){console.log(${JSON.stringify(JSON.stringify(list))});return;} // return, not exit: a list longer than the pipe buffer flushes first
+if(a.includes('--list')){console.log(a.includes('--no-config')?${JSON.stringify(JSON.stringify(listAll))}:${JSON.stringify(JSON.stringify(list))});return;} // return, not exit: a list longer than the pipe buffer flushes first
 fs.appendFileSync(${JSON.stringify(record)},JSON.stringify({argv:a,cwd:process.cwd(),TMPDIR:process.env.TMPDIR,target:process.env.CARGO_TARGET_DIR??null})+'\\n');
 const out=path.join(a[a.indexOf('--output')+1],'mutants.out');fs.mkdirSync(out,{recursive:true});
 for(const f of ['outcomes','mutants']){const p=path.join(${JSON.stringify(RECORDED)},${JSON.stringify(run || '')},f+'.json');if(${JSON.stringify(!!run)}&&fs.existsSync(p))fs.copyFileSync(p,path.join(out,f+'.json'));}
@@ -278,6 +278,10 @@ test('B1: 0 mutants is no pass for a Target that no test names: the one source f
   assert.deepEqual(await go(of(['tests/lib.rs'])), { raw: [] }, 'named by its stem: a constants-only Target');
   assert.deepEqual(await go(of(['tests/calc.rs', 'tests/lib_edges.rs'])), { raw: [] }, 'one of its tests names it (prefix)');
   assert.deepEqual(await go(lib, { files: [], all: ['src/lib.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
+  // H8: exclude_re drops the mutants of a file that cargo-mutants still visits: the fallback Target stays unscored, and the text names the config.
+  const re = fakeCargo(t, { run: 'file-no-match', listAll: [{ file: 'src/lib.rs' }] }); re.put('src/lib.rs', 'pub fn f() -> u32 {\n    1\n}\n');
+  const e = await re.go(lib).catch(e => e);
+  assert.deepEqual([e.message, e.unscored], ['src/lib.rs has no mutant that .cargo/mutants.toml leaves to test, and tests/calc.rs matches it only as the one source file of its crate; name the file that the tests check with mutagate run tests/calc.rs --target <file>', true]);
 });
 
 test('B2: 0 mutants is no pass for a named Target that only declares modules: the files of its module directory hold the code', { skip: !posix }, async t => {
