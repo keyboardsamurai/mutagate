@@ -41,7 +41,7 @@ npm run test:performance                          # hook p95 <= 80 ms; 15k-file 
 npm run test:installer
 npm run generate:runtime                          # regenerate scripts/mutagate-hook.cjs
 npm run generate:hooks                            # regenerate scripts/hooks.json
-node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 300 KB)
+node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 320 KB)
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
 node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to runTarget, loadResult, verdict, gate, claimBlock, register, rootGate, discover, base.cjs or the --mutate handler
 node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState
@@ -205,7 +205,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
 - The `## Architecture` section of this file stays under 1,100 words
   (`test/protocol.test.mjs`): a code map with ADR pointers, no ADR text.
 - The packaged skill (`SKILL.md`, `README.md`, `LICENSE`, `scripts/` without
-  `mutagate.mjs`, `references/`) must stay under 300 KB.
+  `mutagate.mjs`, `references/`) must stay under 320 KB.
 - Every ✅ in the README harness × language matrix needs passing `natural`
   and `forced` records in `test/evidence/live/` (`test/eval.test.mjs`).
 - Hooks fail open: exceptions and malformed payloads exit 0. Hook exit 2 is only

@@ -19,6 +19,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A test file with one of these six extensions resolves by the same naming rule as a `.js` test. For example, `test/FooSpec.mjs` with the test glob `**/*Spec.mjs` now resolves to `lib/Foo.mjs`. Before, it found no target.
 - The package has one engine file, `scripts/mutagate-hook.cjs`, and no `scripts/mutagate.mjs` (266.7 KB, from 348.6 KB; the size limit is 300 KB again). `scripts/mutagate` and `scripts/mutagate.cmd` run it, as the hooks do. Cached Results run again one time, because the Fingerprint now hashes the engine file that runs.
 
+- The package size limit is 320 KB, from 300 KB (`test/package.mjs`), for the fixes before 1.0. The limit guards against growth by accident; no harness has a limit there.
+
 ### Removed
 
 - The config key `javaRunner`. Nothing read it, and `"standalone"` was its only valid value. A config that sets it now gets the unknown config key report; before, another value made the config invalid, so mutagate used only the defaults.
