@@ -479,3 +479,13 @@ test('fingerprint hashes the engine file that runs: a Result that hashed mutagat
  assert.deepEqual(stale(path.join(pkg,'scripts/mutagate')),[true],'stale for the CLI wrapper of the package');
  const engine=path.join(pkg,'scripts/mutagate-hook.cjs'),e=createRequire(import.meta.url)(engine),target=m.state(f.c).targets[key],before=e.fingerprint(f.c,target);
  fs.appendFileSync(engine,'\n');assert.notEqual(e.fingerprint(f.c,target),before,'the packaged engine hashes itself, not a mutagate.mjs that the package does not have');});
+test('atomic on Windows tries the rename again when another process holds the file open; on other systems the first error is final',t=>{
+ const d=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-atomic-'));t.after(()=>rmTree(d));
+ const file=path.join(d,'x.json'),real=fs.renameSync,platform=Object.getOwnPropertyDescriptor(process,'platform');let fails=0,calls=0;
+ t.after(()=>Object.defineProperty(process,'platform',platform));
+ t.mock.method(fs,'renameSync',(a,b)=>{calls++;if(fails-->0)throw Object.assign(Error('held'),{code:'EPERM'});return real(a,b);});
+ const as=(value,n)=>{Object.defineProperty(process,'platform',{...platform,value});fails=n;calls=0;};
+ as('win32',2);m.atomic(file,{a:1});assert.deepEqual([calls,JSON.parse(fs.readFileSync(file,'utf8'))],[3,{a:1}],'two refusals, then the rename');
+ as('win32',99);assert.throws(()=>m.atomic(file,{a:2}),{code:'EPERM'});assert.equal(calls,21,'the tries end');
+ as('linux',1);assert.throws(()=>m.atomic(file,{a:3}),{code:'EPERM'});assert.equal(calls,1);
+ assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),{a:1},'a refused rename leaves the file as it was');});
