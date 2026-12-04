@@ -39,7 +39,8 @@ module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, sch
       return i.notice ? { code: 0, stdout: i.notice + '\n', stderr: '' } : none;
     }
   };
-  const adapted = { ...base, write(i, event) { return i.notice ? json({ systemMessage: i.notice }) : base.write.call(this, i, event); } }; // OpenCode, Pi: the harnesses behind an adapter
+  // OpenCode, Pi: the harnesses behind an adapter; wake tells the adapter to start a turn with the report, as Claude's exit 2.
+  const adapted = { ...base, write(i, event) { return i.notice ? json({ systemMessage: i.notice }) : i.survivors && i.wake ? json({ hookSpecificOutput: { hookEventName: event, additionalContext: i.survivors.slice(0, 1800) }, wake: true }) : base.write.call(this, i, event); } };
   return { pick, shell, base, profiles: {
     // Claude asks the human; its async hook wakes the agent: exit 2, survivors on stderr.
     claude: { ...base, waiver: 'ask', write(i, event) { return i.survivors && i.wake ? { code: 2, stdout: '', stderr: i.survivors + '\n' } : base.write.call(this, i, event); } },

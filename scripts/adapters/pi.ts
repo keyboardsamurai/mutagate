@@ -17,7 +17,9 @@ export default function mutagate(pi) {
     child.stdin.on('error', () => {});
     child.stdin.end(JSON.stringify({ cwd: ctx.cwd, session_id: ctx.sessionManager.getSessionId(), harness: 'pi', installed: "__MUTAGATE_INSTALLED__", hook_event_name: event, tool_name: tool === 'write' ? 'Write' : tool === 'edit' ? 'Edit' : tool, tool_input: input ? {...input, file_path: input.path} : undefined }));
   });
-  const inject = (text, deliverAs = 'steer') => pi.sendMessage({ customType: 'mutagate', content: text, display: false }, { deliverAs });
+  // steer: Pi puts the report into the running turn; when idle, triggerTurn starts a turn (#34); nextTurn waits for the next prompt.
+  const inject = (text, deliverAs = 'steer', triggerTurn = false) => pi.sendMessage({ customType: 'mutagate', content: text, display: false }, { deliverAs, triggerTurn });
+  let stopping = false; // the Stop gate runs: it waits for the result and blocks with the same survivors, so a report that comes now starts no turn of its own
   pi.on('session_start', async (_, ctx) => {
     process.env.MUTAGATE_HOOK_SESSION = ctx.sessionManager.getSessionId(); process.env.MUTAGATE_HARNESS = 'pi'; // ponytail: one session per pi process; the bash tool copies process.env per call
     const r = await call('SessionStart', ctx);
@@ -33,12 +35,12 @@ export default function mutagate(pi) {
     const r = await call('PostToolUse', ctx, event.toolName, event.input);
     if (r.hookSpecificOutput?.additionalContext) inject(r.hookSpecificOutput.additionalContext);
     void call('PostToolUse', ctx, event.toolName, event.input, true).then(r => {
-      if (r.hookSpecificOutput?.additionalContext) inject(r.hookSpecificOutput.additionalContext);
+      if (r.hookSpecificOutput?.additionalContext) inject(r.hookSpecificOutput.additionalContext, 'steer', r.wake === true && !stopping); // wake: below or agent-caused, as Claude
     }).catch(() => {});
   });
   pi.on('agent_end', async (_, ctx) => {
-    const r = await call('Stop', ctx);
-    if (r.decision === 'block') pi.sendUserMessage(r.reason);
+    stopping = true; const r = await call('Stop', ctx).finally(() => { stopping = false; });
+    if (r.decision === 'block') pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); // idle: starts a turn; in a turn (a user prompt) Pi rejects a prompt without deliverAs
     else if (r.systemMessage) inject(r.systemMessage, 'nextTurn');
   });
 }
