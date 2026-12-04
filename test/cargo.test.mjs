@@ -221,7 +221,7 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
   const ws = fakeCargo(t, { run: 'file-no-match' });
   for (const f of ['crates/core/Cargo.toml', 'crates/itests/Cargo.toml', 'crates/core/src/calc.rs', 'crates/itests/src/a/b.rs']) ws.put(f, '[package]\n');
   const other = await ws.go({ ...tested, file: 'crates/core/src/calc.rs', target: 'crates/core/src/calc.rs', module: 'crates/itests', tests: ['crates/itests/tests/calc.rs'] }).catch(e => e);
-  assert.deepEqual([other.message, other.infra], ['cargo-mutants tests the package in crates/itests, and crates/core/src/calc.rs is in another package; put the test in the package of its Target', true]);
+  assert.deepEqual([other.message, other.unscored], ['cargo-mutants tests the package in crates/itests, and crates/core/src/calc.rs is in another package; put the test in the package of its Target', true], 'unscored: no pass, and no build advice');
   assert.deepEqual((await ws.go({ ...tested, file: 'crates/itests/src/a/b.rs', target: 'crates/itests/src/a/b.rs', module: 'crates/itests' })).result, { raw: [] }, 'a file below its own crate');
   // A run that ends with no end time before its deadline did not finish: an error, not a partial score.
   await assert.rejects(fakeCargo(t, { run: 'kill-sigterm-mid-test', code: 0 }).go(inline), /stopped before its end/);

@@ -442,7 +442,7 @@ async function cargoRunner(c, t, dir, opts) {
   // lists no mutant in it at all (else --file missed it: a wrong path is no pass), and it is not its own test (its tests check another file).
   let crate = path.dirname(path.resolve(c.repo, t.file));
   while (!exists(path.join(crate, 'Cargo.toml')) && path.relative(c.repo, crate) && !path.relative(c.repo, crate).startsWith('..')) crate = path.dirname(crate);
-  if (crate !== mod) throw Object.assign(Error(`cargo-mutants tests the package in ${slash(path.relative(c.repo, mod)) || '.'}, and ${t.file} is in another package; put the test in the package of its Target`), { infra: true });
+  if (crate !== mod) throw Object.assign(Error(`cargo-mutants tests the package in ${slash(path.relative(c.repo, mod)) || '.'}, and ${t.file} is in another package; put the test in the package of its Target`), { unscored: true });
   const list = await command(exe, ['mutants', '--list', '--json', '--colors', 'never'], { ...opts, cwd: mod, env });
   const found = JSON.parse(list.output).filter(m => slash(path.relative(repo, path.join(ws, m.file))) === t.file).length;
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
