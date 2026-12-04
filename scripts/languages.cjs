@@ -219,9 +219,11 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   const p = profile(test), r = { ...rules, ...p }, src = read(test), dir = posix.dirname(test);
   const { testGlobs = [], mainRoots = [] } = config;
   // Candidates: production files of the same Runner, never generated (never a test project file as the target).
-  // A file with inline tests and no other code (src/foo_test.rs) is a test-only file: no Target of its own, no candidate.
+  // A file with inline tests and no other code (src/foo_test.rs) is a test-only file: no Target of its own, and no candidate
+  // for any test. Only a profile with `inline` reads its candidates.
   const ranges = isTest(test, testGlobs) ? [] : inline(test, src), own = ranges.length > 0 && !testOnly(src, ranges);
-  const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f) && (f !== test || own))
+  const testCode = f => { if (!profile(f).inline) return false; const s = read(f), r = inline(f, s); return r.length > 0 && testOnly(s, r); };
+  const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f) && (f === test ? own : !testCode(f)))
     .flatMap(file => r.targets(file, read).map(target => ({ file, target }))).filter(x => r.main(x.file, mainRoots));
   const stem = r.stem(test);
   // The module of a candidate: the nearest directory above it with a `module` file of the profile in the file list.
@@ -257,6 +259,7 @@ module.exports = {
   byId,
   matches,
   inline,
+  testOnly,
   DEFAULT_LANGUAGES,
   isTest,
   resolve,

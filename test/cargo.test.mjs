@@ -213,6 +213,10 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
   // A file that is its own test and has no mutant: its tests check other files, so the weak test is no pass but unscored.
   const own = await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(inline).catch(e => e);
   assert.deepEqual([own.message, own.unscored], ['cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>', true]);
+  // A stored Target whose file now holds only test code: no pass for the tests of another file either.
+  const only = fakeCargo(t, { run: 'file-no-match' }); only.put('src/checks.rs', 'use crate::a;\n\n#[test]\nfn t() {\n    a();\n}\n');
+  const checks = await only.go({ ...tested, file: 'src/checks.rs', target: 'src/checks.rs', tests: ['tests/checks.rs'] }).catch(e => e);
+  assert.deepEqual([checks.message, checks.unscored], ['src/checks.rs holds only test code, so it is no Target; name one with mutagate run tests/checks.rs --target <file>', true]);
   // A Target in another package than the run (an explicit --target across crates): --file and --list see nothing of it, so no pass.
   const ws = fakeCargo(t, { run: 'file-no-match' });
   for (const f of ['crates/core/Cargo.toml', 'crates/itests/Cargo.toml', 'crates/core/src/calc.rs', 'crates/itests/src/a/b.rs']) ws.put(f, '[package]\n');

@@ -446,6 +446,9 @@ async function cargoRunner(c, t, dir, opts) {
   const list = await command(exe, ['mutants', '--list', '--json', '--colors', 'never'], { ...opts, cwd: mod, env });
   const found = JSON.parse(list.output).filter(m => slash(path.relative(repo, path.join(ws, m.file))) === t.file).length;
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
+  // A Target file with only test code (a Target stored before it lost its code): no pass for the tests of another file.
+  const L = require('./languages.cjs'), abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '', ranges = L.inline(t.file, src);
+  if (ranges.length && L.testOnly(src, ranges)) throw Object.assign(Error(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${t.tests[0]} --target <file>`), { unscored: true });
   if (t.tests.includes(t.file)) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${t.file} --target <file>`), { unscored: true });
   return { raw: [] };
 }

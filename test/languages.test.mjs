@@ -362,6 +362,14 @@ test('resolve: a Rust file with only test code is a test-only file: it resolves 
   assert.deepEqual(resolve({...TEST_MOD, 'src/foo_test.rs': '/* a\n * b */\n#![allow(unused)]\npub(crate) use x::y;\n' + ONLY}, 'src/foo_test.rs').candidates, ['src/lib.rs', 'src/calc.rs'], 'block comments, inner attributes, pub use');
 });
 
+test('resolve: a Rust file with only test code is no Target and no candidate for another test either', () => {
+  const repo = {...TEST_MOD, 'src/checks.rs': ONLY, 'tests/checks.rs': '#[test]\nfn t() {}\n'};
+  assert.deepEqual(resolve(repo, 'tests/checks.rs'), {candidates: ['src/lib.rs', 'src/calc.rs']}, 'no name match on src/checks.rs');
+  assert.deepEqual(resolve(repo, 'tests/edge.rs'), {candidates: ['src/lib.rs', 'src/calc.rs']}, 'not in the candidate list');
+  assert.deepEqual(resolve(repo, 'tests/checks.rs', {chosen: 'src/foo_test.rs'}), {unmatched: true}, 'not an explicit choice');
+  assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub fn f() {}\n#[cfg(test)]\nmod foo_test;\n', 'src/foo_test.rs': ONLY}, 'tests/x.rs').targets.map(x => x.file), ['src/lib.rs'], 'a crate with one source file');
+});
+
 test('resolve: a Rust name match in another crate is dropped: the test is unresolved with the files of its own crate', () => {
   const ws = {'Cargo.toml': '[workspace]', 'crates/core/Cargo.toml': '', 'crates/core/src/lib.rs': '', 'crates/core/src/calc.rs': '', 'crates/itests/Cargo.toml': '',
     'crates/itests/src/lib.rs': '', 'crates/itests/tests/calc.rs': '', 'crates/itests/tests/calc_edges.rs': ''}, at = {module: 'crates/itests'};
