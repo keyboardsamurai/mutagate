@@ -382,6 +382,20 @@ test('a Rust file is all test code also with a use over several lines (rustfmt) 
   for (const test of ['tests/checks.rs', 'tests/inner.rs']) assert.deepEqual(resolve(repo, test), {candidates: ['src/lib.rs', 'src/calc.rs']}, test);
 });
 
+test('G7: a bare mod or use declaration under #[cfg(test)] makes no own test, but it is test code', async t => {
+  const lib = 'mod calc;\n#[cfg(test)]\nmod calc_test;\n#[cfg(test)] use super::*;\n';
+  assert.deepEqual([languages.inline('src/lib.rs', lib), languages.ownTests('src/lib.rs', lib)], [[[2, 3], [4, 4]], []]);
+  assert.deepEqual(languages.ownTests('src/lib.rs', lib + LIB).length, 1, 'a test module with a body');
+  assert.ok(languages.testCode('src/t.rs', '#[cfg(test)]\nmod inner;\n#[test]\nfn t() {}\n'));
+  assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': lib, 'src/calc.rs': ''}, 'src/lib.rs').targets.map(x => x.file), ['src/calc.rs'], 'resolve: no own Target');
+  // Wiring a test module into src/lib.rs (untracked: the diff counts as changed) registers no Target src/lib.rs; `run` on it is a usage error.
+  const {c, put} = rustRepo(t);
+  put('src/lib.rs', lib); put('src/calc.rs', 'pub fn f() {}\n'); put('src/calc_test.rs', '#[test]\nfn t() {}\n');
+  await write(c, 'src/lib.rs');
+  assert.deepEqual([Object.keys(m.state(c).targets), m.state(c).edited], [[], ['src/lib.rs']]);
+  assert.throws(() => m.resolveTargets(c, 'src/lib.rs'), /src\/lib\.rs is not a test file/);
+});
+
 test('G3: Rust resolution reads only the candidates of the crate of the test and the chosen one, also with a name match in each crate', () => {
   const repo = {'Cargo.toml': '[workspace]'};
   for (let i = 0; i < 50; i++) for (const f of ['Cargo.toml', 'src/lib.rs', `src/m${i}.rs`, 'src/calc.rs']) repo[`crates/c${i}/${f}`] = 'pub fn f() {}\n';
@@ -531,6 +545,34 @@ test('mutagate run src/foo.rs registers a Rust file with inline tests without th
   assert.deepEqual([plain.status, /src\/plain\.rs is not a test file/.test(plain.stderr)], [2, true], plain.stderr);
   const off = cli('run', 'src/lib.rs', '--json'); // the default config: disabled
   assert.deepEqual([off.status, JSON.parse(off.stdout).status], [0, 'disabled'], off.stderr);
+});
+
+test('G6: an explicit Target for a file with inline tests removes its Registration with itself; status and check follow the chosen Target only', async t => {
+  const {c, put} = rustRepo(t);
+  put('src/lib.rs', LIB); put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n'); put('tests/lib.rs', '#[test]\nfn t() {}\n');
+  await m.register(c, 'src/lib.rs');
+  await m.register(c, 'tests/lib.rs');
+  await m.register(c, 'src/lib.rs', 'src/calc.rs');
+  const files = () => Object.values(m.state(c).targets).map(x => [x.file, x.tests]).sort();
+  assert.deepEqual(files(), [['src/calc.rs', ['src/lib.rs']], ['src/lib.rs', ['tests/lib.rs']]], 'src/lib.rs keeps the Registration of tests/lib.rs');
+  await m.register(c, 'tests/lib.rs', 'src/calc.rs');
+  assert.deepEqual(files(), [['src/calc.rs', ['src/lib.rs', 'tests/lib.rs']], ['src/lib.rs', ['tests/lib.rs']]], 'only the Registration of a file with itself goes');
+  const {c: d, put: p2} = rustRepo(t);
+  p2('src/lib.rs', LIB); p2('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n');
+  await m.register(d, 'src/lib.rs');
+  await m.register(d, 'src/lib.rs', 'src/calc.rs');
+  assert.deepEqual(JSON.parse(m.status(d, true)).map(x => [x.file, x.tests]), [['src/calc.rs', ['src/lib.rs']]]);
+  await write(d, 'src/lib.rs');
+  assert.deepEqual(Object.values(m.state(d).targets).map(x => x.file), ['src/calc.rs'], 'a later write keeps the choice');
+});
+
+test('G5: an Edited file that is a test of a Target or holds only test code is no file without a test', async t => {
+  const {c, put} = rustRepo(t);
+  put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n'); put('src/calc_test.rs', '#[test]\nfn t() {}\n'); put('src/only_test.rs', '#![cfg(test)]\nfn h() {}\n'); put('src/plain.rs', 'pub fn p() {}\n');
+  put('src/seed_test.rs', 'fn seed() -> u32 {\n    1\n}\n#[test]\nfn t() {}\n'); // a helper: not only test code
+  await m.register(c, 'src/calc_test.rs'); await m.register(c, 'src/seed_test.rs', 'src/calc.rs');
+  await m.updateState(c, s => { s.edited = ['src/calc_test.rs', 'src/only_test.rs', 'src/seed_test.rs', 'src/plain.rs']; });
+  assert.deepEqual(m.status(c).split('\n').filter(l => l.includes('not mutation-tested')), ['mutagate: not mutation-tested, no test targets them: src/plain.rs. Write tests for them to gate them.']);
 });
 
 test('runTarget: a Rust file whose inline tests are gone counts as a deleted test, and its test name goes', async t => {

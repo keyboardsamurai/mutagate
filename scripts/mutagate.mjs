@@ -225,7 +225,7 @@ export function resolveTargets(c, test, explicit) {
   test = slash(path.relative(c.repo, abs));
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   const src = read(abs); // a file with inline tests (profile hook inline) is its own test
-  if (!isTest(test, c.config) && !languages.inline(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
+  if (!isTest(test, c.config) && !languages.ownTests(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
   const chosen = explicit || state(c).choices[test], r = languages.resolve({ test, files: files(c.repo, c.config), config: c.config, chosen,
     read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
@@ -261,7 +261,9 @@ export function buildRunning(c) {
 // Drop unresolved warnings for deleted tests.
 const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1]; return !f || exists(path.join(c.repo, f)); });
 // Edited files without targets: hints, not obligations.
-const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f) && exists(path.join(c.repo, f)));
+// A file with only test code (src/foo_test.rs), or that a Target has as its test, is no production file without a test.
+const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f || t.tests.includes(f)) && exists(path.join(c.repo, f)) &&
+    !(languages.profile(f)?.inline && languages.testCode(f, readOrEmpty(path.join(c.repo, f)))));
   return l.length ? `mutagate: not mutation-tested, no test targets them: ${l.slice(0, 8).join(', ')}${l.length > 8 ? ` (+${l.length - 8} more)` : ''}. Write tests for them to gate them.` : ''; };
 const foreign = t => !languages.byId(t.language), gone = (c, t) => foreign(t) || !exists(path.join(c.repo, t.file)); // foreign: a stored Target whose language has no Language profile, of a newer mutagate in the same session state (ADR-0025)
 export function status(c, json) {
@@ -294,6 +296,11 @@ export async function register(c, test, explicit) {
     s.config = c.config;
     s.warnings = others(s);
     if (explicit) s.choices[r.test] = explicit;
+    // An explicit Target replaces the own Target of a file with inline tests: the Registration of the test with itself goes.
+    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k)) {
+      o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
+      if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
+    }
     for (const t of r.targets) {
       const key = targetKey(t),
         old = s.targets[key],
@@ -496,7 +503,7 @@ export async function runTarget(c, key, runner) {
         const timeout = Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000),
           opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
         // Skip registered tests deleted since, and a file whose inline tests are gone (its profile hook says so); ponytail: JVM class names stay, PIT matches none for them
-        const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && (isTest(f, c.config) || !languages.profile(f)?.inline || languages.inline(f, readOrEmpty(path.join(c.repo, f))).length));
+        const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && (isTest(f, c.config) || !languages.profile(f)?.inline || languages.ownTests(f, readOrEmpty(path.join(c.repo, f))).length));
         if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
         const run = runner ||
           runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
@@ -701,8 +708,8 @@ export async function handleHook(c, p, event, raw = p) {
     const keys = [], own = [];
     // A file with inline tests that is not yet a Target is its own test when this write changed its test code; a Target reruns on each write (above).
     for (const f of inlined) {
-      const abs = path.join(c.repo, f), ranges = known.has(f) || seen || !exists(abs) ? [] : languages.inline(f, readOrEmpty(abs));
-      if (known.has(f)) keys.push(known.get(f)); else if (ranges.length && testsChanged(c, f, ranges)) own.push(f);
+      const abs = path.join(c.repo, f), text = known.has(f) || seen || !exists(abs) ? '' : readOrEmpty(abs), ranges = languages.inline(f, text); // a file with only bare declarations under #[cfg(test)] holds no test
+      if (known.has(f)) keys.push(known.get(f)); else if (languages.ownTests(f, text).length && testsChanged(c, f, ranges)) own.push(f);
     }
     for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
       let r;
