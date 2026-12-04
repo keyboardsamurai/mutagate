@@ -12,7 +12,7 @@ A passing test proves little. A test with no assertions passes too. mutagate fin
 
 This runs in the background each time the agent writes a test. When the agent tries to finish, mutagate checks the scores. If the tests catch fewer than 80% of the bugs, it stops the agent from ending its turn and gives it the list of bugs that got through. The agent then writes better tests. You do nothing.
 
-Works with Claude Code, Codex CLI, OpenCode, Pi and GitHub Copilot CLI, for Java, Kotlin, Python, TypeScript/JavaScript, Go and C#, on macOS and Linux (Windows is experimental: CI runs the unit and installer tests there). MIT license. This is a beta (0.9.5): config keys and report text can change before 1.0.
+Works with Claude Code, Codex CLI, OpenCode, Pi and GitHub Copilot CLI, for Java, Kotlin, Python, TypeScript/JavaScript, Go and C#, on macOS and Linux (Windows is experimental: CI runs the unit and installer tests there). MIT license. From 1.0, config keys and their defaults, commands and flags, exit codes, the result format, the waiver file and the files that `install` writes change only in a major version; report text can change in a minor version ([stable surface](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)). 0.9.x is a beta: a minor version can still change them.
 
 ## Why you want this
 
@@ -243,6 +243,7 @@ Put shared settings in `.mutagate/config.json` and commit it:
 
 | Key | Default | What it does |
 |---|---|---|
+| `schema` | `1` | Version of the config format. Only `1` is valid. |
 | `mode` | `"gate"` | `"advise"` reports scores but never blocks. |
 | `threshold` | `0.8` | Minimum score per target, from 0 to 1. |
 | `maxRounds` | `2` | Blocks for a score below the threshold per target before mutagate warns and lets the agent finish. The one-time pending and failing-tests blocks do not count. With `0`, a low score never blocks; `mode: "advise"` turns every block off. |
@@ -254,15 +255,15 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `testGlobs` | `[]` | Globs that mark test files. A nonempty list replaces the built-in naming rules. A match is a test only if its extension has a language (`.java .kt .py .go .cs .rs .ts .tsx .js .jsx .mjs .cjs .mts .cts .vue .svelte`); mutagate ignores other matches, for example `__tests__/data.json`. |
 | `mainRoots` | `[]` | Extra Java/Kotlin source roots besides `src/main/`. |
 | `exclude` | `["**/generated/**", "**/build/**"]` | Files mutagate ignores completely. |
-| `languages` | all except Rust | Languages mutagate acts on: `java`, `kotlin`, `python`, `typescript`, `go`, `csharp`, and `rust` (experimental, opt-in). A list replaces the default: `["rust"]` turns on Rust alone, so add the other languages of the project to it. |
+| `languages` | all except Rust | Languages mutagate acts on: `java`, `kotlin`, `python`, `typescript`, `go`, `csharp`, and `rust` (experimental, opt-in, outside the stable surface). A list replaces the default: `["rust"]` turns on Rust alone, so add the other languages of the project to it. |
 | `gateSecondaries` | `false` | Also gates the other production files a test imports, not only its target. Not for Go or C#. |
 | `kotlinTier` | `"auto"` | `"A"` or `"B"`, see [Kotlin](#kotlin). |
 | `goRunner` | `"auto"` | `"gomutants"` or `"gremlins"`, see [Runners](#runners). |
 | `goTags` | `""` | Go build tags, comma-separated. |
 | `allowAgentWaivers` | `false` | Lets agents approve their own waivers. |
-| `copilotCloud` | `false` | Runs mutagate in the GitHub Copilot cloud coding agent. Without it, its hook calls do nothing. |
+| `copilotCloud` | `false` | Experimental, outside the stable surface: can change or go in a minor version. Runs mutagate in the GitHub Copilot cloud coding agent. Without it, its hook calls do nothing. |
 
-Where settings come from, strongest first: command-line flags (`--run-budget-sec 600`), environment variables (`MUTAGATE_RUN_BUDGET_SEC=600`), the project's `.mutagate/config.json` (or the file `MUTAGATE_CONFIG` names), your user config `~/.cache/mutagate/config.json`, then the defaults. If the config is invalid, mutagate warns once per session and uses only the defaults.
+Where settings come from, strongest first: command-line flags (`--run-budget-sec 600`), environment variables (`MUTAGATE_RUN_BUDGET_SEC=600`), the project's `.mutagate/config.json` (or the file `MUTAGATE_CONFIG` names), your user config `~/.cache/mutagate/config.json`, then the defaults. If the config is invalid, mutagate warns once per session and uses only the defaults. mutagate ignores a key that it does not know and applies the rest; `doctor` and `check` name it (`unknown config key: treshold in <file>`), and their exit codes do not change.
 
 ## Commands
 
@@ -284,8 +285,8 @@ Exit codes of `run --sync` and `check`:
 
 | Exit | Meaning |
 |---|---|
-| 0 | Pass, including a target with nothing to mutate |
-| 1 | Below the threshold, still pending, unscored, or no targets in the session |
+| 0 | Pass, including a target with nothing to mutate. `run`, also without `--sync`: the config turns off the language of the test |
+| 1 | Below the threshold, still pending, unscored, or no targets in the session. `run`, also without `--sync`: the test has no single target (no candidate, or more than one) |
 | 2 | Wrong usage |
 | 3 | A run ended in an error, or the infrastructure failed |
 | 128 + signal | Interrupted (Ctrl-C, SIGTERM, SIGHUP) after a tool started. mutagate stops the tool and its child processes first. |

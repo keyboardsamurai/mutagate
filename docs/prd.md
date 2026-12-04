@@ -359,7 +359,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 | FR-3.3 | Classpath and class dirs come from the build tool without editing build files. Gradle: run `./gradlew` (or `gradle`) with `--init-script <tmp>/mutagate-init.gradle.kts` that registers a `mutagatePrintClasspath` task printing `testRuntimeClasspath` plus main and test class output dirs as JSON, after ensuring `testClasses` is up to date. Maven: `mvn -q dependency:build-classpath -Dmdep.outputFile=<tmp>` plus `target/classes` and `target/test-classes`, after `mvn -q test-compile`. Cache the classpath per module keyed by build-file hash. | P0 |
 | FR-3.4 | Invoke `java -cp <pitest jars> org.pitest.mutationtest.commandline.MutationCoverageReport` with `--classPath`, `--sourceDirs`, `--mutableCodePaths`, `--reportDir <data>/reports/<run>`, `--targetClasses <fqn>`, `--targetTests <test fqn>`, `--outputFormats CSV`, `--mutators DEFAULTS`, `--timestampedReports false`, `--historyInputLocation` and `--historyOutputLocation <history/<target>.hist>`, `--threads <min(4, cores)>`, `--timeoutConst 4000`. VERIFY flag names against pinned pitest. | P0 |
 | FR-3.5 | Parse CSV output (`sourceFile,mutatedClass,mutator,method,lineNumber,status,killingTest`). VERIFY column order. Map statuses: `KILLED`, `SURVIVED`, `TIMED_OUT` (counts as killed), `NO_COVERAGE`, `NON_VIABLE`/`MEMORY_ERROR`/`RUN_ERROR` (dropped and counted in `error_mutants`). | P0 |
-| FR-3.6 | If the repo already configures the pitest Gradle or Maven plugin, `config.javaRunner` may be set to `project` to invoke the project's own task with target overrides. Default remains `standalone`. | P2 |
+| FR-3.6 | Withdrawn: the `javaRunner` key had only the value `standalone` and no reader; ADR-0028 removed it. A project runner would come as a new key in a minor version. | P2 |
 | FR-3.7 | JDK detection: `JAVA_HOME`, then Gradle toolchain, then `java` on PATH. Minimum Java 11. Missing JDK is an infrastructure error (fail open). | P0 |
 
 **Kotlin specifics**
@@ -465,7 +465,6 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
   "testGlobs": [],
   "mainRoots": [],
   "exclude": ["**/generated/**", "**/build/**"],
-  "javaRunner": "standalone",
   "kotlinTier": "auto",
   "allowAgentWaivers": false
 }
@@ -474,7 +473,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-8.1 | Precedence: CLI flags, then env `MUTAGATE_*` (uppercase snake of the key), then repo config, then user config `<root>/config.json`, then defaults. | P0 |
-| FR-8.2 | Invalid config is an infrastructure error reported once per session at SessionStart and on `doctor`, and the CLI runs with defaults. | P0 |
+| FR-8.2 | Invalid config is an infrastructure error reported once per session at SessionStart and on `doctor`, and the CLI runs with defaults. An unknown config key is not invalid: `doctor` and `check` report it, and the rest of the config applies (ADR-0028). | P0 |
 | FR-8.3 | Harness plugin option systems (Claude `user_config`, Codex plugin config) map onto the same keys via env. | P2 |
 
 ### 9.9 Install and doctor
@@ -765,7 +764,7 @@ Stretch after 1.0: cargo-mutants, Android/AGP classpath, Claude Code plugin mark
 | Codex `apply_patch` payload shape changes | test files not detected on Codex | dedicated corpus payloads, drift job |
 | OpenCode `tool.execute.after` not firing in some versions | silent no-op | L6 canary assertion 6, adapter falls back to `event` `file.edited` if available (VERIFY) |
 | Prompt-injection heuristics reject hook text | report never reaches the model | FR-6.7 factual phrasing, L6 assertion that the model's next action references the target file |
-| Users edit build files expecting the plugin to pick them up | confusion | README states standalone runner, `javaRunner: project` option |
+| Users edit build files expecting the plugin to pick them up | confusion | README states standalone runner |
 
 ---
 
@@ -794,7 +793,6 @@ Consulted for this document. Re-verify against pinned versions.
 - OpenCode issue on `tool.execute.after` not triggering: https://github.com/anomalyco/opencode/issues/25918
 - Pi extensions: https://pi.dev/docs/latest/extensions and https://github.com/earendil-works/pi (docs/extensions.md)
 - pitest: https://pitest.org, FAQ on language support https://pitest.org/faq/
-- gradle-pitest-plugin (for `javaRunner: project`): https://github.com/szpak/gradle-pitest-plugin
 - Arcmutate Kotlin plugin (Tier A, commercial): https://docs.arcmutate.com/docs/kotlin.html
 - Unmaintained pitest-kotlin (do not use): https://github.com/pitest/pitest-kotlin
 - mutmut and Stryker: official docs for the pinned versions (VERIFY URLs)
