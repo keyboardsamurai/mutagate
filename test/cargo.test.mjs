@@ -309,6 +309,12 @@ test('B2: 0 mutants is no pass for a named Target that only declares modules: th
     assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs'], { text }), { raw: [] }, `no module file: ${JSON.stringify(text)}`);
   assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/imp/real.rs'], { ...real, all: ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
   assert.deepEqual(await go('src/calc/mod.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc/ops.rs'], { all: ['src/lib.rs', 'src/calc/mod.rs', 'src/calc/ops.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
+  // The module file of mod x; is excluded by .cargo/mutants.toml (exclude_globs): the user dropped that code, so 0 mutants passes.
+  const gen = { text: 'mod gen;\npub use gen::*;\n' }, api = ['src/lib.rs', 'src/api.rs'];
+  for (const kid of ['src/api/gen.rs', 'src/api/gen/mod.rs']) assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], api, { ...gen, all: [...api, kid] }), { raw: [] }, `${kid} excluded`);
+  assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs'], { ...gen, all: ['src/lib.rs', 'src/gen.rs'] }), { raw: [] }, 'src/gen.rs of a crate root excluded');
+  assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], api, { ...gen, all: [...api, 'src/gen.rs', 'src/api/other.rs'] }), facade('src/api.rs', 'tests/api.rs', 'mod gen'), 'another excluded file');
+  assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], [...api, 'src/imp/real.rs'], { ...real, all: [...api, 'src/imp/real.rs', 'src/api/other.rs'] }), facade('src/api.rs', 'tests/api.rs', 'mod real'), 'a #[path] module with another excluded file');
 });
 
 test('G2: a module root whose Cargo.toml has no [package] is unscored before the run: cargo-mutants would test every member', { skip: !posix }, async t => {

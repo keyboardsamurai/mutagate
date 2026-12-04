@@ -475,10 +475,12 @@ async function cargoRunner(c, t, dir, opts) {
   // .cargo/mutants.toml can drop the mutants of a file that cargo-mutants still visits (exclude_re): then the text names it.
   if (!excluded && !t.tests.some(x => L.named(x, t.target) || [t.target, t.file].includes(choices[x]))) throw Object.assign(Error(`${t.file} has ${(await listed('--list', '--no-config')).includes(t.file) ? 'no mutant that .cargo/mutants.toml leaves to test' : 'no code that cargo-mutants can mutate'}, and ${how}; name the file that the tests check with mutagate run ${fallback ?? test} --target <file>`), { unscored: true, noMutants: true });
   // A Target that only declares modules (src/calc/mod.rs, a lib.rs facade): the files of its module directory hold the code. Other crate roots
-  // (lib.rs, main.rs, bin/) are no modules of a crate root. Else its mod x; declarations outside test code, in any directory (#[path]).
+  // (lib.rs, main.rs, bin/) are no modules of a crate root. Else its mod x; declarations outside test code, in any directory (#[path]),
+  // except one whose file <dir>/x.rs or <dir>/x/mod.rs .cargo/mutants.toml excludes (listed only with --no-config).
   const root = /(^|\/)(?:lib|main)\.rs$/.test(t.file), home = root || /(^|\/)mod\.rs$/.test(t.file) ? path.posix.dirname(t.file) : t.file.slice(0, -3), pre = home === '.' ? '' : home + '/';
   const files = excluded ? [] : visited.filter(f => f !== t.file && f.startsWith(pre) && !(root && /^(?:(?:lib|main)\.rs$|bin\/)/.test(f.slice(pre.length)))),
-    kids = files.length || excluded ? files : L.mods(t.file, src).map(x => 'mod ' + x);
+    mods = files.length || excluded ? [] : L.mods(t.file, src), dropped = mods.length ? new Set((await listed('--list-files', '--no-config')).filter(f => !visited.includes(f))) : new Set(),
+    kids = files.length ? files : mods.filter(x => !dropped.has(`${pre}${x}.rs`) && !dropped.has(`${pre}${x}/mod.rs`)).map(x => 'mod ' + x);
   if (kids.length) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and its modules ${kids.slice(0, 3).join(', ')}${kids.length > 3 ? ', ...' : ''} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
   return { raw: [] };
 }
