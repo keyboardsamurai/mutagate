@@ -145,7 +145,7 @@ The unit of state that groups registrations, results and blocks under one id fro
 _Avoid_: conversation, thread, run (for this)
 
 **Session base**:
-The `HEAD` commit and the dirty files, with the SHA-1 of each, when a session starts. A file changed in the session differs from it; a change that the user made before the session does not (ADR-0029).
+The `HEAD` commit and the dirty files, with the SHA-1 of each, when a session starts. With no commit, or with more than 1,000 dirty files, it keeps only the dirty files that can carry tests. A file changed in the session differs from it; a change that the user made before the session does not (ADR-0029).
 _Avoid_: snapshot, start state
 
 **Harness**:

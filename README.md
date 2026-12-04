@@ -388,6 +388,8 @@ The Kotlin compiler generates code you never wrote, and mutants in that code wou
 
 mutagate tracks targets per agent session, so the gate checks only what this session touched. Hooks take the session id from the harness. CLI commands the agent runs join the same session on their own, through `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `COPILOT_AGENT_SESSION_ID` (Copilot CLI), or `MUTAGATE_HOOK_SESSION` (set for OpenCode and Pi). In a Copilot CLI shell (`COPILOT_CLI` set), `waive --apply` is refused as in any agent session. Copilot hooks use the Git top level as the repo; so do `run`, `check`, `status` and `waive` in the Copilot root agent shell, with a `run` test path relative to the shell's directory, else to the Git top level. Without hooks, export one `MUTAGATE_SESSION=<any id>` so `run` and `check` in different shells share a session.
 
+In a Git repo, the root Stop and `check` also register the tests that came into the tree during the session and that no hook saw: a shell write, an agent commit, a pull, a merge, a switch to a branch that contains the commit of the session start, a `git stash pop`, and a test that another session or you wrote. The session that stops answers for them. After a rebase, a `git reset`, or a switch to a branch without that commit, a file counts only when it also differs from that commit, and the tests in the agent's commits do not count. Files that the repo file list drops (`exclude`, hidden folders, `node_modules`, `build`) do not count.
+
 ## Cache, logs and housekeeping
 
 - Everything mutagate stores lives in `~/.cache/mutagate/` (or `$XDG_CACHE_HOME/mutagate`, `CLAUDE_PLUGIN_DATA`, Windows `%LOCALAPPDATA%\mutagate`). Each repo gets a data dir `repos/<sha1 of repo path>/`.
