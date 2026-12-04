@@ -1,23 +1,29 @@
 name: deterministic and runner tests
+# A push to a pull request branch runs through pull_request only: both events on one branch started each job two times and filled the macOS runner queue.
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
 jobs:
   core:
     strategy:
+      # One failed OS must not cancel the others (#72).
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
+      # Windows (#27): these two steps run in pwsh, the default shell there; npm runs the scripts in cmd.exe, and node --test expands the globs.
       - run: npm test
       - run: npm run test:installer
       - name: Install from a package (the check that release.yml runs on the skill tag)
+        shell: bash # Git Bash on Windows
         run: node test/package.mjs "$RUNNER_TEMP/pkg" && MUTAGATE_INSTALL_SOURCE="$RUNNER_TEMP/pkg" npm run test:installer
       # The pinned OpenCode does not end the dependency install of a plugin directory on the runners of both systems (#72). Until that issue closes the step
       # runs on macOS only, does not fail the job, and ends after 3 minutes. Then: remove continue-on-error, and put Linux back.
@@ -31,6 +37,7 @@ jobs:
           MUTAGATE_OPENCODE_BIN: ${{ github.workspace }}/test/.cache/opencode/node_modules/.bin/opencode
   jvm:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}

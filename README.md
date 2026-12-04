@@ -12,7 +12,7 @@ A passing test proves little. A test with no assertions passes too. mutagate fin
 
 This runs in the background each time the agent writes a test. When the agent tries to finish, mutagate checks the scores. If the tests catch fewer than 80% of the bugs, it stops the agent from ending its turn and gives it the list of bugs that got through. The agent then writes better tests. You do nothing.
 
-Works with Claude Code, Codex CLI, OpenCode, Pi and GitHub Copilot CLI, for Java, Kotlin, Python, TypeScript/JavaScript, Go and C#, on macOS and Linux (Windows is experimental). MIT license. From 1.0, config keys and their defaults, commands and flags, exit codes, the result format, the waiver file and the files that `install` writes change only in a major version; report text can change in a minor version ([stable surface](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)). 0.9.x is a beta: a minor version can still change them.
+Works with Claude Code, Codex CLI, OpenCode, Pi and GitHub Copilot CLI, for Java, Kotlin, Python, TypeScript/JavaScript, Go and C#, on macOS and Linux (Windows is experimental: CI runs the unit and installer tests there). MIT license. From 1.0, config keys and their defaults, commands and flags, exit codes, the result format, the waiver file and the files that `install` writes change only in a major version; report text can change in a minor version ([stable surface](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)). 0.9.x is a beta: a minor version can still change them.
 
 ## Why you want this
 
