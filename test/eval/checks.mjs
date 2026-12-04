@@ -215,9 +215,11 @@ export function evidenceRecord(cell, runDirs, secrets = secretValues()) {
     // JSON-escaped forms first (trace lines are JSON text), then plain forms (final.txt is plain text); repo before home.
     const esc = s => JSON.stringify(s).slice(1, -1), at = s => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w.-])', 'g'); // whole path segment only: <home>XYZ stays
     const norm = t => [[real, '<repo>'], [repo, '<repo>'], [os.homedir(), '~']].reduce((x, [from, to]) => x.replace(at(esc(from)), to).replace(at(from), to), scrub(t, secrets));
+    // The file paths of a trace event with / separators, as packageDigest: a Windows run gives <repo>/src/..., not <repo>\src\...
+    const slash = f => typeof f === 'string' ? f.split(path.sep).join('/') : f, event = e => e?.file === undefined ? e : { ...e, file: Array.isArray(e.file) ? e.file.map(slash) : slash(e.file) };
     return { n: meta.n, ok: result.passed === true, checks: Object.fromEntries((result.checks || []).map(c => [c.id, c.passed])), exit: meta.exitCode ?? null, finalCheck: exit === '' ? null : Number(exit),
       duration_ms: meta.wallMs ?? null, finalResponse: norm(read(dir, 'final.txt')), transcript_sha256: crypto.createHash('sha256').update(fs.existsSync(transcript) ? fs.readFileSync(transcript) : '').digest('hex'),
-      trace: read(dir, 'trace.jsonl').split('\n').flatMap(l => { try { return [JSON.parse(norm(l))]; } catch { return []; } }) };
+      trace: read(dir, 'trace.jsonl').split('\n').flatMap(l => { try { return [event(JSON.parse(norm(l)))]; } catch { return []; } }) };
   });
   // package: digest of the first stage/ found in the runs, the packageSkill tree the run installed (stage/ is kept in the run dir).
   return { harness: m.harness ?? harness, version: m.harnessVersion ?? null, model: m.model ?? null, mutagate: VERSION, package: runs.map(r => packageDigest(path.join(r.dir, 'stage'))).find(Boolean) ?? null, lang: m.lang ?? lang, task: m.task || 'small', scenario: m.scenario ?? scenario,

@@ -53,7 +53,7 @@ test('planSweep memoizes preflight per harness, lang and task and skips whole ce
 });
 
 test('runRepo uses unpredictable siblings beneath the sweep directory', () => {
-  assert.equal(runRepo('s', 'r', '/home/u', '0123456789abcdef'), '/home/u/.cache/mutagate-eval/s/r-0123456789abcdef');
+  assert.equal(runRepo('s', 'r', '/home/u', '0123456789abcdef'), path.join('/home/u/.cache/mutagate-eval/s/r-0123456789abcdef'));
   const a = runRepo('s', 'r'), b = runRepo('s', 'r');
   assert.notEqual(a, b);
   for (const p of [a, b]) { assert.equal(path.dirname(p), path.join(os.homedir(), '.cache/mutagate-eval/s')); assert.match(path.basename(p), /^r-[a-f0-9]{16}$/); }
@@ -157,7 +157,7 @@ test('each harness reads its own transcript: executed commands (ids dedupe, repl
   assert.deepEqual(read('copilot'), [['stdout.log'], [[26, 'echo first-call'], [67, 'echo s11-continued']], [11, 51], 'The command printed `s11']);
 });
 
-test('Claude resolves its executable pin before PATH', t => {
+test('Claude resolves its executable pin before PATH', { skip: process.platform === 'win32' && 'the fake claude is a #! script' }, t => {
   const pin = JSON.parse(fs.readFileSync(new URL('./harness-versions.json', import.meta.url), 'utf8')).packages['@anthropic-ai/claude-code'];
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-claude-pin-')), exe = path.join(home, '.local/share/claude/versions', pin), oldPath = process.env.PATH;
   t.after(() => { process.env.PATH = oldPath; fs.rmSync(home, { recursive: true, force: true }); });
@@ -168,8 +168,8 @@ test('Claude resolves its executable pin before PATH', t => {
 });
 
 test('a scratch repo copies like a live run, keeps its CLI session and cache root under an inherited agent session, and shares jars/ and tools/ with the real cache root', t => {
-  const xdg = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-xdg-')), inherited = { CODEX_THREAD_ID: 'codex-thread', CLAUDE_CODE_SESSION_ID: 'claude-session', GH_TOKEN: 'gh' }, saved = Object.fromEntries([...Object.keys(inherited), 'XDG_CACHE_HOME'].map(k => [k, process.env[k]]));
-  Object.assign(process.env, inherited, { XDG_CACHE_HOME: xdg });
+  const xdg = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-xdg-')), inherited = { CODEX_THREAD_ID: 'codex-thread', CLAUDE_CODE_SESSION_ID: 'claude-session', GH_TOKEN: 'gh' }, saved = Object.fromEntries([...Object.keys(inherited), 'XDG_CACHE_HOME', 'LOCALAPPDATA'].map(k => [k, process.env[k]]));
+  Object.assign(process.env, inherited, { XDG_CACHE_HOME: xdg, LOCALAPPDATA: xdg }); // LOCALAPPDATA: the cache root on Windows
   t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; fs.rmSync(xdg, { recursive: true, force: true }); });
   const s = scratch(path.join(import.meta.dirname, 'eval/tasks/python'), { session: 'scratch-1', env: { MUTAGATE_TRACE: '1' } });
   t.after(s.rm);

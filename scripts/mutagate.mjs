@@ -34,7 +34,7 @@ export function atomic(p, data) {
   mkdir(path.dirname(p));
   const tmp = `${p}.${process.pid}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmp, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, p);
+  for (let i = 0; ; i++) try { return fs.renameSync(tmp, p); } catch (e) { if (process.platform !== 'win32' || i >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; pause(25); } // Windows refuses a rename onto a file that another process holds open (a reader, a virus scanner): 20 more tries, 25 ms apart
 }
 // Real path of the deepest existing ancestor plus the missing rest, so an alias (macOS /tmp, /var) resolves; null for a Windows unmapped drive or share root.
 const realPath = (p, a = p) => { // one realpath when p exists (the hook path), else walk up
