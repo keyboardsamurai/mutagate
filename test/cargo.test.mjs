@@ -117,7 +117,11 @@ test('cargoRunner runs in the module root with --file relative to the workspace 
   assert.deepEqual([...new Set(result.raw.map(x => x.file))], ['rust/a/src/lib.rs']); assert.equal(result.raw.length, 10);
   const [call] = f.calls();
   assert.equal(call.cwd, path.join(f.c.repo, 'rust/a'));
-  assert.deepEqual(call.argv, ['mutants', '--file', 'a/src/lib.rs', '--output', dir, '--jobs', String(m.runners().cargoJobs()), '--colors', 'never']);
+  assert.deepEqual(call.argv, ['mutants', '--file=a/src/lib.rs', '--output', dir, '--jobs', String(m.runners().cargoJobs()), '--colors', 'never']);
+  // A member directory that starts with a dash stays the value of --file, not a flag.
+  f.put('rust/-dash/src/lib.rs', 'pub fn d() {}\n'); f.put('rust/-dash/Cargo.toml', '[package]\nname = "d"\n');
+  await f.go({ ...inline, file: 'rust/-dash/src/lib.rs', target: 'rust/-dash/src/lib.rs', module: 'rust/-dash' });
+  assert.equal(f.calls().at(-1).argv[1], '--file=-dash/src/lib.rs');
   assert.equal(call.TMPDIR, path.join(dir, 'tmp')); assert.equal(call.target, null);
   assert.ok(!call.argv.includes('--in-place'));
 });

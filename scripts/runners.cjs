@@ -387,7 +387,7 @@ async function dotnetRunner(c, t, dir, opts) {
   return { raw: parseMutationTestingElements(json(path.join(out, 'reports', 'mutation-report.json')), root).filter(m => m.file === t.file) };
 }
 // The Rust Runner (cargo-mutants 27, issue #64). The run starts in the module root (nearest Cargo.toml) and tests the package of the
-// Target in a copy of the whole workspace (never --in-place). --file is a glob on the path relative to the workspace root, and so is
+// Target in a copy of the whole workspace (never --in-place). --file=<glob> (one argument: a path can start with '-') is a glob on the path relative to the workspace root, and so is
 // `file` in its output. The outcome files decide, not the exit code: 2 (missed) and 3 (timeout, it hides 2) are results, 4 is a red
 // baseline or a build failure of the unmutated tree, 0 with no outcomes.json can be a --file that matched nothing.
 const CARGO_TERM = 5000, CARGO_STATUS = { CaughtMutant: 'KILLED', MissedMutant: 'SURVIVED', Timeout: 'TIMED_OUT', Unviable: 'UNVIABLE' };
@@ -412,7 +412,7 @@ async function cargoRunner(c, t, dir, opts) {
   // The workspace root from cargo itself: it knows package.workspace and the members and excludes of a workspace above the crate.
   const located = await command(env.CARGO || 'cargo', ['locate-project', '--workspace', '--message-format', 'plain'], { ...opts, cwd: mod, env });
   const repo = real(c.repo), ws = path.dirname(real(located.output.trim())), file = slash(path.relative(ws, real(path.resolve(c.repo, t.file))));
-  const run = await command(exe, ['mutants', '--file', cargoGlob(file), '--output', dir, '--jobs', String(cargoJobs()), '--colors', 'never'], { ...opts, cwd: mod, env, allowFailure: true, term: CARGO_TERM });
+  const run = await command(exe, ['mutants', '--file=' + cargoGlob(file), '--output', dir, '--jobs', String(cargoJobs()), '--colors', 'never'], { ...opts, cwd: mod, env, allowFailure: true, term: CARGO_TERM });
   const out = path.join(dir, 'mutants.out'), outcomes = exists(path.join(out, 'outcomes.json')) ? json(path.join(out, 'outcomes.json')) : null;
   // A run cut at its deadline (`command` reports SIGKILL also when cargo-mutants exits 1 on the SIGTERM): a killed run, never a partial
   // score from the outcomes written so far (end_time null).
