@@ -435,7 +435,7 @@ async function cargoRunner(c, t, dir, opts) {
     }
     throw Object.assign(Error(`cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}`), { located });
   }
-  if (outcomes && outcomes.end_time == null) throw Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`);
+  if (outcomes && outcomes.end_time == null) throw Object.assign(Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`), { infra: true });
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
   if (raw.length) return { raw };
   // 0 mutants: a pass only when the Target file is in the package of the run (its nearest Cargo.toml is in the module root), cargo-mutants

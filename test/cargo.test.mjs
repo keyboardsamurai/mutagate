@@ -187,6 +187,13 @@ test('runTarget: cargo-mutants exit 1 or 70 is no agent-caused error, also when 
   }
 });
 
+test('runTarget: a run that stops before its end (end_time null) is an infrastructure error with exit 0, 2 or 3, also with a MISSED line that names the Target', { skip: !posix }, async t => {
+  for (const code of [0, 2, 3]) {
+    const r = await runOwn(t, { run: 'kill-sigterm-mid-test', code, stdout: 'MISSED   src/lib.rs:2:5: replace a -> u32 with 0 in 0s build + 0s test\n' });
+    assert.deepEqual([r.status, r.agent_caused, r.error.split(';')[0]], ['error', false, `cargo-mutants stopped before its end (${code})`], r.error);
+  }
+});
+
 test('runTarget: on exit 4 a build failure blocks only for a compiler error in a session file, not for a dependency path in a Running line', { skip: !posix }, async t => {
   const stderr = 'ERROR cargo build failed in an unmutated tree, so no mutants were tested\n', running = '     Running `rustc --crate-name dep --edition=2021 dep/src/lib.rs --crate-type lib`\n';
   const foreign = await runOwn(t, { run: 'baseline-build-error', code: 4, stderr, stdout: running + 'error: failed to run custom build command for `x v0.1.0 (/r)`\n' });
