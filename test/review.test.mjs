@@ -200,7 +200,7 @@ test('the hook runtime runs main only when node runs it: a require with the runt
 test('hook installation remains idempotent when the package path has no skill name', { skip: process.platform === 'win32' }, async t => {
   const { packageSkill } = await import('./package.mjs');
   const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'package-check-')));
-  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })); // SessionStart starts a detached prune
   const installed = path.join(parent, 'runtime'), repo = path.join(parent, 'project');
   packageSkill(installed);
   fs.mkdirSync(repo);
