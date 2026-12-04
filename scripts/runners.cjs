@@ -416,7 +416,8 @@ async function cargoRunner(c, t, dir, opts) {
   // score from the outcomes written so far (end_time null).
   if (run.signal) throw Error('mutation run budget exceeded');
   const cause = (run.error + '\n' + run.output).match(/^\s*(?:ERROR|error:) (.+)/m)?.[1]?.trim(), baseline = outcomes?.outcomes?.find(o => o.scenario === 'Baseline');
-  if (![0, 2, 3, 4].includes(run.code)) throw Error(`cargo-mutants failed (${run.code})${cause ? ': ' + cause : ''}`); // 1 usage or interrupted, 70 internal
+  // 1 usage or interrupted, 70 internal: infrastructure errors fail open, also when the output names a session file (a MISSED line).
+  if (![0, 2, 3, 4].includes(run.code)) throw Object.assign(Error(`cargo-mutants failed (${run.code})${cause ? ': ' + cause : ''}`), { infra: true });
   if (run.code === 4 || baseline && baseline.summary !== 'Success') throw Error(`cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}`);
   if (outcomes && outcomes.end_time == null) throw Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`);
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];

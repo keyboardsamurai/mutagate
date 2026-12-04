@@ -145,6 +145,18 @@ test('cargoRunner exit codes: 2 and 3 are results, 4 is a red baseline or a buil
   }
 });
 
+test('runTarget: cargo-mutants exit 1 or 70 is no agent-caused error, also when its output has a MISSED line that names the Target', { skip: !posix }, async t => {
+  for (const code of [1, 70]) {
+    const f = fakeCargo(t, { run: 'rust-inline-weak', code, stdout: 'MISSED   src/lib.rs:2:5: replace a -> u32 with 0 in 0s build + 0s test\n', stderr: 'ERROR internal\n' });
+    Object.assign(f.c, { session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [] });
+    f.c.config.exclude.push('calls.jsonl'); // the fake tool writes it into the repo: no input change during the run
+    f.put('src/lib.rs', 'pub fn a() -> u32 {\n    1\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n');
+    const [target] = (await m.register(f.c, 'src/lib.rs')).targets;
+    const r = await m.runTarget(f.c, m.targetKey(target), (cc, tt, dir, opts) => m.runners().cargoRunner(cc, tt, dir, { ...opts, env: f.env }));
+    assert.deepEqual([r.status, r.agent_caused, r.error.split(';')[0]], ['error', false, `cargo-mutants failed (${code}): internal`], r.error);
+  }
+});
+
 test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mutants lists none in the Target', { skip: !posix }, async t => {
   assert.deepEqual((await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(inline)).result, { raw: [] });
   await assert.rejects(fakeCargo(t, { run: 'file-no-match', list: recorded('rust-inline-weak', 'mutants') }).go(inline), /tested no mutant for --file src\/lib\.rs but lists 17 in src\/lib\.rs/);
