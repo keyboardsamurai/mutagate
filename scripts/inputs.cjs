@@ -5,9 +5,9 @@ const { spawnSync } = require('node:child_process');
 const { glob } = require('./glob.cjs');
 
 // Names both walks skip: tool output, then editor, OS and coverage noise.
-const ignored = new Set(['node_modules', 'venv', 'build', 'target', 'state-data', '__pycache__', 'mutants', 'StrykerOutput', 'TestResults', 'htmlcov', 'test-results', '.DS_Store', 'Thumbs.db']);
+const ignored = new Set(['node_modules', 'venv', 'build', 'target', 'state-data', '__pycache__', 'mutants', 'StrykerOutput', 'TestResults', 'htmlcov', 'test-results', 'mutants.out', 'mutants.out.old', '.DS_Store', 'Thumbs.db']);
 const noise = /^\.coverage(?:\..+)?$|\.sw[po]$|~$/, unreadable = new Set(['EACCES', 'EPERM', 'ENOENT', 'ELOOP', 'ENOTDIR']);
-const manifests = ['build.gradle', 'build.gradle.kts', 'pom.xml', 'pyproject.toml', 'setup.cfg', 'package.json', 'go.mod'];
+const manifests = ['build.gradle', 'build.gradle.kts', 'pom.xml', 'pyproject.toml', 'setup.cfg', 'package.json', 'go.mod', 'Cargo.toml'];
 const digestCache = new Map();
 const digest = value => crypto.createHash('sha1').update(value).digest('hex');
 const inside = (root, file) => file === root || file.startsWith(root + path.sep);
@@ -139,7 +139,7 @@ function inputFiles(c, t) {
       const file = path.join(dir, entry.name);
       // Go build output: go build -o, go test -c and extensionless executables from go build ./cmd/x.
       if (go && entry.isFile() && (/\.(?:test|exe)$/.test(entry.name) || !entry.name.includes('.') && fs.statSync(file).mode & 0o111)) continue;
-      if (entry.isSymbolicLink() || entry.isDirectory() && entry.name.startsWith('.') && !['.mvn', '.config'].includes(entry.name) || owned.some(root => inside(root, file))) continue;
+      if (entry.isSymbolicLink() || entry.isDirectory() && entry.name.startsWith('.') && !['.mvn', '.config', '.cargo'].includes(entry.name) || owned.some(root => inside(root, file))) continue;
       const relative = path.relative(c.repo, file).split(path.sep).join('/');
       if (c.config.exclude.some(pattern => glob(pattern).test(relative))) continue;
       if (entry.isDirectory()) {
@@ -153,7 +153,7 @@ function inputFiles(c, t) {
     visit(dir, dir);
     let parent = path.dirname(dir);
     while (inside(c.repo, parent)) {
-      for (const name of [...manifests, 'settings.gradle', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'uv.lock', 'package-lock.json', 'go.sum', 'go.work', 'go.work.sum', 'global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'nuget.config', 'NuGet.Config', ...fs.readdirSync(parent).filter(f => /\.slnx?$/.test(f))]) {
+      for (const name of [...manifests, 'settings.gradle', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'uv.lock', 'package-lock.json', 'go.sum', 'go.work', 'go.work.sum', 'global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'nuget.config', 'NuGet.Config', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml', '.cargo/config.toml', '.cargo/mutants.toml', ...fs.readdirSync(parent).filter(f => /\.slnx?$/.test(f))]) {
         const file = path.join(parent, name);
         if (fs.existsSync(file)) found.add(file);
       }

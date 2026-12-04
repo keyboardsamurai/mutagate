@@ -315,10 +315,11 @@ function junkRule(m, rules, source = '') {
     new RegExp(v).test(m[k] || ''))) : undefined;
 }
 const MUTATORS = [
-  [/ConditionalsBoundary|CONDITIONALS_BOUNDARY|EqualityOperator|Equality mutation/, 'boundary', 'comparison boundary changed and no test noticed'],
-  [/NegateConditionals|RemoveConditional|NEGATE_CONDITIONALS|ConditionalExpression|BooleanLiteral|CONDITIONALS_NEGATION|INVERT_LOGICAL|REMOVE_LOGICAL_NOT|INVERT_LOOP_?CTRL|LOOP_CONDITION|RANGE_BREAK|EXPRESSION_REMOVE|Boolean mutation|Logical mutation|Negate expression|LogicalNotExpression|Conditional \(/, 'conditional', 'condition changed and no test noticed'],
-  [/Return|RETURNS|RETURN_VALS|RETURN_/, 'return', 'return value replaced and no test noticed'],
-  [/Math|MATH|ArithmeticOperator|ARITHMETIC_BASE|INVERT_BITWISE|INVERT_BW|INVERT_ASSIGNMENTS|REMOVE_SELF_ASSIGNMENTS|Arithmetic mutation|Bitwise mutation|AssignmentExpression to/, 'math', 'arithmetic changed and no test noticed'],
+
+  [/ConditionalsBoundary|CONDITIONALS_BOUNDARY|EqualityOperator|Equality mutation|cargo-mutants:BinaryOperator\([<>]=?\)/, 'boundary', 'comparison boundary changed and no test noticed'],
+  [/NegateConditionals|RemoveConditional|NEGATE_CONDITIONALS|ConditionalExpression|BooleanLiteral|CONDITIONALS_NEGATION|INVERT_LOGICAL|REMOVE_LOGICAL_NOT|INVERT_LOOP_?CTRL|LOOP_CONDITION|RANGE_BREAK|EXPRESSION_REMOVE|Boolean mutation|Logical mutation|Negate expression|LogicalNotExpression|Conditional \(|cargo-mutants:(?:BinaryOperator\((?:==|!=|&&|\|\|)\)|UnaryOperator\(!\)|MatchArm)/, 'conditional', 'condition changed and no test noticed'],
+  [/Return|RETURNS|RETURN_VALS|RETURN_|cargo-mutants:FnValue/, 'return', 'return value replaced and no test noticed'],
+  [/Math|MATH|ArithmeticOperator|ARITHMETIC_BASE|INVERT_BITWISE|INVERT_BW|INVERT_ASSIGNMENTS|REMOVE_SELF_ASSIGNMENTS|Arithmetic mutation|Bitwise mutation|AssignmentExpression to|cargo-mutants:BinaryOperator/, 'math', 'arithmetic changed and no test noticed'],
   [/Increments|INCREMENTS|UpdateOperator|INCREMENT_DECREMENT|INTEGER_(?:IN|DE)CREMENT|FLOAT_(?:IN|DE)CREMENT|IncrementExpression|DecrementExpression/, 'increment', 'increment changed and no test noticed'],
   [/ERRORF_WRAP/, 'error-wrap', 'error wrapping (%w) dropped and no test noticed'],
   [/VoidMethodCall|VOID_METHOD_CALLS|BlockStatement|STATEMENT_REMOVE|BRANCH_|Statement mutation|Block removal/, 'void-call', 'call or block removed and no test noticed'],
@@ -332,6 +333,9 @@ function plainMutation(m, c) {
     const operators = line.match(/>=|<=|(?<![=>])>(?![=>])|(?<![=<])<(?![=<])/g) || [];
     if (operators.length === 1) return `${operators[0]} became ${{'>=':'>','<=':'<','>':'>=','<':'<='}[operators[0]]} and no test noticed`;
   }
+
+  if (m.mutator.startsWith('cargo-mutants:')) { const [, fn, value] = m.description.match(/^replace (.+?) -> .* with (.+)$/s) || [], [, old, next] = m.description.match(/^replace (.+?) with (.+?) in .+$/s) || [], gone = m.description.match(/^delete (.+?)(?: in .+)?$/s)?.[1];
+    if (fn) return `${fn} returned ${value} and no test noticed`; if (old) return `${old} became ${next} and no test noticed`; if (gone) return `${gone} deleted and no test noticed`; }
   if (m.mutator.startsWith('mutmut:')) { const edits = m.description.split('; '),
       old = edits.find(x => x.startsWith('-')),
       next = edits.find(x => x.startsWith('+')); if (old && next) return `${old.slice(1).trim()} became ${next.slice(1).trim()} and no test noticed`; }
@@ -352,6 +356,10 @@ const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.s
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start <= b)); };
+
+
+const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||
+  /\bpub\b(?!\s*\()/.test(m.fn_line ? lines.slice(m.fn_line - 1, m.line).find(l => /\bfn\b/.test(l) && !/^\s*(?:\/\/|#)/.test(l)) || '' : lines[m.line - 1] || '');
 const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
@@ -390,7 +398,7 @@ function normalize(raw, c, t, meta = {}) {
       mapped = MUTATORS[rank];
     survivors.push({
       ...m, id, plain: clean(plainMutation(m, c)),
-      public: m.public ?? (t.language === 'python' ? !m.method.startsWith('_') : /\bpublic\b|\bexport\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[ m.line - 1] || '') || t.language === 'kotlin' && !/\bprivate\b|\bprotected\b|\binternal\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[m .line - 1] || '')),
+      public: m.public ?? (t.language === 'rust' ? rustPublic(m, readOrEmpty(path.join(c.repo, t.file)).split('\n')) : t.language === 'python' ? !m.method.startsWith('_') : /\bpublic\b|\bexport\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[ m.line - 1] || '') || t.language === 'kotlin' && !/\bprivate\b|\bprotected\b|\binternal\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[m .line - 1] || '')),
       severity: rank < 0 ? 99 : rank, short: m.status === 'NO_COVERAGE' ? 'no coverage' : mapped?.[1] || 'mutation', in_diff: lines.has(m .line),
       waived: false
     });

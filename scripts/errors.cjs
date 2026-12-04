@@ -25,8 +25,8 @@ function agentCause(message, files = [], log, isTest = () => false) {
   // Any non-warning line naming a session file or a test-glob match is a cause.
   const cause = text.split('\n').map(l => l.trim()).find((l, i) => BASELINE_RED.some(p => p.test(l)) ||
     i >= own && (files.some(f => l.includes(f)) || (l.match(SOURCE) || []).some(isTest)) && !/\bwarning\b|^w: /i.test(l));
-  // pytest names the test on a red baseline.
-  return (BASELINE_RED.some(p => p.test(cause)) && text.match(/^FAILED \S+::.*/m)?.[0] || cause || '').slice(0, 300);
+  // On a red baseline, pytest names the failing test in its FAILED line, cargo test in its "test <name> ... FAILED" line.
+  return (BASELINE_RED.some(p => p.test(cause)) && text.match(/^FAILED \S+::.*|^test \S+ \.\.\. FAILED$/m)?.[0] || cause || '').slice(0, 300);
 }
 
 // History skips undersized attempts; the advised wait (+1 s for gate setup) funds a full-budget attempt, which is final.

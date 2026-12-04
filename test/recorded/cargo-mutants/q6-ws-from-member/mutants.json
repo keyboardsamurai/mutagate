@@ -1,0 +1,322 @@
+[
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace double -> i32 with 0\n@@ -1,15 +1,15 @@\n /// Doubles a number.\n ///\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n-    n * 2\n+    0 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn is_big(n: i32) -> bool {\n     n > 100\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "double",
+      "return_type": "-> i32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 8
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "a/src/lib.rs:7:5: replace double -> i32 with 0",
+    "package": "a",
+    "replacement": "0",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 7
+      },
+      "start": {
+        "column": 5,
+        "line": 7
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace double -> i32 with 1\n@@ -1,15 +1,15 @@\n /// Doubles a number.\n ///\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n-    n * 2\n+    1 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn is_big(n: i32) -> bool {\n     n > 100\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "double",
+      "return_type": "-> i32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 8
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "a/src/lib.rs:7:5: replace double -> i32 with 1",
+    "package": "a",
+    "replacement": "1",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 7
+      },
+      "start": {
+        "column": 5,
+        "line": 7
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace double -> i32 with -1\n@@ -1,15 +1,15 @@\n /// Doubles a number.\n ///\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n-    n * 2\n+    -1 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn is_big(n: i32) -> bool {\n     n > 100\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "double",
+      "return_type": "-> i32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 8
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "a/src/lib.rs:7:5: replace double -> i32 with -1",
+    "package": "a",
+    "replacement": "-1",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 7
+      },
+      "start": {
+        "column": 5,
+        "line": 7
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace * with + in double\n@@ -1,15 +1,15 @@\n /// Doubles a number.\n ///\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n-    n * 2\n+    n + /* ~ changed by cargo-mutants ~ */ 2\n }\n \n pub fn is_big(n: i32) -> bool {\n     n > 100\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "double",
+      "return_type": "-> i32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 8
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "a/src/lib.rs:7:7: replace * with + in double",
+    "package": "a",
+    "replacement": "+",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 7
+      },
+      "start": {
+        "column": 7,
+        "line": 7
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace * with / in double\n@@ -1,15 +1,15 @@\n /// Doubles a number.\n ///\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n-    n * 2\n+    n / /* ~ changed by cargo-mutants ~ */ 2\n }\n \n pub fn is_big(n: i32) -> bool {\n     n > 100\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "double",
+      "return_type": "-> i32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 8
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "a/src/lib.rs:7:7: replace * with / in double",
+    "package": "a",
+    "replacement": "/",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 7
+      },
+      "start": {
+        "column": 7,
+        "line": 7
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace is_big -> bool with true\n@@ -3,17 +3,17 @@\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n     n * 2\n }\n \n pub fn is_big(n: i32) -> bool {\n-    n > 100\n+    true /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn unit_double() {\n         assert_eq!(super::double(3), 6);\n     }\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "is_big",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 10
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "a/src/lib.rs:11:5: replace is_big -> bool with true",
+    "package": "a",
+    "replacement": "true",
+    "span": {
+      "end": {
+        "column": 12,
+        "line": 11
+      },
+      "start": {
+        "column": 5,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace is_big -> bool with false\n@@ -3,17 +3,17 @@\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n     n * 2\n }\n \n pub fn is_big(n: i32) -> bool {\n-    n > 100\n+    false /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn unit_double() {\n         assert_eq!(super::double(3), 6);\n     }\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "is_big",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 10
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "a/src/lib.rs:11:5: replace is_big -> bool with false",
+    "package": "a",
+    "replacement": "false",
+    "span": {
+      "end": {
+        "column": 12,
+        "line": 11
+      },
+      "start": {
+        "column": 5,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace > with == in is_big\n@@ -3,17 +3,17 @@\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n     n * 2\n }\n \n pub fn is_big(n: i32) -> bool {\n-    n > 100\n+    n == /* ~ changed by cargo-mutants ~ */ 100\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn unit_double() {\n         assert_eq!(super::double(3), 6);\n     }\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "is_big",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 10
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "a/src/lib.rs:11:7: replace > with == in is_big",
+    "package": "a",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 11
+      },
+      "start": {
+        "column": 7,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace > with < in is_big\n@@ -3,17 +3,17 @@\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n     n * 2\n }\n \n pub fn is_big(n: i32) -> bool {\n-    n > 100\n+    n < /* ~ changed by cargo-mutants ~ */ 100\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn unit_double() {\n         assert_eq!(super::double(3), 6);\n     }\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "is_big",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 10
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "a/src/lib.rs:11:7: replace > with < in is_big",
+    "package": "a",
+    "replacement": "<",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 11
+      },
+      "start": {
+        "column": 7,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- a/src/lib.rs\n+++ replace > with >= in is_big\n@@ -3,17 +3,17 @@\n /// ```\n /// assert_eq!(a::double(2), 4);\n /// ```\n pub fn double(n: i32) -> i32 {\n     n * 2\n }\n \n pub fn is_big(n: i32) -> bool {\n-    n > 100\n+    n >= /* ~ changed by cargo-mutants ~ */ 100\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn unit_double() {\n         assert_eq!(super::double(3), 6);\n     }\n",
+    "file": "a/src/lib.rs",
+    "function": {
+      "function_name": "is_big",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 10
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "a/src/lib.rs:11:7: replace > with >= in is_big",
+    "package": "a",
+    "replacement": ">=",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 11
+      },
+      "start": {
+        "column": 7,
+        "line": 11
+      }
+    }
+  }
+]
