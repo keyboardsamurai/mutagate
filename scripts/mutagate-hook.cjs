@@ -572,11 +572,12 @@ function loadResult(c, key, t, expectedFingerprint) {
 
 
 
-const elsewhere = (c, t, ch = state(c).choices[t.file]) => t.tests.every(x => x === t.file) && !!ch && ch !== t.file && ch !== t.target;
+const elsewhere = (c, t, ch = state(c).choices[t.file]) => t.tests.every(x => x === t.file) && !!ch && ch !== t.file && ch !== t.target && ch; // the choice
 function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || r.no_mutants && elsewhere(c, t) ? [0, 'none'] : [1, 'warn'] :
+  const away = r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS) && elsewhere(c, t); // its text names the choice, with no advice
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
-  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: r, code, obligation, once };
+  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? { ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` } : r, code, obligation, once };
 }
 
 const exitCode = (code, v) => v.kind === 'below' ? 1 : code || v.code;

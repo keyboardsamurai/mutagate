@@ -572,11 +572,12 @@ export function loadResult(c, key, t, expectedFingerprint) {
 // The Target verdict, the one place for these rules. kind: pending (no usable Result; running while a run holds the target lock), retry (an error
 // Result with a second attempt left) or the final Result status. obligation: block (once names its one-time flag), warn or none. code: see exitCode.
 // elsewhere: a file that is the only test of its Target and chose another Target with --target; its Result with no mutant passes (ADR-0026 D2).
-const elsewhere = (c, t, ch = state(c).choices[t.file]) => t.tests.every(x => x === t.file) && !!ch && ch !== t.file && ch !== t.target;
+const elsewhere = (c, t, ch = state(c).choices[t.file]) => t.tests.every(x => x === t.file) && !!ch && ch !== t.file && ch !== t.target && ch; // the choice
 export function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || r.no_mutants && elsewhere(c, t) ? [0, 'none'] : [1, 'warn'] :
+  const away = r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS) && elsewhere(c, t); // its text names the choice, with no advice
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
-  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: r, code, obligation, once };
+  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? { ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` } : r, code, obligation, once };
 }
 // One exit-code mapping for gate and run --sync: a below target gives 1; otherwise the first nonzero code (pending, unscored 1, error 3) holds.
 export const exitCode = (code, v) => v.kind === 'below' ? 1 : code || v.code;

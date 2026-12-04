@@ -735,6 +735,12 @@ test('G6: an explicit Target for a file with inline tests removes its Registrati
   const both = [['src/calc.rs', ['src/lib.rs']], ['src/lib.rs', ['src/lib.rs']]], seen = () => JSON.parse(m.status(d, true)).map(x => [x.file, x.tests]).sort();
   assert.deepEqual(seen(), both, 'its only test: the Registration with itself stays');
   assert.deepEqual(codes(d, key), [0, 'none'], 'its Result with no mutant passes');
+  // check and status name the choice and give no advice; the Stop hook prints nothing for it.
+  const text = 'src/lib.rs unscored: no mutants to test in src/lib.rs; its tests check src/calc.rs';
+  assert.ok(m.status(d).split('\n').includes(text.replace(' unscored', ': unscored')), m.status(d));
+  assert.ok((await m.gate(d, {runner: none})).report.split('\n').includes('mutagate: ' + text));
+  const stop = await m.gate(d, {hook: true, runner: none});
+  assert.ok(!stop.reason.includes('src/lib.rs') && !stop.block, stop.reason);
   await write(d, 'src/lib.rs');
   assert.deepEqual(seen(), both, 'a later write keeps the choice and the own Target');
   await m.register(d, 'src/lib.rs', 'src/lib.rs'); await own(d, empty);
