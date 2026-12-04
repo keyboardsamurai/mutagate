@@ -82,7 +82,7 @@ function differ(repo, commit, files, untracked) {
   const keep = new Set(files.filter(f => status.has(f) ? status.get(f) !== 'D' : untracked.has(f))), was = files.filter(f => status.get(f) === 'D' && untracked.has(f));
   if (was.length) {
     const blob = new Map(out(repo, ['ls-tree', '-r', '-z', commit, '--', '.']).split('\0').filter(Boolean).map(l => [l.slice(l.indexOf('\t') + 1), l.split(' ')[2].split('\t')[0]]));
-    const now = out(repo, ['hash-object', '--stdin-paths'], was.join('\n') + '\n').trim().split('\n');
+    const now = out(repo, ['hash-object', '--stdin-paths'], was.map(f => path.join(repo, f)).join('\n') + '\n').trim().split('\n');
     was.forEach((f, i) => { if (blob.get(f) !== now[i]) keep.add(f); });
   }
   return keep;

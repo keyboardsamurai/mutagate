@@ -151,6 +151,15 @@ test('a repo below the Git top: paths are relative to it and files outside it do
   assert.deepEqual(f.changed(sub).files, ['a.test.js', 'd/n.test.js']);
 });
 
+test('a repo below the Git top, after git reset --mixed of the base commit: the user file does not count, a file written after it does', t => {
+  const f = fixture(t), sub = path.join(f.repo, 'pkg');
+  f.put('pkg/a.test.js', '1'); f.commit(); f.put('pkg/user test.js', '1'); f.commit('user'); f.record(sub);
+  f.git('reset', '-q', 'HEAD~1'); // git hash-object --stdin-paths reads its paths from the Git top, not from the cwd
+  assert.deepEqual(f.changed(sub).files, []);
+  f.put('pkg/n.test.js'); f.put('pkg/user test.js', '2');
+  assert.deepEqual(f.changed(sub).files, ['n.test.js', 'user test.js']);
+});
+
 test('the base is written once: a later record (resume, compact) keeps it; a file that is not a base throws', t => {
   const f = fixture(t);
   f.put('a.test.js', '1'); const c1 = f.commit();
