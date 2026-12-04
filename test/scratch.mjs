@@ -5,7 +5,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {cacheRoot} from '../scripts/mutagate.mjs';
 export const root=path.resolve(import.meta.dirname,'..');
-export const BUILD=new Set(['node_modules','.venv','target','build','.gradle','bin','obj','StrykerOutput','TestResults','dist','__pycache__','.pytest_cache','mutants','.mutmut-cache']);
+export const BUILD=new Set(['node_modules','.venv','target','build','.gradle','bin','obj','StrykerOutput','TestResults','dist','__pycache__','.pytest_cache','mutants','.mutmut-cache','mutants.out','mutants.out.old']);
 // The copy a live eval run makes: no answer key at the top (expected.json, reference/, prompt.*.md) and no build output at any depth.
 export const copyRepo=(src,repo)=>fs.cpSync(src,repo,{recursive:true,filter:p=>{const rel=path.relative(src,p);return !['expected.json','reference'].includes(rel)&&!/^prompt\.[a-z0-9-]+\.md$/.test(rel)&&!rel.split(path.sep).some(s=>BUILD.has(s));}});
 // process.env minus inherited harness, mutagate and token vars. context() takes CODEX_THREAD_ID and CLAUDE_CODE_SESSION_ID before MUTAGATE_SESSION, and CLAUDE_PLUGIN_DATA moves the cache root; callers set back what they need.

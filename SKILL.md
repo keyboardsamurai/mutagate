@@ -20,6 +20,8 @@ Before reporting the task complete, run `scripts/mutagate check`. A nonzero exit
 
 If target resolution is ambiguous, select a listed target with `scripts/mutagate run <test-file> --target <target>`. The choice lasts for this session.
 
+Rust is experimental and works only when the project config names `rust` in `languages`. A Rust file with inline tests (`#[cfg(test)]` or `#[test]`) is its own test file: a write to its test code registers it, and `scripts/mutagate run src/<file>.rs` registers it by hand.
+
 For equivalent mutants, use `scripts/mutagate waive <id> --reason "<reason>"` to propose a waiver. Never edit the waiver file or pass `--apply`; a human owns approval.
 
 Run `scripts/mutagate status` to list survivors with the ids `waive` takes. Use `status --json` only for full results and filtered Kotlin mutants, and `scripts/mutagate doctor` to diagnose setup problems.

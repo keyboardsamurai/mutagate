@@ -32,5 +32,7 @@
   "dotnet-stryker": "5.0.0",
   "xunit": "2.9.3",
   "Microsoft.NET.Test.Sdk": "17.14.1",
-  "xunit.runner.visualstudio": "3.1.5"
+  "xunit.runner.visualstudio": "3.1.5",
+  "rust": "1.88",
+  "cargo-mutants": "27.1.0"
 }

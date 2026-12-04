@@ -141,7 +141,7 @@ Pinned versions, uninstall, `--agent auto`, user-wide install and Windows: [docs
 
 ## How it works
 
-1. **The agent writes or edits a test.** A hook sees the edit and finds the production code that test is for, by name: `PricingTest.java` → class `Pricing`, `test_pricing.py` → `pricing.py`, `pricing.test.ts` → `pricing.ts`, `pricing_test.go` → `pricing.go`, `PricingTests.cs` → `Pricing.cs`. That code is the test's **target**. If the name fits more than one file, mutagate lists the candidates and the agent picks one with `run <test> --target <target>`. The hook returns in milliseconds (p95 28 ms on macOS, 77 ms on Linux ARM64).
+1. **The agent writes or edits a test.** A hook sees the edit and finds the production code that test is for, by name: `PricingTest.java` → class `Pricing`, `test_pricing.py` → `pricing.py`, `pricing.test.ts` → `pricing.ts`, `pricing_test.go` → `pricing.go`, `PricingTests.cs` → `Pricing.cs`, `tests/pricing.rs` → `src/pricing.rs`. That code is the test's **target**. A Rust file with inline tests is its own test and target when the edit changes its test code. If the name fits more than one file, mutagate lists the candidates and the agent picks one with `run <test> --target <target>`. The hook returns in milliseconds (p95 28 ms on macOS, 77 ms on Linux ARM64).
 2. **A background run mutates the target.** A separate process runs the language's mutation tool on the target file only, with only the registered tests. The result is stored with a fingerprint of the test, the target, the config and the build inputs. Any edit to those makes the result stale. The gate and `check` never use a stale result; they run the target again. A run still going when such an edit lands is thrown away, also when the edit is undone before the run ends. Other edits do not trigger runs.
 3. **The agent tries to finish.** mutagate checks every target of the session. If a score is below the threshold (0.80), it blocks and sends a short report: the score, then up to 10 survivor lines with file, line, method and what changed. Survivors on lines changed since the last commit come first, marked `(changed in this diff)`. With Claude Code, a low score can also reach the agent as soon as the background run finishes.
 4. **The agent improves the tests** and tries again. After 2 blocks for a low score per target (`maxRounds`), mutagate warns and lets the agent finish. Set a higher `maxRounds` to keep blocking until the score passes.
@@ -184,6 +184,7 @@ Details, failures and platforms: [docs/validation.md](https://github.com/keyboar
 | TypeScript / JavaScript | [Stryker](https://stryker-mutator.io) 9.6.1 | Jest 29 or Vitest 4 | `@stryker-mutator/core` + its test runner in the project | you | ✅ Jest, Vitest |
 | Go | [gomutants](https://github.com/gomutants/gomutants) 0.7.2, gremlins 0.6.0 fallback | `go test` | Go 1.26+ | automatic, cached | ✅ nested-package module · 🟡 [scoping caveats](#runners) |
 | C# | Stryker.NET 5.0.0 | `dotnet test` · xUnit | .NET SDK 10 | automatic, cached | ✅ xUnit · 🟡 [slow cold builds](#runners) |
+| Rust (experimental, opt-in) | [cargo-mutants](https://mutants.rs) 27.1.0 | `cargo test` | Rust 1.88+ | automatic, cached (`cargo install`, needs network) | ⏳ add `"rust"` to [`languages`](#configuration) · 🟡 [package-wide tests](#runners) |
 
 Install the tools you provide yourself:
 
@@ -247,13 +248,13 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `maxRounds` | `2` | Blocks for a score below the threshold per target before mutagate warns and lets the agent finish. The one-time pending and failing-tests blocks do not count. With `0`, a low score never blocks; `mode: "advise"` turns every block off. |
 | `maxSurvivors` | `10` | Survivor lines per report. Reports also stop at 1,800 characters. |
 | `countNoCoverage` | `true` | Counts mutants on lines no registered test runs. With `false`, the score covers only lines the tests reach, so it measures how well the tests check what they run. Uncovered mutants are still listed. |
-| `runBudgetSec` | `300` | Time limit for one mutation run. Use `600` for C# cold builds. |
+| `runBudgetSec` | `300` | Time limit for one mutation run. Use `600` for C# cold builds and for Rust files with many mutants. |
 | `gateBudgetSec` | `120` | Time limit for the check when the agent tries to finish. |
 | `gateWaitSec` | `60` | How long that check waits for a run already in progress. |
-| `testGlobs` | `[]` | Globs that mark test files. A nonempty list replaces the built-in naming rules. A match is a test only if its extension has a language (`.java .kt .py .go .cs .ts .tsx .js .jsx .mjs .cjs .mts .cts .vue .svelte`); mutagate ignores other matches, for example `__tests__/data.json`. |
+| `testGlobs` | `[]` | Globs that mark test files. A nonempty list replaces the built-in naming rules. A match is a test only if its extension has a language (`.java .kt .py .go .cs .rs .ts .tsx .js .jsx .mjs .cjs .mts .cts .vue .svelte`); mutagate ignores other matches, for example `__tests__/data.json`. |
 | `mainRoots` | `[]` | Extra Java/Kotlin source roots besides `src/main/`. |
 | `exclude` | `["**/generated/**", "**/build/**"]` | Files mutagate ignores completely. |
-| `languages` | all six | Languages mutagate acts on: `java`, `kotlin`, `python`, `typescript`, `go`, `csharp`. |
+| `languages` | all except Rust | Languages mutagate acts on: `java`, `kotlin`, `python`, `typescript`, `go`, `csharp`, and `rust` (experimental, opt-in). A list replaces the default: `["rust"]` turns on Rust alone, so add the other languages of the project to it. |
 | `gateSecondaries` | `false` | Also gates the other production files a test imports, not only its target. Not for Go or C#. |
 | `kotlinTier` | `"auto"` | `"A"` or `"B"`, see [Kotlin](#kotlin). |
 | `goRunner` | `"auto"` | `"gomutants"` or `"gremlins"`, see [Runners](#runners). |
@@ -342,9 +343,20 @@ All languages: your build files and mutation-tool configs are never changed, and
 - Never mutated: `*.Designer.cs`, `*.g.cs`, `*.g.i.cs`, `Migrations/*.cs`. `StrykerOutput/` and `TestResults/` are ignored.
 - With central build output (`UseArtifactsOutput`), exclude it so build files do not make results stale: `"exclude": ["**/generated/**", "**/build/**", "artifacts/**"]`.
 
+**Rust** (experimental, opt-in until the live eval validates it; [ADR-0026](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0026-rust-inline-tests-and-cargo-mutants.md))
+
+- Turn it on in `.mutagate/config.json`: `{"languages": ["rust"]}` (add the other languages of the repo). Without it, hooks ignore `.rs` files and `doctor` asks for no Rust tools.
+- `tests/<name>.rs` resolves to `src/<name>.rs` or `src/<name>/mod.rs` of the same crate (the nearest `Cargo.toml`), `src/<name>/tests.rs` to `src/<name>.rs`, and `src/tests.rs` to `src/lib.rs` or `src/main.rs` (with both, the one that declares `mod tests;`). A crate with one source file resolves to it. A match in another crate does not count: the test is unresolved and lists the crate's files, also when the crate has one. Other tests are unresolved too. A `--target` in another crate, or a test beside a `Cargo.toml` with no `[package]`, is unscored, not a pass.
+- A file with inline tests (`#[cfg(test)]` or `#[test]`) is its own test. A write registers it when it changes the test code against `git diff HEAD` (an untracked file, or a repo with no commit or no Git: each write). A write that changes only production code does not. `mutagate run src/<name>.rs` registers it at once. `run src/<name>.rs --target <file>` makes `<file>` its target instead. A file with only test code (`src/<name>_test.rs` under `#[cfg(test)] mod <name>_test;`, or one that starts with `#![cfg(test)]`) is a test file like `tests/<name>.rs`, and no Target or candidate for other tests; `#[cfg(test)] mod <name>_test;` alone makes no file its own test. A target with no mutant passes when `.cargo/mutants.toml` excludes it, or cargo-mutants mutates the file (`--list-files`) and it holds no tests; else it is unscored.
+- Each mutant runs all tests of the package, doctests included, not only the registered tests. So tests you did not write also count, and the score is the package's, not one test file's.
+- Time grows with the mutant count: each job builds the dependencies once (a cold build), then needs about 1 to 2 s per mutant. mutagate passes `--jobs min(4, CPUs/4)`. At one job, about 175 mutants fill 300 s; `doctor` prints the estimate for your host. Raise `runBudgetSec` for larger files.
+- cargo-mutants copies the workspace and builds the copy. mutagate never passes `--in-place`, keeps the copy and the output in its cache, and does not touch `target/`. At the run deadline it stops cargo-mutants with SIGTERM 5 s early, so no cargo or test process is left.
+- Failing tests in the unmutated tree block once and name the failing test. A build failure blocks once only when a compiler error (`--> path:line:col` of the error or of its `note:` or `help:`) is in a file of the session or a test file, by its exact path. A failing `build.rs` or dependency fails open.
+- Not supported: nextest, `--test-workspace`, and cargo features other than what `.cargo/mutants.toml` sets. An edit to a path dependency of a workspace member does not make a result stale, and a `build.target-dir` in `.cargo/config.toml` stays in effect, so all jobs build in it.
+
 **Property-based tests** (Hypothesis, jqwik, fast-check, rapid, FsCheck) work as they are. Pin the seed and cap the number of examples in the test: results are cached per fingerprint, a mutant that times out counts as killed, and the run budget must cover every example for every mutant. Name the file after the module (`test_<module>_props.py`, `FooPropertyTest`) or pass `--target`. `status --json` shows `timed_out`.
 
-**Where tools come from.** mutagate looks in `~/.cache/mutagate/tools/<name>@<version>/`, then on PATH, then installs: PIT jars from Maven Central (SHA-256 pinned in `references/jars.json`), gomutants or gremlins with `go install`, Stryker.NET with `dotnet tool install`.
+**Where tools come from.** mutagate looks in `~/.cache/mutagate/tools/<name>@<version>/`, then on PATH, then installs: PIT jars from Maven Central (SHA-256 pinned in `references/jars.json`), gomutants or gremlins with `go install`, Stryker.NET with `dotnet tool install`, cargo-mutants with `cargo install --locked` (a cargo-mutants on PATH counts only at the pinned version).
 
 **Proxy and offline setup.** The jar download does not use `HTTP(S)_PROXY`. Behind a proxy or offline, fetch the jars once with the helper (it uses curl), then turn off downloads:
 
@@ -396,6 +408,8 @@ mutagate sends no telemetry and uploads nothing. It downloads only missing tools
 | `mutagate inactive: hooks run Node …; need 22+` | The hooks found Node older than 22 | Set `MUTAGATE_NODE=/path/to/node22`, or run `install` again under Node 22+ |
 | `jar download failed` or `offline: missing …` | No access to Maven Central | See [Proxy and offline setup](#runners) |
 | C# result: run budget exceeded | Cold `dotnet` builds take 2–5 min | `"runBudgetSec": 600` in `.mutagate/config.json` |
+| Rust tests register nothing, `run` says `language disabled by configuration`, or doctor fails `runner detected` in a Rust repo | Rust is opt-in | Add `"rust"` to `languages` in `.mutagate/config.json` |
+| Rust result: run budget exceeded | The file has more mutants than the run budget allows | Raise `runBudgetSec`; `doctor` prints how many mutants fit |
 | Python with uv: mutmut missing or `uv run` fails | The project env is not synced | `uv add --dev mutmut pytest && uv sync` |
 | `WARN <harness> version: X differs from tested Y` | Your harness version differs from the one mutagate was tested with | Nothing to do; doctor still passes. Tested versions: `<skill>/references/versions.json` |
 | Anything else | | `MUTAGATE_TRACE=1`, then read `<data dir>/trace.jsonl` and `<data dir>/logs/<target>.log` |

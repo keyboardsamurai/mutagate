@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { parseArgs, planSweep, aggregate, evidenceCells, ids, runRepo, stepTimeout, diffSince, agentEnv } from './eval/run.mjs';
+import { parseArgs, planSweep, aggregate, evidenceCells, ids, runRepo, stepTimeout, diffSince, agentEnv, seedRepo } from './eval/run.mjs';
 import { scratch } from './scratch.mjs';
 import { hash } from '../scripts/mutagate.mjs';
 import { scrubDir } from './eval/checks.mjs';
@@ -27,9 +27,10 @@ test('parseArgs accepts comma-separated, repeated and = forms', () => {
 });
 
 test('parseArgs rejects unknown ids, flags and bad values with clear messages', () => {
-  for (const [argv, re] of [[['--harness', 'cursor'], /unknown harness "cursor"/], [['--lang', 'rust'], /unknown lang "rust"/], [['--scenario', 'quality'], /unknown scenario/], [['--task', 'big'], /unknown task "big"/],
+  for (const [argv, re] of [[['--harness', 'cursor'], /unknown harness "cursor"/], [['--lang', 'zig'], /unknown lang "zig"/], [['--scenario', 'quality'], /unknown scenario/], [['--task', 'big'], /unknown task "big"/],
     [['--bogus'], /unknown flag "--bogus"/], [['java'], /unknown argument "java"/], [['--harness'], /--harness needs a value/], [['--lang', '--scenario', 'forced'], /--lang needs a value/], [['--repeat', '0'], /--repeat must be a positive integer/], [['--jobs', 'x'], /--jobs must be a positive integer/],
     [['--model', 'claude'], /--model expects <harness>=<id>/], [['--model', 'cursor=x'], /unknown harness "cursor"/], [['--task', 'small,greenfield'], /--task takes one value/], [['--report'], /--report needs a value/]]) assert.throws(() => parseArgs(argv), re, argv.join(' '));
+  assert.deepEqual(parseArgs(['--lang', 'rust']).lang, ['rust'], 'Rust has a task (#64), so #28 can run its column');
 });
 
 test('planSweep expands harness x lang x scenario x n with contract names and models', () => {
@@ -182,4 +183,18 @@ test('a scratch repo copies like a live run, keeps its CLI session and cache roo
   for (const n of ['jars', 'tools']) fs.writeFileSync(path.join(s.env.CLAUDE_PLUGIN_DATA, n, 'kept'), n);
   s.rm();
   assert.deepEqual([fs.existsSync(s.dir), ...['jars', 'tools'].map(n => fs.readFileSync(path.join(xdg, 'mutagate', n, 'kept'), 'utf8'))], [false, 'jars', 'tools']);
+});
+
+test('seedRepo: the small task without its answer key; greenfield starts empty, except the config that opts in to Rust (#64)', t => {
+  const tasks = path.join(import.meta.dirname, 'eval/tasks'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-seed-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const seed = (task, lang) => { const repo = fs.mkdtempSync(path.join(dir, 'r-')); seedRepo(task, path.join(tasks, lang), repo); return [repo, fs.readdirSync(repo, { recursive: true }).map(String).sort()]; };
+  assert.deepEqual(seed('greenfield', 'go')[1], []);
+  const [green, files] = seed('greenfield', 'rust');
+  assert.deepEqual(files, ['.mutagate', path.join('.mutagate', 'config.json')]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(green, '.mutagate/config.json'), 'utf8')).languages, ['rust']);
+  const small = seed('small', 'rust')[1].map(f => f.split(path.sep).join('/'));
+  for (const f of ['.mutagate/config.json', 'Cargo.toml', 'Cargo.lock', 'src/main.rs']) assert.ok(small.includes(f), f);
+  assert.deepEqual(small.filter(f => /^(expected\.json|reference|prompt\.|target)/.test(f)), []);
+  assert.ok(agentEnv().PATH.split(path.delimiter).includes(path.join(os.homedir(), '.cargo/bin')), 'rustup puts cargo in ~/.cargo/bin');
 });

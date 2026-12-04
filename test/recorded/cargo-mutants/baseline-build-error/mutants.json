@@ -1,0 +1,546 @@
+[
+  {
+    "diff": "--- src/lib.rs\n+++ replace discount -> u32 with 0\n@@ -1,14 +1,10 @@\n pub fn discount(count: u32) -> u32 {\n-    if count >= 10 {\n-        20u64\n-    } else {\n-        0\n-    }\n+    0 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n     gross - gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "discount",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:2:5: replace discount -> u32 with 0",
+    "package": "pricing",
+    "replacement": "0",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 6
+      },
+      "start": {
+        "column": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace discount -> u32 with 1\n@@ -1,14 +1,10 @@\n pub fn discount(count: u32) -> u32 {\n-    if count >= 10 {\n-        20u64\n-    } else {\n-        0\n-    }\n+    1 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n     gross - gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "discount",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:2:5: replace discount -> u32 with 1",
+    "package": "pricing",
+    "replacement": "1",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 6
+      },
+      "start": {
+        "column": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace >= with < in discount\n@@ -1,10 +1,10 @@\n pub fn discount(count: u32) -> u32 {\n-    if count >= 10 {\n+    if count < /* ~ changed by cargo-mutants ~ */ 10 {\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "discount",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:2:14: replace >= with < in discount",
+    "package": "pricing",
+    "replacement": "<",
+    "span": {
+      "end": {
+        "column": 16,
+        "line": 2
+      },
+      "start": {
+        "column": 14,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace total -> u32 with 0\n@@ -2,18 +2,17 @@\n     if count >= 10 {\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n-    let gross = price * count;\n-    gross - gross * discount(count) / 100\n+    0 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n     }\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:10:5: replace total -> u32 with 0",
+    "package": "pricing",
+    "replacement": "0",
+    "span": {
+      "end": {
+        "column": 42,
+        "line": 11
+      },
+      "start": {
+        "column": 5,
+        "line": 10
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace total -> u32 with 1\n@@ -2,18 +2,17 @@\n     if count >= 10 {\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n-    let gross = price * count;\n-    gross - gross * discount(count) / 100\n+    1 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n     }\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:10:5: replace total -> u32 with 1",
+    "package": "pricing",
+    "replacement": "1",
+    "span": {
+      "end": {
+        "column": 42,
+        "line": 11
+      },
+      "start": {
+        "column": 5,
+        "line": 10
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace * with + in total\n@@ -2,17 +2,17 @@\n     if count >= 10 {\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n-    let gross = price * count;\n+    let gross = price + /* ~ changed by cargo-mutants ~ */ count;\n     gross - gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:10:23: replace * with + in total",
+    "package": "pricing",
+    "replacement": "+",
+    "span": {
+      "end": {
+        "column": 24,
+        "line": 10
+      },
+      "start": {
+        "column": 23,
+        "line": 10
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace * with / in total\n@@ -2,17 +2,17 @@\n     if count >= 10 {\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n-    let gross = price * count;\n+    let gross = price / /* ~ changed by cargo-mutants ~ */ count;\n     gross - gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:10:23: replace * with / in total",
+    "package": "pricing",
+    "replacement": "/",
+    "span": {
+      "end": {
+        "column": 24,
+        "line": 10
+      },
+      "start": {
+        "column": 23,
+        "line": 10
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace - with + in total\n@@ -3,17 +3,17 @@\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n-    gross - gross * discount(count) / 100\n+    gross + /* ~ changed by cargo-mutants ~ */ gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n     }\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:11:11: replace - with + in total",
+    "package": "pricing",
+    "replacement": "+",
+    "span": {
+      "end": {
+        "column": 12,
+        "line": 11
+      },
+      "start": {
+        "column": 11,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace - with / in total\n@@ -3,17 +3,17 @@\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n-    gross - gross * discount(count) / 100\n+    gross / /* ~ changed by cargo-mutants ~ */ gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n     }\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:11:11: replace - with / in total",
+    "package": "pricing",
+    "replacement": "/",
+    "span": {
+      "end": {
+        "column": 12,
+        "line": 11
+      },
+      "start": {
+        "column": 11,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace / with % in total\n@@ -3,17 +3,17 @@\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n-    gross - gross * discount(count) / 100\n+    gross - gross * discount(count) % /* ~ changed by cargo-mutants ~ */ 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n     }\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:11:37: replace / with % in total",
+    "package": "pricing",
+    "replacement": "%",
+    "span": {
+      "end": {
+        "column": 38,
+        "line": 11
+      },
+      "start": {
+        "column": 37,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace / with * in total\n@@ -3,17 +3,17 @@\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n-    gross - gross * discount(count) / 100\n+    gross - gross * discount(count) * /* ~ changed by cargo-mutants ~ */ 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n     }\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:11:37: replace / with * in total",
+    "package": "pricing",
+    "replacement": "*",
+    "span": {
+      "end": {
+        "column": 38,
+        "line": 11
+      },
+      "start": {
+        "column": 37,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace * with + in total\n@@ -3,17 +3,17 @@\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n-    gross - gross * discount(count) / 100\n+    gross - gross + /* ~ changed by cargo-mutants ~ */ discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n     }\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:11:19: replace * with + in total",
+    "package": "pricing",
+    "replacement": "+",
+    "span": {
+      "end": {
+        "column": 20,
+        "line": 11
+      },
+      "start": {
+        "column": 19,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace * with / in total\n@@ -3,17 +3,17 @@\n         20u64\n     } else {\n         0\n     }\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n-    gross - gross * discount(count) / 100\n+    gross - gross / /* ~ changed by cargo-mutants ~ */ discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n         1 => \"one\",\n         _ => \"many\",\n     }\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "total",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:11:19: replace * with / in total",
+    "package": "pricing",
+    "replacement": "/",
+    "span": {
+      "end": {
+        "column": 20,
+        "line": 11
+      },
+      "start": {
+        "column": 19,
+        "line": 11
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace label -> &'static str with \"\"\n@@ -7,21 +7,17 @@\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n     gross - gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n-    match count {\n-        0 => \"none\",\n-        1 => \"one\",\n-        _ => \"many\",\n-    }\n+    \"\" /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n \n     #[test]\n     fn discount_at_the_edges() {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "label",
+      "return_type": "-> &'static str",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 20
+        },
+        "start": {
+          "column": 1,
+          "line": 14
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:15:5: replace label -> &'static str with \"\"",
+    "package": "pricing",
+    "replacement": "\"\"",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 19
+      },
+      "start": {
+        "column": 5,
+        "line": 15
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace label -> &'static str with \"xyzzy\"\n@@ -7,21 +7,17 @@\n }\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n     gross - gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n-    match count {\n-        0 => \"none\",\n-        1 => \"one\",\n-        _ => \"many\",\n-    }\n+    \"xyzzy\" /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n \n     #[test]\n     fn discount_at_the_edges() {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "label",
+      "return_type": "-> &'static str",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 20
+        },
+        "start": {
+          "column": 1,
+          "line": 14
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:15:5: replace label -> &'static str with \"xyzzy\"",
+    "package": "pricing",
+    "replacement": "\"xyzzy\"",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 19
+      },
+      "start": {
+        "column": 5,
+        "line": 15
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ delete match arm 0 in label\n@@ -8,17 +8,17 @@\n \n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n     gross - gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n-        0 => \"none\",\n+         /* ~ changed by cargo-mutants ~ */\n         1 => \"one\",\n         _ => \"many\",\n     }\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "label",
+      "return_type": "-> &'static str",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 20
+        },
+        "start": {
+          "column": 1,
+          "line": 14
+        }
+      }
+    },
+    "genre": "MatchArm",
+    "name": "src/lib.rs:16:9: delete match arm 0 in label",
+    "package": "pricing",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 21,
+        "line": 16
+      },
+      "start": {
+        "column": 9,
+        "line": 16
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ delete match arm 1 in label\n@@ -9,17 +9,17 @@\n pub fn total(price: u32, count: u32) -> u32 {\n     let gross = price * count;\n     gross - gross * discount(count) / 100\n }\n \n pub fn label(count: u32) -> &'static str {\n     match count {\n         0 => \"none\",\n-        1 => \"one\",\n+         /* ~ changed by cargo-mutants ~ */\n         _ => \"many\",\n     }\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n \n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "label",
+      "return_type": "-> &'static str",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 20
+        },
+        "start": {
+          "column": 1,
+          "line": 14
+        }
+      }
+    },
+    "genre": "MatchArm",
+    "name": "src/lib.rs:17:9: delete match arm 1 in label",
+    "package": "pricing",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 20,
+        "line": 17
+      },
+      "start": {
+        "column": 9,
+        "line": 17
+      }
+    }
+  }
+]

@@ -91,3 +91,37 @@ test('doctor counts a user install when the repo .claude/ holds only skills/: Co
   const adapter=()=>JSON.parse(run(['doctor','--json']).stdout).checks.find(x=>x.name==='adapter installed').pass;
   fs.mkdirSync(path.join(repo,'.claude/skills/x'),{recursive:true});if(signal){fs.mkdirSync(path.dirname(path.join(repo,signal)),{recursive:true});fs.writeFileSync(path.join(repo,signal),JSON.stringify({version:1,hooks:{}}));}assert.equal(adapter(),false,agent);
   assert.equal(run(['install','--agent',agent,'--scope','user']).status,0);assert.equal(adapter(),true,agent);}});
+test('doctor Rust checks: rustc 1.88 or newer in the temp dir (the cargo install toolchain), cargo, cargo-mutants, and the run-budget note from the jobs (#64)',async()=>{
+ const run=async(rustc,{jobs=2,budget=600,fail}={})=>{const asked=[],r={TOOLS:{'cargo-mutants':'27.1.0'},cargoJobs:()=>jobs,toolInstall:(c,n)=>({install:n}),
+   command:async(exe,args,o)=>{asked.push([exe,...args,o.cwd??'']);if(exe==='rustc')return {output:rustc};return {output:'cargo 1.99.0'};},
+   tool:async(c,n,i)=>{asked.push(['tool',n,i.install]);if(fail)throw Error(fail);return n;}};
+  return {checks:await doctor.rustChecks({config:{runBudgetSec:budget}},r,{deadline:Date.now()+1000}),asked};};
+ const ok=await run('rustc 1.88.0 (6b00bc388 2025-06-23)\n');
+ assert.deepEqual(ok.asked,[['rustc','--version',os.tmpdir()],['cargo','--version',''],['tool','cargo-mutants','cargo-mutants']]);
+ assert.deepEqual(ok.checks,[{name:'Rust toolchain and cargo-mutants',pass:true},{name:'Rust run budget',pass:true,note:'cargo-mutants runs 2 jobs here; a job builds the dependencies once, then needs about 1 to 2 s per mutant, so about 700 mutants fit in runBudgetSec 600. For a larger file, raise runBudgetSec in .mutagate/config.json.'}]);
+ assert.match((await run('rustc 1.99.1',{jobs:1,budget:300})).checks[1].note,/^cargo-mutants runs 1 job here; .* about 175 mutants fit in runBudgetSec 300\./);
+ assert.equal((await run('rustc 2.0.0')).checks[0].pass,true,'a later major version');
+ for(const v of ['rustc 1.87.9','rustc 0.99.0','garbage']){const old=await run(v);assert.equal(old.asked.length,1,v);
+  assert.deepEqual(old.checks[0],{name:'Rust toolchain and cargo-mutants',pass:false,hint:`cargo-mutants 27.1.0 needs rustc 1.88 or newer, found ${v==='garbage'?'no rustc version':v}; run rustup update`});}
+ assert.deepEqual((await run('rustc 1.88.0',{fail:'cargo-mutants unavailable; install with: cargo install'})).checks[0],{name:'Rust toolchain and cargo-mutants',pass:false,hint:'cargo-mutants unavailable; install with: cargo install'});});
+test('doctor asks for cargo only when the config names rust; a Rust repo without it gets the opt-in hint (#64 D8)',t=>{
+ const bin=tmp(t);fs.writeFileSync(path.join(bin,'rustc'),'#!/bin/sh\necho "rustc 1.87.0 (17067e9ac 2025-05-09)"\n',{mode:0o755});
+ const checks=(repo,files)=>{for(const [f,s] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);}
+  const r=cli('mutagate.mjs',['doctor','--json','--repo',repo],{env:{...env,PATH:[bin,path.dirname(process.execPath)].join(path.delimiter),CLAUDE_PLUGIN_DATA:path.join(repo,'.data'),MUTAGATE_OFFLINE:'1'}});
+  return Object.fromEntries(JSON.parse(r.stdout).checks.map(x=>[x.name,x.pass?x.note??true:x.hint]));};
+ const crate={'Cargo.toml':'[package]\nname = "x"\nversion = "0.1.0"\n','src/lib.rs':'pub fn f() -> i32 { 1 }\n'},rust={'.mutagate/config.json':'{"languages":["rust"]}'};
+ let c=checks(tmp(t),crate);assert.equal(c['runner detected'],'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.');assert.ok(!Object.keys(c).some(n=>/rust|cargo/i.test(n)),Object.keys(c).join());
+ c=checks(tmp(t),{...crate,'test_probe.py':'def test_x():\n    pass\n','probe.py':'x = 1\n'});assert.equal(c['runner detected'],true);assert.ok(!Object.keys(c).some(n=>/rust|cargo/i.test(n)),'a Python user with a stray Rust file');
+ c=checks(tmp(t),{'notes.txt':'x\n'});assert.equal(c['runner detected'],'Run doctor inside a supported project.');
+ c=checks(tmp(t),{...crate,...rust});assert.equal(c['runner detected'],true);assert.equal(c['Rust toolchain and cargo-mutants'],'cargo-mutants 27.1.0 needs rustc 1.88 or newer, found rustc 1.87.0; run rustup update');assert.match(c['Rust run budget'],/^cargo-mutants runs \d jobs? here/);
+ c=checks(tmp(t),{'probe.py':'x = 1\n',...rust});assert.ok('Rust toolchain and cargo-mutants' in c,'a config that names rust: also before the first Rust file');});
+test('doctor lists the repo files once, also for the Rust opt-in hint',{skip:process.platform==='win32'},t=>{
+ const bin=tmp(t),log=path.join(bin,'log'),real=spawnSync('sh',['-c','command -v git'],{encoding:'utf8'}).stdout.trim();
+ fs.writeFileSync(path.join(bin,'git'),`#!/bin/sh\necho "$* @ $(pwd -P)" >> '${log}'\nexec '${real}' "$@"\n`,{mode:0o755});
+ for(const [files,hint] of [[{'Cargo.toml':'[package]\nname = "x"\n','src/lib.rs':'pub fn f() {}\n'},'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.'],[{'probe.py':'x = 1\n','test_probe.py':'def test_x():\n    pass\n'},null]]){
+  const repo=tmp(t);for(const [f,s] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);}
+  spawnSync(real,['init','-q'],{cwd:repo});fs.rmSync(log,{force:true});
+  const r=cli('mutagate.mjs',['doctor','--json','--repo',repo],{env:{...env,PATH:[bin,path.dirname(process.execPath),'/usr/bin','/bin'].join(path.delimiter),CLAUDE_PLUGIN_DATA:path.join(repo,'.data'),MUTAGATE_OFFLINE:'1'}});
+  const check=JSON.parse(r.stdout).checks.find(x=>x.name==='runner detected');
+  assert.equal(check.pass?null:check.hint,hint);
+  assert.equal(fs.readFileSync(log,'utf8').split('\n').filter(l=>l.startsWith('ls-files -z')&&l.endsWith(' @ '+repo)).length,1,Object.keys(files).join());}}); // the smoke lists its own temp repo

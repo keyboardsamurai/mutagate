@@ -39,7 +39,8 @@
     "python",
     "typescript",
     "go",
-    "csharp"
+    "csharp",
+    "rust"
    ]
   },
   "runner": {
@@ -49,7 +50,8 @@
     "stryker",
     "gomutants",
     "gremlins",
-    "stryker-net"
+    "stryker-net",
+    "cargo-mutants"
    ]
   },
   "tests": {

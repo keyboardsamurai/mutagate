@@ -57,7 +57,7 @@ All four target harnesses expose lifecycle hooks or plugin events that can (a) o
 
 - Whole-repo mutation runs or CI reporting dashboards.
 - Replacing the harness's own test runner or TDD workflow.
-- Languages beyond Java, Kotlin, Python, TS/JS, Go, C#. Rust (cargo-mutants) remains a stretch item.
+- Languages beyond Java, Kotlin, Python, TS/JS, Go, C# and Rust. Rust (cargo-mutants) ships experimental and opt-in; a green live sweep makes it a default language in 1.0, else in 1.1 (ADR-0026).
 - Android (AGP) projects. Tracked as a follow-up because classpath resolution differs.
 - Mutating test code itself.
 - Any hosted service or telemetry.
@@ -135,7 +135,7 @@ Skill installed, `mutagate install` never run. The skill text still tells the ag
 | Go | gomutants (gremlins fallback) | go modules | 2 |
 | C# | Stryker.NET | dotnet SDK-style projects, xunit/nunit/mstest via VSTest | 2 |
 | F# | not supported (C#-only mutators) | - | - |
-| Rust | cargo-mutants | cargo | stretch |
+| Rust | cargo-mutants (opt-in, experimental) | cargo, inline tests and `tests/` | 2 |
 
 Tier 1 blocks the release. Tier 2 must work on the fixture repos but may have known gaps documented in README.
 
@@ -399,7 +399,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 | FR-3.24 | Preserve default budgets; recommend runBudgetSec=600 for .NET. Add doctor smokes and ubuntu CI fixtures. .NET Framework, F#/VB.NET and Windows qualification are outside v1; reject gremlins subdirectory/package mismatches rather than score its build failures as kills. | P1 |
 
 
-**cargo-mutants (Rust)**: stretch. Native `--file` and `--in-diff` scoping make it nearly free.
+**cargo-mutants (Rust)**: experimental and opt-in (ADR-0026). Native `--file` scoping makes the Runner simple. Registration is not: a file with inline tests is its own test, registered when a write changes its test code, and each mutant runs every test of the package.
 
 ### 9.4 Kotlin junk filter (`references/kotlin-junk.yaml`)
 

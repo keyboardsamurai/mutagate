@@ -4,12 +4,22 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const ROOT = path.dirname(__dirname), read = p => fs.readFileSync(p, 'utf8'), exists = p => fs.existsSync(p), mkdir = p => fs.mkdirSync(p, { recursive: true }),
   slash = s => s.split(path.sep).join('/'), sha256 = s => crypto.createHash('sha256').update(s).digest('hex'), { read: readOrEmpty } = require('./inputs.cjs'); // '' for a file mutagate cannot read
 // Runner process groups die with mutagate: on exit, and on SIGINT/SIGTERM/SIGHUP (exit 128+signo). Handlers install on the first spawn.
-const trees = new Set(), killTree = pid => { try { if (process.platform !== 'win32') process.kill(-pid, 'SIGKILL'); else spawnSync('taskkill', ['/pid', String(pid), '/T', '/F']); } catch {} };
-let reaper = () => { reaper = () => {}; process.on('exit', () => trees.forEach(killTree)); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(128 + os.constants.signals[s])); };
+// A group started with the `term` option (ms) gets SIGTERM first: on a signal mutagate waits up to that long for it to close before it
+// exits; the exit handler cannot wait and sends SIGKILL. POSIX only: Windows keeps taskkill. While it waits (`ending`), no command
+// starts and no command settles, so nothing publishes a Result of the cut run before the exit.
+const trees = new Map(), killTree = pid => { try { if (process.platform !== 'win32') process.kill(-pid, 'SIGKILL'); else spawnSync('taskkill', ['/pid', String(pid), '/T', '/F']); } catch {} },
+  termTree = pid => { try { process.kill(-pid, 'SIGTERM'); } catch {} };
+let ending = false, reaper = () => { reaper = () => {}; process.on('exit', () => trees.forEach((_, pid) => killTree(pid)));
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { if (ending) return; ending = true;
+    const code = 128 + os.constants.signals[s], soft = [...trees].filter(([, term]) => term), end = Date.now() + Math.max(0, ...soft.map(([, term]) => term));
+    soft.forEach(([pid]) => termTree(pid));
+    const done = () => soft.every(([pid]) => !trees.has(pid)) || Date.now() >= end ? process.exit(code) : setTimeout(done, 20);
+    done(); }); };
 module.exports = ({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint, targetKey }) => {
 // Waits for a lock until the run deadline; mutagate.mjs reads "budget exceeded" as a clipped run.
 const waitLock = async (p, opts, what) => { const release = await lock(p, Math.max(0, opts.deadline - Date.now())); if (!release) throw Error('budget exceeded waiting ' + what); return release; };
 async function command(exe, args, opts = {}) {
+  if (ending) return new Promise(() => {});
   return new Promise((resolve, reject) => {
     let output = '',
       error = '';
@@ -18,20 +28,23 @@ async function command(exe, args, opts = {}) {
     const child = spawn(win ? 'powershell.exe' : exe, win ? ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString( 'base64')] : args, {
         cwd: opts.cwd, env: opts.env || process.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process .platform !== 'win32'
       });
-    reaper(); trees.add(child.pid);
+    const term = process.platform !== 'win32' && opts.term || 0;
+    reaper(); trees.set(child.pid, term);
     let cut = false; // a deadline kill can close with a code, not a signal (Windows taskkill; a leader that exited while its group held stdout): report SIGKILL
-    const timer = setTimeout(() => { cut = true; killTree(child.pid); }, Math.max(1, opts.deadline ? opts.deadline - Date.now() :
-      opts.timeout || 300000));
+    // With `term`: SIGTERM `term` ms before the deadline, SIGKILL at it (cargo-mutants stops the process groups of its children on SIGTERM only).
+    const left = Math.max(1, opts.deadline ? opts.deadline - Date.now() : opts.timeout || 300000);
+    let timer = setTimeout(() => { cut = true; if (!term) return killTree(child.pid); termTree(child.pid); timer = setTimeout(() => killTree(child.pid), Math.min(term, left)); }, Math.max(1, left - term));
     child.stdout.on('data', b => { output = (output + b).slice(-4000000); });
     child.stderr.on('data', b => { error = (error + b).slice(-4000000); });
     child.on('error', e => {
       clearTimeout(timer); trees.delete(child.pid);
-      reject(Error(`${path.basename(exe)} unavailable: ${e.message}`));
+      if (!ending) reject(Error(`${path.basename(exe)} unavailable: ${e.message}`));
     });
     child.on('close', (code, signal) => {
       clearTimeout(timer); trees.delete(child.pid);
       try { if (opts.log) fs.appendFileSync(opts.log, JSON.stringify({ exe, args, code, signal, output, error }) + '\n'); } catch {} // logging must never mask the result
       if (cut) signal = 'SIGKILL';
+      if (ending) return;
       if (code === 0 || opts.allowFailure) return resolve({ output, error, code, signal });
       // Keep causes, not PIT VM/Uptime or Maven/Gradle help footers.
       const cause = (error + '\n' + output).split('\n').filter(l => /error|exception|fail|not found|could not|^e: /i.test(l) && !/^\s*at |^\[ERROR\]\s*(?:$|->|To see|Re-run|For more|\[Help)|^FAILURE: Build failed|^BUILD FAILED|^Execution failed for task|^> Compilation failed; see/.test(l)).slice(-3).map(l => l.trim()).join(' | ').slice(0, 400);
@@ -238,25 +251,28 @@ async function python(c, t, dir, opts) {
   return { raw };
 }
 
-const TOOLS = { gomutants: 'github.com/gomutants/gomutants@v0.7.2', gremlins: 'github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0', 'dotnet-stryker': '5.0.0' };
+const TOOLS = { gomutants: 'github.com/gomutants/gomutants@v0.7.2', gremlins: 'github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0', 'dotnet-stryker': '5.0.0', 'cargo-mutants': '27.1.0' };
 const toolDirectory = (c, name) => path.join(c.root, 'tools', `${name}@${TOOLS[name]?.split('@v').at(-1) || 'unknown'}`);
 function toolInstall(c, name) {
   const tools = toolDirectory(c, name);
+  // cargo install --root writes <root>/bin/cargo-mutants; it needs network access and rustc 1.88 or newer.
+  if (name === 'cargo-mutants') return { exe: 'cargo', args: ['install', '--locked', name, '--version', TOOLS[name], '--root', tools], env: {}, hint: `cargo install --locked ${name} --version ${TOOLS[name]} --root "${tools}"` };
   return name === 'dotnet-stryker' ? { exe: 'dotnet', args: ['tool', 'install', name, '--tool-path', tools, '--version', TOOLS[name]],
     env: { DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' }, hint: `dotnet tool install ${name} --tool-path "${tools}" --version ${TOOLS[name]}` } :
     { exe: 'go', args: ['install', TOOLS[name]], env: { GOBIN: tools }, hint: 'go install ' + TOOLS[name] };
 }
 async function tool(c, name, install, opts = {}) {
   opts = { ...opts, deadline: opts.deadline || Date.now() + (opts.timeout || 300000) };
-  const dir = toolDirectory(c, name), exe = path.join(dir, name + (process.platform === 'win32' ? '.exe' : ''));
-  const probe = name === 'dotnet-stryker' ? '--help' : '--version'; // Stryker.NET 5 --version requires a value.
+  const cargo = name === 'cargo-mutants', dir = toolDirectory(c, name), exe = path.join(dir, cargo ? 'bin' : '', name + (process.platform === 'win32' ? '.exe' : ''));
+  // Stryker.NET 5 --version requires a value. cargo-mutants runs as a cargo subcommand; on PATH it counts only at the pinned version (its output format changes).
+  const probe = name === 'dotnet-stryker' ? ['--help'] : cargo ? ['mutants', '--version'] : ['--version'];
   const checkBudget = () => { if (Date.now() >= opts.deadline) throw Error('budget exceeded locating ' + name); };
   checkBudget();
   const release = await waitLock(dir + '.lock', opts, 'to install ' + name);
   try {
     checkBudget();
     if (exists(exe)) return exe;
-    try { await command(name, [probe], { ...opts, deadline: Math.min(opts.deadline, Date.now() + 10000) }); return name; }
+    try { const r = await command(name, probe, { ...opts, deadline: Math.min(opts.deadline, Date.now() + 10000) }); if (!cargo || r.output.trim() === `${name} ${TOOLS[name]}`) return name; }
     catch { checkBudget(); }
     if (process.env.MUTAGATE_OFFLINE === '1' || !install) throw Error(`${name} unavailable; install with: ${toolInstall(c, name).hint}`);
     mkdir(dir);
@@ -370,5 +386,79 @@ async function dotnetRunner(c, t, dir, opts) {
   } finally { releases.forEach(r => r()); }
   return { raw: parseMutationTestingElements(json(path.join(out, 'reports', 'mutation-report.json')), root).filter(m => m.file === t.file) };
 }
-return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner };
+// The Rust Runner (cargo-mutants 27, issue #64). The run starts in the module root (nearest Cargo.toml) and tests the package of the
+// Target in a copy of the whole workspace (never --in-place). --file=<glob> (one argument: a path can start with '-') is a glob on the path relative to the workspace root, and so is
+// `file` in its output. The outcome files decide, not the exit code: 2 (missed) and 3 (timeout, it hides 2) are results, 4 is a red
+// baseline or a build failure of the unmutated tree, 0 with no outcomes.json can be a --file that matched nothing.
+const CARGO_TERM = 5000, CARGO_STATUS = { CaughtMutant: 'KILLED', MissedMutant: 'SURVIVED', Timeout: 'TIMED_OUT', Unviable: 'UNVIABLE' };
+const cargoJobs = (cpus = os.availableParallelism()) => Math.min(4, Math.max(1, Math.floor(cpus / 4))); // each job copies the workspace and builds its dependencies once
+const cargoGlob = file => file.replace(/[*?[\]{}]/g, ch => `[${ch}]`);
+// The raw mutants of outcomes.json (each mutant of mutants.json without an outcome is PENDING); repo and ws are real absolute paths.
+// mutator: the genre, with the original operator of an operator mutant, so that MUTATORS tells a boundary from a math change.
+function parseCargo(outcomes, listed, repo, ws) {
+  if (!Array.isArray(outcomes?.outcomes)) throw Error('invalid cargo-mutants outcomes.json');
+  const rel = f => slash(path.relative(repo, path.join(ws, f))), seen = new Set();
+  const mutant = (m, status) => { const text = m.name.match(/:\d+:\d+: (.*)$/s)?.[1] || m.name, op = { BinaryOperator: /^replace (\S+) with /, UnaryOperator: /^delete (\S+) in / }[m.genre]?.exec(text)?.[1];
+    return { file: rel(m.file), line: m.span.start.line, method: m.function?.function_name || '', mutator: `cargo-mutants:${m.genre}${op ? `(${op})` : ''}`, description: text,
+      mutation_key: `${m.span.start.column}:${m.genre}:${m.replacement}`, ...m.function ? { fn_line: m.function.span.start.line } : {}, status }; };
+  const raw = outcomes.outcomes.filter(o => o.scenario?.Mutant).map(o => { seen.add(o.scenario.Mutant.name); return mutant(o.scenario.Mutant, CARGO_STATUS[o.summary] || 'RUN_ERROR'); });
+  return [...raw, ...(listed || []).filter(m => !seen.has(m.name)).map(m => mutant(m, 'PENDING'))];
+}
+async function cargoRunner(c, t, dir, opts) {
+  // A failed install is an infrastructure error: its log names files of the cargo registry (.../src/main.rs), never a cause.
+  const exe = await tool(c, 'cargo-mutants', toolInstall(c, 'cargo-mutants'), opts).catch(e => { throw Object.assign(e, { infra: true }); });
+  const real = p => fs.realpathSync(p), mod = path.resolve(c.repo, t.module || ''), where = slash(path.relative(c.repo, mod)) || '.';
+  // cargo-mutants mutates the package of the module root (all members for a manifest with no [package]), so the Target file must
+  // be in that package (its nearest Cargo.toml is in the module root): else the score comes from other tests, or 0 mutants.
+  let crate = path.dirname(path.resolve(c.repo, t.file));
+  while (!exists(path.join(crate, 'Cargo.toml')) && path.relative(c.repo, crate) && !path.relative(c.repo, crate).startsWith('..')) crate = path.dirname(crate);
+  if (crate !== mod) throw Object.assign(Error(`cargo-mutants tests the package in ${where}, and ${t.file} is in another package; put the test in the package of its Target`), { unscored: true });
+  const manifest = path.join(mod, 'Cargo.toml');
+  if (exists(manifest) && !/^\s*\[\s*package\s*\]/m.test(readOrEmpty(manifest))) throw Object.assign(Error(`${slash(path.relative(c.repo, manifest))} has no [package], so cargo builds no test there; put the test in the package of its Target`), { unscored: true });
+  // No shared target dir: each copy builds in its own target/ (a shared one is slower, and parallel jobs would share it).
+  const env = { ...(opts.env || process.env), TMPDIR: path.join(dir, 'tmp'), CARGO_TERM_COLOR: 'never' }; delete env.CARGO_TARGET_DIR; delete env.CARGO_BUILD_TARGET_DIR;
+  mkdir(env.TMPDIR);
+  // The workspace root from cargo itself: it knows package.workspace and the members and excludes of a workspace above the crate.
+  const located = await command(env.CARGO || 'cargo', ['locate-project', '--workspace', '--message-format', 'plain'], { ...opts, cwd: mod, env });
+  const repo = real(c.repo), ws = path.dirname(real(located.output.trim())), file = slash(path.relative(ws, real(path.resolve(c.repo, t.file))));
+  const run = await command(exe, ['mutants', '--file=' + cargoGlob(file), '--output', dir, '--jobs', String(cargoJobs()), '--colors', 'never'], { ...opts, cwd: mod, env, allowFailure: true, term: CARGO_TERM });
+  const out = path.join(dir, 'mutants.out'), outcomes = exists(path.join(out, 'outcomes.json')) ? json(path.join(out, 'outcomes.json')) : null;
+  // A run cut at its deadline (`command` reports SIGKILL also when cargo-mutants exits 1 on the SIGTERM): a killed run, never a partial
+  // score from the outcomes written so far (end_time null).
+  if (run.signal) throw Error('mutation run budget exceeded');
+  const cause = (run.error + '\n' + run.output).match(/^[ \t]*(?:ERROR|error:) (.+)/m)?.[1]?.trim(), baseline = outcomes?.outcomes?.find(o => o.scenario === 'Baseline');
+  // 1 usage or interrupted, 70 internal: infrastructure errors fail open, also when the output names a session file (a MISSED line).
+  if (![0, 2, 3, 4].includes(run.code)) throw Object.assign(Error(`cargo-mutants failed (${run.code})${cause ? ': ' + cause : ''}`), { infra: true });
+  if (run.code === 4 || baseline && baseline.summary !== 'Success') {
+    // The cause for agentCause (located): the failing tests of a red baseline, and the compiler locations of errors (not warnings) in
+    // the repo, repo-relative (rustc names them relative to the workspace root). Never the cargo "Compiling" and "Running" lines: they
+    // name the files of dependencies (dep/src/lib.rs), and a substring match takes them for a session file.
+    const text = run.error + '\n' + run.output, located = [];
+    const red = baseline?.phase_results?.some(p => p.phase === 'Test' && p.process_status !== 'Success') || require('./languages.cjs').PROFILES.rust.baselineRed.some(p => p.test(text));
+    if (red) located.push(...[...text.matchAll(/^test \S+ \.\.\. FAILED$/gm)].map(x => ({ line: x[0] })), { line: cause || 'cargo test failed in an unmutated tree' });
+    let severity;
+    for (const l of text.split('\n')) {
+      severity = l.match(/^(error|warning)\b/)?.[1] || severity;
+      const x = severity === 'error' && l.match(/^\s*--> (.+?):(\d+):\d+/), r = x && slash(path.relative(repo, path.resolve(ws, x[1])));
+      if (r && !r.startsWith('..') && !path.isAbsolute(r)) located.push({ file: r, line: `--> ${r}:${x[2]}` });
+    }
+    throw Object.assign(Error(`cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}`), { located });
+  }
+  if (outcomes && outcomes.end_time == null) throw Object.assign(Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`), { infra: true });
+  const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
+  if (raw.length) return { raw };
+  // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file (else --file missed it: a wrong path is no pass), it
+  // visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches; with --no-config also one that
+  // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip], also with inline tests), and the file holds no tests (they check other files).
+  const listed = async (...arg) => JSON.parse((await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env })).output).map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path))));
+  const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
+  if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
+  const L = require('./languages.cjs'), abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '';
+  if (L.testCode(t.file, src)) throw Object.assign(Error(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${test} --target <file>`), { unscored: true });
+  const excluded = !(await listed('--list-files')).includes(t.file);
+  if (excluded && !(await listed('--list-files', '--no-config')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
+  if (!excluded && (t.tests.includes(t.file) || L.ownTests(t.file, src).length)) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`), { unscored: true });
+  return { raw: [] };
+}
+return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoRunner };
 };
