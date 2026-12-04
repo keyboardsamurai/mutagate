@@ -31,7 +31,7 @@ BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-Baseline at the sync commit `6f45f57`, F1 and F2 fixed (exit 0):
+Baseline at the sync commit `c17356a`, F1 and F2 fixed (exit 0):
 
 ```
 revert   SilentStopMeansPassOnTheseFiles  holds   ok
@@ -57,23 +57,23 @@ None.
 
 ## Fixed
 
-- **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs:467, 504; `stamp` inputs.cjs:22) and publishes only when they are the same (mutagate.mjs:507); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
-- **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs:569-571); repro "holds (P3, F2 fixed)".
+- **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs:476, 514; `stamp` inputs.cjs:22) and publishes only when they are the same (mutagate.mjs:517); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
+- **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs:579-581); repro "holds (P3, F2 fixed)".
 
-## Coverage at sync commit `6f45f57`
+## Coverage at sync commit `c17356a`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `6f45f57` | Model |
+| Code at `c17356a` | Model |
 | --- | --- |
-| `fingerprint` mutagate.mjs:242-244, `inputFiles` inputs.cjs:100 | `content`: one value for every byte that the fingerprint hashes |
-| `stamp` mutagate.mjs:246, inputs.cjs:22 (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
-| `register` mutagate.mjs:283-308 | `WriteTest` (same tests keep the generation) |
-| `handleHook` PostToolUse mutagate.mjs:654-728: generation bump 669-674, `--mutate` settle and loop 695-723 | `EditTarget`, `WriteTest`, `queued`, `HandlerStarts`, `HandlerSkips`, `HandlerGivesUp`, `HandlerPublishes` |
-| `runTarget` mutagate.mjs:455-526: lock 456, cached 459-461, attempts 462-468 (stat keys, then fingerprint 467-468), runner 481-484, clipped kill 490-491, attempts count 500, publish check 504-517 (fingerprint, then stat keys 504; generation, fingerprint and stat keys 507) | `StartRun`, `RunnerMeasures`, `Fresh`, `RunStartsOver`, `NewResult`, `Published`, `GateRunClipped` (`run.stamp`) |
-| `retryable` 523, `loadResult` 525-533, `verdict` 536-540 | `Retryable`, `Usable`, `Kind`, `Obligation` |
-| `claimBlock` mutagate.mjs:565-575: one-time flag or round guard 569, flag or round count 570-571 | `Claims`, `Decide`'s `blocks` |
-| `gate` mutagate.mjs:579-631: wait loop 591-600, retry loop 601-611, decision 613-624 | `AskStop`, `GateWaitEnds`, `GateSeesResult`, `GateStartsRun`, `GateOutOfTime`, `GateStopsTrying`, `GateFindsBusy`, `GateRunPublishes`, `GateRunGivesUp`, `Decide` |
+| `fingerprint` mutagate.mjs:243-245, `inputFiles` inputs.cjs:100 | `content`: one value for every byte that the fingerprint hashes |
+| `stamp` mutagate.mjs:247, inputs.cjs:22 (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
+| `register` mutagate.mjs:284-309 | `WriteTest` (same tests keep the generation) |
+| `handleHook` PostToolUse mutagate.mjs:664-744: generation bump 680-685, `--mutate` settle and loop 711-739 | `EditTarget`, `WriteTest`, `queued`, `HandlerStarts`, `HandlerSkips`, `HandlerGivesUp`, `HandlerPublishes` |
+| `runTarget` mutagate.mjs:464-536: lock 465, cached 468-470, attempts 471-477 (stat keys, then fingerprint 476-477), runner 491-494, clipped kill 500-501, attempts count 510, publish check 514-527 (fingerprint, then stat keys 514; generation, fingerprint and stat keys 517) | `StartRun`, `RunnerMeasures`, `Fresh`, `RunStartsOver`, `NewResult`, `Published`, `GateRunClipped` (`run.stamp`) |
+| `retryable` 538, `loadResult` 540-548, `verdict` 551-555 | `Retryable`, `Usable`, `Kind`, `Obligation` |
+| `claimBlock` mutagate.mjs:575-585: one-time flag or round guard 579, flag or round count 580-581 | `Claims`, `Decide`'s `blocks` |
+| `gate` mutagate.mjs:589-641: wait loop 601-610, retry loop 611-621, decision 623-634 | `AskStop`, `GateWaitEnds`, `GateSeesResult`, `GateStartsRun`, `GateOutOfTime`, `GateStopsTrying`, `GateFindsBusy`, `GateRunPublishes`, `GateRunGivesUp`, `Decide` |
 | Claude `stop` and `write`, harness.cjs:32-35 | `Decide`'s `stop`: block, warning, or nothing |
 | `DEFAULTS.maxRounds` mutagate.mjs:18 | `MaxRounds = 2` |
 
@@ -88,9 +88,10 @@ Assumptions; the result says nothing when one is false:
 - The fingerprint covers every byte the runner reads (`inputFiles`). A runner that reads a file outside it is not modeled.
 - Every write to a fingerprinted file changes its stat key (size, mtime, ctime, inode). Ceiling: a filesystem whose timestamps are too coarse to see an edit and its undo, and a tool that restores the timestamps; there an edit and its undo during a run can again publish the result of the other bytes (F1).
 - No runner writes a fingerprinted file during a normal run; one that does would never publish (the target stays pending).
+- A file with inline tests that is its own test (Rust): the write that registers it is `WriteTest`; each later write to it is one `EditTarget` and registers nothing (mutagate.mjs:690-695).
 - The newest `--mutate` handler is the only one that matters (`queued` is one flag; older handlers yield in `settle`).
-- These code spans are one step each: the gate's final verdict and its answer (mutagate.mjs:600 to 619; an edit in between counts as after the answer); the second fingerprint, the stat keys and the state write (504 to 517); the lock, the stat keys and the first fingerprint (456 to 468). The runner reads all files at one instant (`RunnerMeasures`); a split read changes nothing, because any write between the two stat keys stops the publish.
-- When the gate waits in `lock()` for a background run and then takes its cached result (459-461), the model shows it as the gate staying in its wait until `HandlerPublishes`, then `GateSeesResult`.
+- These code spans are one step each: the gate's final verdict and its answer (mutagate.mjs:610 to 629; an edit in between counts as after the answer); the second fingerprint, the stat keys and the state write (514 to 527); the lock, the stat keys and the first fingerprint (465 to 477). The runner reads all files at one instant (`RunnerMeasures`); a split read changes nothing, because any write between the two stat keys stops the publish.
+- When the gate waits in `lock()` for a background run and then takes its cached result (468-470), the model shows it as the gate staying in its wait until `HandlerPublishes`, then `GateSeesResult`.
 - After the gate's second run, the code decides on the verdict of the returned result; the model re-reads it. Only the one-time flag of a non-pass block can differ; a silent stop cannot.
 
 Not modeled: `unscored` results (a final "no mutants to test" lets the agent stop with no message by design, README exit codes), deleted tests, waivers, secondary targets (the gate skips them by design), a target whose file is gone (the gate removes it), a target whose language has no Language profile (a target of a newer mutagate in the same session state: the gate skips it with no message and keeps it for the gate of that mutagate), `advise` mode, the Copilot `agentStop` streak and outbox, the Codex, OpenCode and Pi profiles, and more than one target or session.
