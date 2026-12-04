@@ -31,7 +31,7 @@ BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-Baseline at the sync commit `abcc3a9`, F1 and F2 fixed (exit 0):
+Baseline at the sync commit `4733b28`, F1 and F2 fixed (exit 0):
 
 ```
 revert   SilentStopMeansPassOnTheseFiles  holds   ok
@@ -60,15 +60,15 @@ None.
 - **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs:493, 531; `stamp` inputs.cjs:24) and publishes only when they are the same (mutagate.mjs:534); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
 - **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs:596-598); repro "holds (P3, F2 fixed)".
 
-## Coverage at sync commit `abcc3a9`
+## Coverage at sync commit `4733b28`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `abcc3a9` | Model |
+| Code at `4733b28` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs:244-246, `inputFiles` inputs.cjs:102 | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs:248, inputs.cjs:24 (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
-| `register` mutagate.mjs:287-318 | `WriteTest` (same tests keep the generation); an explicit `--target` that removes the Registration of a file with inline tests with itself (299-303) changes another target, not modeled |
+| `register` mutagate.mjs:287-318 | `WriteTest` (same tests keep the generation); a new `--target` choice of a Target whose Runner reads it (`readsChoice`, 298, 309) raises the generation like new tests, a CLI step, not modeled; an explicit `--target` that removes the Registration of a file with inline tests with itself (299-303) changes another target, not modeled |
 | `handleHook` PostToolUse mutagate.mjs:681-763: generation bump 699-704, `--mutate` settle and loop 730-758 | `EditTarget`, `WriteTest`, `queued`, `HandlerStarts`, `HandlerSkips`, `HandlerGivesUp`, `HandlerPublishes` |
 | `runTarget` mutagate.mjs:481-553: lock 482, cached 485-487, attempts 488-494 (stat keys, then fingerprint 493-494), runner 508-511, clipped kill 517-518, attempts count 527, publish check 531-544 (fingerprint, then stat keys 531; generation, fingerprint and stat keys 534) | `StartRun`, `RunnerMeasures`, `Fresh`, `RunStartsOver`, `NewResult`, `Published`, `GateRunClipped` (`run.stamp`) |
 | `retryable` 555, `loadResult` 557-565, `verdict` 568-572 | `Retryable`, `Usable`, `Kind`, `Obligation` |
