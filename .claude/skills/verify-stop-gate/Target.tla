@@ -11,21 +11,21 @@ CONSTANTS MaxEdits, MaxStops, MaxRounds,
 
 VARIABLES
   content,  \* the bytes of the target's input files now, as one value; fingerprint() hashes them (mutagate.mjs:247-251)
-  target,   \* s.targets[key] of the session state (mutagate.mjs:351-355); blocks counts below blocks (mutagate.mjs:641-642);
+  target,   \* s.targets[key] of the session state (mutagate.mjs:359-363); blocks counts below blocks (mutagate.mjs:660-661);
             \* belowBlocks and allBlocks are ghost counts of the below blocks and of every block
-  result,   \* the result file (mutagate.mjs:576-577); ranOn is a ghost: the bytes that the runner measured
-  lock,     \* the holder of the target lock (mutagate.mjs:523)
-  run,      \* the runTarget call that holds the lock (mutagate.mjs:522-594)
-  queued,   \* a newer async PostToolUse --mutate handler waits for quiet (mutagate.mjs:782-792)
-  gate,     \* the gate call of the Stop hook (mutagate.mjs:650-702)
+  result,   \* the result file (mutagate.mjs:595-596); ranOn is a ghost: the bytes that the runner measured
+  lock,     \* the holder of the target lock (mutagate.mjs:542)
+  run,      \* the runTarget call that holds the lock (mutagate.mjs:541-613)
+  queued,   \* a newer async PostToolUse --mutate handler waits for quiet (mutagate.mjs:801-811)
+  gate,     \* the gate call of the Stop hook (mutagate.mjs:669-721)
   stop,     \* what the last Stop hook told the agent (harness.cjs:33)
   judged,   \* ghost: what the gate judged when it answered
   edits,    \* every write to the input files so far; runTarget's stat keys (inputs.cjs stamp) change with each one
   stops,
   test,     \* the bytes of the test file while it has no Registration; None: no file, or it has a Registration, after which the scan
-            \* skips it (mutagate.mjs:305) and the model forgets its bytes
-  base      \* the Session base (<data>/base/<session>.json): at "start" (SessionStart, mutagate.mjs:719), "stop" (recorded by a Stop,
-            \* mutagate.mjs:301), "none" (not yet) or "never"; test: the bytes of the test file that it saw (base.cjs:56)
+            \* skips it (mutagate.mjs:309) and the model forgets its bytes
+  base      \* the Session base (<data>/base/<session>.json): at "start" (SessionStart, mutagate.mjs:738), "stop" (recorded by a Stop,
+            \* mutagate.mjs:304), "none" (not yet) or "never"; test: the bytes of the test file that it saw (base.cjs:60)
 
 vars == <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, test, base>>
 
@@ -52,27 +52,27 @@ Init ==
   /\ test = None
   /\ base \in IF LateBase THEN {[at |-> "none", test |-> None], [at |-> "never", test |-> None]} ELSE {[at |-> "start", test |-> None]}
 
-\* loadResult, mutagate.mjs:598-606. resultGeneration 0 is null.
+\* loadResult, mutagate.mjs:617-625. resultGeneration 0 is null.
 Usable == /\ target.registered
           /\ result.status # "none"
           /\ target.resultGeneration = target.generation
           /\ target.fingerprint = content
-\* retryable, mutagate.mjs:596
+\* retryable, mutagate.mjs:615
 Retryable == result.status = "error" /\ result.attempts < 2
-\* verdict, mutagate.mjs:611-616
+\* verdict, mutagate.mjs:630-635
 Kind == IF ~Usable THEN "pending" ELSE IF Retryable THEN "retry" ELSE result.status
-Open == Kind \in {"pending", "retry"}  \* mutagate.mjs:662
+Open == Kind \in {"pending", "retry"}  \* mutagate.mjs:681
 \* The agent can act: no Stop hook runs, and the last Stop did not let it stop.
 Working == gate.phase = "idle" /\ stop \in {"working", "blocked"}
 \* The agent wrote a test in this session, with a hook call or without one.
 Wrote == target.registered \/ test # None
-\* base.cjs changed (base.cjs:94-103): the test file exists, and the base did not see these bytes (a file that the base did not see counts).
+\* base.cjs changed (base.cjs:98-108): the test file exists, and the base did not see these bytes (a file that the base did not see counts).
 ChangedInSession == test # None /\ base.at \in {"start", "stop"} /\ test # base.test
 
 ----------------------------------------------------------------------------
 \* The agent
 
-\* PostToolUse on the test file. register keeps the generation when the tests are the same (mutagate.mjs:345-354).
+\* PostToolUse on the test file. register keeps the generation when the tests are the same (mutagate.mjs:353-362).
 WriteTest ==
   /\ Working
   /\ edits < MaxEdits
@@ -84,10 +84,10 @@ WriteTest ==
   /\ test' = None
   /\ UNCHANGED <<result, lock, run, gate, judged, stops, base>>
 
-\* PostToolUse on the target file (mutagate.mjs:744-749).
+\* PostToolUse on the target file (mutagate.mjs:763-768).
 EditTarget ==
   /\ Working
-  /\ target.registered  \* mutagate.mjs:745
+  /\ target.registered  \* mutagate.mjs:764
   /\ edits < MaxEdits
   /\ content' = NextContent(content)
   /\ target' = [target EXCEPT !.generation = @ + 1]
@@ -116,10 +116,11 @@ ShellWriteTest ==
   /\ edits' = edits + 1
   /\ UNCHANGED <<target, result, lock, run, queued, gate, stop, judged, stops, base>>
 
-\* The root Stop hook (harness.cjs:33) calls rootGate (mutagate.mjs:319-323): discover, then the gate in the same step.
-\* discover (mutagate.mjs:299-317): with no base, it records one and registers nothing (301); else it registers each test changed in the
-\* session that has no Registration (303-310), as PostToolUse does but with no --mutate handler (queued stays). No Target: the gate
-\* has nothing to judge and gives no output (mutagate.mjs:658, 697-701), so the agent stops with no message.
+\* The root Stop hook (harness.cjs:33) calls rootGate (mutagate.mjs:327-331): discover, then the gate in the same step.
+\* discover (mutagate.mjs:302-323): with no base, it records one and registers nothing (304); else it registers each test changed in the
+\* session that has no Registration (306-317), as PostToolUse does but with no --mutate handler (queued stays; the gate starts a worker
+\* for a pending target, Decide). No Target: the gate has nothing to judge and gives no output (mutagate.mjs:677, 716-720), so the agent
+\* stops with no message.
 AskStop ==
   /\ Working
   /\ stops < MaxStops
@@ -141,7 +142,7 @@ AskStop ==
 ----------------------------------------------------------------------------
 \* runTarget
 
-\* The lock is taken, then the stat keys and the fingerprint (mutagate.mjs:523-535).
+\* The lock is taken, then the stat keys and the fingerprint (mutagate.mjs:542-554).
 StartRun(by) ==
   /\ lock' = by
   /\ run' = [by |-> by, phase |-> "started", generation |-> target.generation, fp |-> content, stamp |-> edits,
@@ -149,13 +150,13 @@ StartRun(by) ==
              cachedAttempts |-> IF Usable /\ result.status = "error" THEN result.attempts ELSE 0,
              cachedFp |-> target.fingerprint]
 
-\* The runner reads the files some time after runTarget took the fingerprint (mutagate.mjs:535, 549-552).
+\* The runner reads the files some time after runTarget took the fingerprint (mutagate.mjs:554, 568-571).
 RunnerMeasures ==
   /\ run.phase = "started"
   /\ run' = [run EXCEPT !.phase = "measured", !.ranOn = content]
   /\ UNCHANGED <<content, target, result, lock, queued, gate, stop, judged, edits, stops, test, base>>
 
-\* The publish check: the generation, the fingerprint and the stat keys are the same as at the start (mutagate.mjs:572-575).
+\* The publish check: the generation, the fingerprint and the stat keys are the same as at the start (mutagate.mjs:591-594).
 \* A write that restores the bytes still changes the stat keys.
 Fresh == target.generation = run.generation /\ content = run.fp /\ edits = run.stamp
 
@@ -163,17 +164,17 @@ Outcomes == {"pass", "below", "errorAgent", "errorInfra"}
 NewResult(o) ==
   [status |-> IF o \in {"pass", "below"} THEN o ELSE "error",
    attempts |-> IF o \in {"pass", "below"} THEN 0
-                ELSE IF run.cachedAttempts > 0 /\ run.cachedFp = run.fp THEN run.cachedAttempts + 1 ELSE 1,  \* mutagate.mjs:568
+                ELSE IF run.cachedAttempts > 0 /\ run.cachedFp = run.fp THEN run.cachedAttempts + 1 ELSE 1,  \* mutagate.mjs:587
    agentCaused |-> o = "errorAgent",
    ranOn |-> run.ranOn]
-Published == [target EXCEPT !.fingerprint = run.fp, !.resultGeneration = run.generation]  \* mutagate.mjs:579-580
+Published == [target EXCEPT !.fingerprint = run.fp, !.resultGeneration = run.generation]  \* mutagate.mjs:598-599
 
-\* The files changed during attempt 1: the result is not published, and runTarget runs again (mutagate.mjs:529-535).
+\* The files changed during attempt 1: the result is not published, and runTarget runs again (mutagate.mjs:548-554).
 RunStartsOver ==
   /\ run.phase = "measured"
-  /\ ~Fresh  \* mutagate.mjs:575
-  /\ run.attempt = 1  \* mutagate.mjs:529
-  /\ run.by = "handler" => ~queued  \* settle, mutagate.mjs:531, 785
+  /\ ~Fresh  \* mutagate.mjs:594
+  /\ run.attempt = 1  \* mutagate.mjs:548
+  /\ run.by = "handler" => ~queued  \* settle, mutagate.mjs:550, 804
   /\ run' = [run EXCEPT !.phase = "started", !.generation = target.generation, !.fp = content, !.stamp = edits,
                         !.ranOn = None, !.attempt = 2]
   /\ UNCHANGED <<content, target, result, lock, queued, gate, stop, judged, edits, stops, test, base>>
@@ -183,22 +184,22 @@ RunStartsOver ==
 
 HandlerStarts ==
   /\ queued
-  /\ Kind = "pending"  \* mutagate.mjs:794
-  /\ lock = "free"  \* mutagate.mjs:523
+  /\ Kind = "pending"  \* mutagate.mjs:813
+  /\ lock = "free"  \* mutagate.mjs:542
   /\ StartRun("handler")
   /\ queued' = FALSE
   /\ UNCHANGED <<content, target, result, gate, stop, judged, edits, stops, test, base>>
 
 HandlerSkips ==
   /\ queued
-  /\ Kind # "pending"  \* mutagate.mjs:794
+  /\ Kind # "pending"  \* mutagate.mjs:813
   /\ queued' = FALSE
   /\ UNCHANGED <<content, target, result, lock, run, gate, stop, judged, edits, stops, test, base>>
 
 HandlerPublishes(o) ==
   /\ run.by = "handler"
   /\ run.phase = "measured"
-  /\ Fresh  \* mutagate.mjs:575
+  /\ Fresh  \* mutagate.mjs:594
   /\ result' = NewResult(o)
   /\ target' = Published
   /\ lock' = "free"
@@ -208,8 +209,8 @@ HandlerPublishes(o) ==
 HandlerGivesUp ==
   /\ run.by = "handler"
   /\ run.phase = "measured"
-  /\ ~Fresh  \* mutagate.mjs:575
-  /\ run.attempt = 2 \/ queued  \* mutagate.mjs:529, 531
+  /\ ~Fresh  \* mutagate.mjs:594
+  /\ run.attempt = 2 \/ queued  \* mutagate.mjs:548, 550
   /\ lock' = "free"
   /\ run' = NoRun
   /\ UNCHANGED <<content, target, result, queued, gate, stop, judged, edits, stops, test, base>>
@@ -217,21 +218,24 @@ HandlerGivesUp ==
 ----------------------------------------------------------------------------
 \* The gate
 
-\* verdict's obligation that can block, and its one-time flag (mutagate.mjs:613-614)
+\* verdict's obligation that can block, and its one-time flag (mutagate.mjs:632-633)
 Obligation(k, r) == IF k = "pending" THEN "pending"
                     ELSE IF k \in {"error", "retry"} /\ r.agentCaused THEN "error"
                     ELSE IF k = "below" THEN "below" ELSE "none"
-\* claimBlock, mutagate.mjs:640: a one-time block only checks its flag; only a below block checks the rounds.
+\* claimBlock, mutagate.mjs:659: a one-time block only checks its flag; only a below block checks the rounds.
 Claims(t, o) == /\ o # "none"
                 /\ o = "below" => t.blocks < MaxRounds
                 /\ o = "pending" => ~t.pendingBlocked
                 /\ o = "error" => ~t.errorBlocked
-\* The gate answers on target record t, result r and verdict kind k (mutagate.mjs:690-695).
+\* The gate answers on target record t, result r and verdict kind k (mutagate.mjs:709-714).
 \* A pass has obligation none: no block and no warning, so the Stop hook writes nothing (harness.cjs:33).
+\* A pending target that no run holds gets a worker (rootGate passes schedulePending, mutagate.mjs:328, 703): the background run of the model,
+\* as a --mutate handler (queued). No handler run holds the lock: it is free, or the gate's own run releases it in this step.
 Decide(t, r, k) ==
   LET o == Obligation(k, r) IN
+  /\ queued' = (queued \/ (k = "pending" /\ lock \in {"free", "gate"}))
   /\ target' = IF Claims(t, o)
-               THEN [t EXCEPT !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),  \* mutagate.mjs:641-642
+               THEN [t EXCEPT !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),  \* mutagate.mjs:660-661
                               !.pendingBlocked = @ \/ o = "pending",
                               !.errorBlocked = @ \/ o = "error",
                               !.belowBlocks = @ + (IF o = "below" THEN 1 ELSE 0),
@@ -241,95 +245,95 @@ Decide(t, r, k) ==
   /\ judged' = [kind |-> k, ranOn |-> r.ranOn, content |-> content]
   /\ gate' = IdleGate
 
-\* A run still holds the target when the in-flight wait ends (mutagate.mjs:665-664, 672).
+\* A run still holds the target when the in-flight wait ends (mutagate.mjs:684-685, 691).
 GateWaitEnds ==
   /\ gate.phase = "wait"
-  /\ Open  \* mutagate.mjs:666
-  /\ lock # "free"  \* mutagate.mjs:666
+  /\ Open  \* mutagate.mjs:685
+  /\ lock # "free"  \* mutagate.mjs:685
   /\ Decide(target, result, Kind)
-  /\ UNCHANGED <<content, result, lock, run, queued, edits, stops, test, base>>
+  /\ UNCHANGED <<content, result, lock, run, edits, stops, test, base>>
 
-\* A final result is there (mutagate.mjs:661, 671; in the retry loop runTarget returns it, mutagate.mjs:527-528).
+\* A final result is there (mutagate.mjs:680, 690; in the retry loop runTarget returns it, mutagate.mjs:546-547).
 GateSeesResult ==
   /\ gate.phase \in {"wait", "again"}
-  /\ ~Open  \* mutagate.mjs:664, 672
-  /\ gate.phase = "again" => lock = "free"  \* mutagate.mjs:523
+  /\ ~Open  \* mutagate.mjs:683, 691
+  /\ gate.phase = "again" => lock = "free"  \* mutagate.mjs:542
   /\ Decide(target, result, Kind)
-  /\ UNCHANGED <<content, result, lock, run, queued, edits, stops, test, base>>
+  /\ UNCHANGED <<content, result, lock, run, edits, stops, test, base>>
 
-\* The gate runs the target in the hook (mutagate.mjs:672-678).
+\* The gate runs the target in the hook (mutagate.mjs:691-697).
 GateStartsRun ==
   /\ gate.phase \in {"wait", "again"}
-  /\ Open  \* mutagate.mjs:672
-  /\ lock = "free"  \* mutagate.mjs:670, 523
-  /\ gate.retry < 2  \* mutagate.mjs:672
+  /\ Open  \* mutagate.mjs:691
+  /\ lock = "free"  \* mutagate.mjs:689, 542
+  /\ gate.retry < 2  \* mutagate.mjs:691
   /\ StartRun("gate")
   /\ gate' = [phase |-> "run", retry |-> gate.retry + 1, had |-> Kind = "retry"]
   /\ UNCHANGED <<content, target, result, queued, stop, judged, edits, stops, test, base>>
 
-\* No time is left for a run, or the last run does not fit in it (mutagate.mjs:670, 676-677).
+\* No time is left for a run, or the last run does not fit in it (mutagate.mjs:689, 695-696).
 GateOutOfTime ==
   /\ gate.phase \in {"wait", "again"}
-  /\ Open  \* mutagate.mjs:672
-  /\ lock = "free"  \* mutagate.mjs:672
-  /\ gate.retry < 2  \* mutagate.mjs:672
+  /\ Open  \* mutagate.mjs:691
+  /\ lock = "free"  \* mutagate.mjs:691
+  /\ gate.retry < 2  \* mutagate.mjs:691
   /\ Decide(target, result, Kind)
-  /\ UNCHANGED <<content, result, lock, run, queued, edits, stops, test, base>>
+  /\ UNCHANGED <<content, result, lock, run, edits, stops, test, base>>
 
-\* Two runs are done and the result is still open (mutagate.mjs:672).
+\* Two runs are done and the result is still open (mutagate.mjs:691).
 GateStopsTrying ==
   /\ gate.phase = "again"
-  /\ Open  \* mutagate.mjs:672
+  /\ Open  \* mutagate.mjs:691
   /\ lock = "free"
-  /\ gate.retry = 2  \* mutagate.mjs:672
+  /\ gate.retry = 2  \* mutagate.mjs:691
   /\ Decide(target, result, Kind)
-  /\ UNCHANGED <<content, result, lock, run, queued, edits, stops, test, base>>
+  /\ UNCHANGED <<content, result, lock, run, edits, stops, test, base>>
 
-\* Another run took the target after the gate's run (mutagate.mjs:672).
+\* Another run took the target after the gate's run (mutagate.mjs:691).
 GateFindsBusy ==
   /\ gate.phase = "again"
-  /\ Open  \* mutagate.mjs:672
-  /\ lock # "free"  \* mutagate.mjs:672
+  /\ Open  \* mutagate.mjs:691
+  /\ lock # "free"  \* mutagate.mjs:691
   /\ Decide(target, result, Kind)
-  /\ UNCHANGED <<content, result, lock, run, queued, edits, stops, test, base>>
+  /\ UNCHANGED <<content, result, lock, run, edits, stops, test, base>>
 
-\* The gate's run publishes, and the gate judges the returned result with no new fingerprint (mutagate.mjs:678-680).
+\* The gate's run publishes, and the gate judges the returned result with no new fingerprint (mutagate.mjs:697-699).
 \* An error with one attempt goes round the retry loop.
 GateRunPublishes(o) ==
   /\ run.by = "gate"
   /\ run.phase = "measured"
-  /\ Fresh  \* mutagate.mjs:575
+  /\ Fresh  \* mutagate.mjs:594
   /\ result' = NewResult(o)
   /\ lock' = "free"
   /\ run' = NoRun
   /\ IF NewResult(o).status = "error" /\ NewResult(o).attempts < 2
      THEN /\ target' = Published
           /\ gate' = [gate EXCEPT !.phase = "again"]
-          /\ UNCHANGED <<stop, judged>>
+          /\ UNCHANGED <<stop, judged, queued>>
      ELSE Decide(Published, NewResult(o), NewResult(o).status)
-  /\ UNCHANGED <<content, queued, edits, stops, test, base>>
+  /\ UNCHANGED <<content, edits, stops, test, base>>
 
-\* The files changed in both attempts: runTarget returns null (mutagate.mjs:592, 680-681).
+\* The files changed in both attempts: runTarget returns null (mutagate.mjs:611, 699-700).
 GateRunGivesUp ==
   /\ run.by = "gate"
   /\ run.phase = "measured"
-  /\ ~Fresh  \* mutagate.mjs:575
-  /\ run.attempt = 2  \* mutagate.mjs:529
+  /\ ~Fresh  \* mutagate.mjs:594
+  /\ run.attempt = 2  \* mutagate.mjs:548
   /\ lock' = "free"
   /\ run' = NoRun
-  /\ IF gate.had /\ Usable  \* mutagate.mjs:680
-     THEN gate' = [gate EXCEPT !.phase = "again"] /\ UNCHANGED <<target, stop, judged>>
+  /\ IF gate.had /\ Usable  \* mutagate.mjs:699
+     THEN gate' = [gate EXCEPT !.phase = "again"] /\ UNCHANGED <<target, stop, judged, queued>>
      ELSE Decide(target, NoResult, "pending")
-  /\ UNCHANGED <<content, result, queued, edits, stops, test, base>>
+  /\ UNCHANGED <<content, result, edits, stops, test, base>>
 
-\* The gate deadline kills the run: nothing is published, and the target is pending (mutagate.mjs:558-559, 681).
+\* The gate deadline kills the run: nothing is published, and the target is pending (mutagate.mjs:577-578, 700).
 GateRunClipped ==
   /\ run.by = "gate"
   /\ run.phase \in {"started", "measured"}
   /\ lock' = "free"
   /\ run' = NoRun
   /\ Decide([target EXCEPT !.resultGeneration = 0], NoResult, "pending")
-  /\ UNCHANGED <<content, result, queued, edits, stops, test, base>>
+  /\ UNCHANGED <<content, result, edits, stops, test, base>>
 
 ----------------------------------------------------------------------------
 Agent == WriteTest \/ ShellWriteTest \/ EditTarget \/ OutsideEdit \/ AskStop
@@ -345,7 +349,7 @@ Spec == Init /\ [][Next]_vars
 ----------------------------------------------------------------------------
 \* P1. After the agent wrote a test (with an edit tool or a shell command), it never stops without a message unless the target has a
 \* passing result that was measured on the tests and the code as they were when the gate answered.
-\* Harm: the agent stops on a weak test with no word from mutagate. Code: gate (mutagate.mjs:650-702) and the publish check of runTarget (mutagate.mjs:534-535, 572-575).
+\* Harm: the agent stops on a weak test with no word from mutagate. Code: gate (mutagate.mjs:669-721) and the publish check of runTarget (mutagate.mjs:553-554, 591-594).
 SilentStopMeansPassOnTheseFiles ==
   stop = "allowed" /\ Wrote => judged.kind = "pass" /\ judged.ranOn = judged.content
 
@@ -357,16 +361,16 @@ SilentStopMeansPassOrBaseLimit ==
   stop = "allowed" /\ Wrote => (judged.kind = "pass" /\ judged.ranOn = judged.content) \/ BaseLimit
 
 \* P2. A result that the gate can use was measured on the tests and the code as they are now.
-\* Harm: status, check and the gate show a score that belongs to other file contents. Code: runTarget (mutagate.mjs:535, 572-575) and loadResult (mutagate.mjs:598-606).
+\* Harm: status, check and the gate show a score that belongs to other file contents. Code: runTarget (mutagate.mjs:554, 591-594) and loadResult (mutagate.mjs:617-625).
 UsableResultIsOfTheseFiles ==
   Usable => result.ranOn = content
 
-\* P3. The agent never stops on a score below the threshold that the gate never blocked it for. Code: claimBlock (mutagate.mjs:636-646).
+\* P3. The agent never stops on a score below the threshold that the gate never blocked it for. Code: claimBlock (mutagate.mjs:655-665).
 BelowBlocksBeforeStop ==
   (stop = "warned" /\ judged.kind = "below") => target.belowBlocks > 0
 
 \* P4. The gate blocks the agent at most maxRounds times for one target on a low score, and at most maxRounds + 2 times in all
-\* (the pending and the failing-tests block, once each). Code: claimBlock (mutagate.mjs:640-642).
+\* (the pending and the failing-tests block, once each). Code: claimBlock (mutagate.mjs:659-661).
 BlocksAreBounded ==
   /\ target.belowBlocks <= MaxRounds
   /\ target.allBlocks <= MaxRounds + 2
