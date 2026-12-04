@@ -146,7 +146,7 @@ async function lock(p, budget = 5000) {
   const end = Date.now() + budget, token = crypto.randomUUID(), mine = `${p}.${token}`, body = JSON.stringify({ pid: process.pid, token });
   const drop = () => { try { fs.unlinkSync(mine); } catch {} };
   // seen: the mtime that this waiter watches (NaN: none yet), its last poll (at) and the watched time (sum).
-  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
+  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms (on Windows up to 0.6 s when atomic tries a refused rename again), a target lock for a whole run
   try {
     for (let first = true; ; first = false) {
       // The lock file gets the mtime of the private file: write that file, later touch it, right before each try.
@@ -233,7 +233,7 @@ export function resolveTargets(c, test, explicit) {
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
     message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
   // A file with tests of its own that chose another Target stays its own Target too (own: register may leave it out, ADR-0026 D2).
-  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
+  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve(opts).targets ?? languages.resolve({ ...opts, chosen: test }).targets ?? [] : []; // with no choice first: a file outside the production roots; then as its own choice: a file that is unresolved with no choice (a build file of another language between it and Cargo.toml)
   return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
 }
 export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
@@ -1005,7 +1005,7 @@ export async function main(argv = process.argv.slice(2)) {
     }
     if (cmd === 'check') {
       if (args.wait !== undefined && (!Number.isFinite(Number(args.wait)) || Number(args.wait) < 0)) throw usageError('--wait must be a nonnegative number');
-      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = c.unknown.map(u => 'mutagate: ' + u); // not the exit code (ADR-0028)
+      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
       if (notes.length) Object.assign(g, { report: [...notes, g.report].join('\n'), warnings: [...notes, ...g.warnings] });
       console.log(args.json ? JSON.stringify(g) : g.report);
       return g.code;

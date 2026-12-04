@@ -57,7 +57,7 @@ function install(c, agent, scope = 'project', remove = false, version) {
   const rel = gitRel(c, scope), stamp = `${version}:${scope}`, // install stamp (ADR-0017)
     message = file => `${remove ? 'Removed' : 'Installed'} mutagate: ${file}.${remove || rel || scope === 'user' ? '' : ' Paths are absolute and machine-local: do not commit it, or use --scope user.'}`;
   if (!ADAPTERS[agent]) {
-    const p = configFile(agent, scope, c), flat = agent === 'copilot', other = scope === 'user' ? 'project' : 'user', config = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : flat ? { version: 1 } : {};
+    const p = configFile(agent, scope, c), flat = agent === 'copilot', other = scope === 'user' ? 'project' : 'user', found = fs.existsSync(p), config = found ? JSON.parse(fs.readFileSync(p, 'utf8')) : flat ? { version: 1 } : {};
     if (flat && !remove && installStamp(c, agent, other) !== null) throw Object.assign(Error(`copilot is installed in ${configFile(agent, other, c)}; Copilot would run both: uninstall it first`), { usage: true }); // ADR-0021
     config.hooks ??= {};
     for (const [event, groups] of Object.entries(config.hooks)) { // isOurs: absolute form or this skill's wrapper
@@ -67,7 +67,7 @@ function install(c, agent, scope = 'project', remove = false, version) {
     if (!remove) for (const [event, groups] of Object.entries(hooks(agent, rel, stamp).hooks)) config.hooks[event] = [...(config.hooks[event] || []), ...groups];
     if (flat && remove && !Object.keys(config.hooks).length && Object.keys(config).every(k => ['version', 'hooks'].includes(k))) { // only ours
       fs.rmSync(p, { force: true }); if (scope === 'project') try { fs.rmdirSync(path.dirname(p)); } catch {} } // an empty .github/hooks still selects copilot (agents)
-    else atomic(p, JSON.stringify(config, null, 2) + '\n');
+    else if (found || !remove) atomic(p, JSON.stringify(config, null, 2) + '\n'); // uninstall creates no file
     return message(p) + (agent === 'codex' && !remove ? ' Open /hooks and trust mutagate.' : '');
   }
   const dest = configFile(agent, scope, c);

@@ -23,7 +23,7 @@ function testFilter(repo, tests) {
     let src;
     try { src = fs.readFileSync(path.resolve(repo, f), 'utf8'); } catch { return []; }
     src = src.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-    const ns = src.match(/^\s*namespace\s+([\w.]+)/m)?.[1];
+    const ns = src.match(/^[^\S\r\n\u2028\u2029]*namespace\s+([\w.]+)/m)?.[1]; // the indent of one line: \s crosses line ends, and blank lines cost quadratic time
     return [...src.matchAll(/\bclass\s+(\w+)/g)].map(m => [ns, m[1]].filter(Boolean).join('.'));
   });
   return [...new Set(names)].map(n => 'FullyQualifiedName~' + n).join('|');
