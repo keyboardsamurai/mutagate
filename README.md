@@ -285,8 +285,8 @@ Exit codes of `run --sync` and `check`:
 
 | Exit | Meaning |
 |---|---|
-| 0 | Pass, including a target with nothing to mutate |
-| 1 | Below the threshold, still pending, unscored, or no targets in the session |
+| 0 | Pass, including a target with nothing to mutate. `run`, also without `--sync`: the config turns off the language of the test |
+| 1 | Below the threshold, still pending, unscored, or no targets in the session. `run`, also without `--sync`: the test has no single target (no candidate, or more than one) |
 | 2 | Wrong usage |
 | 3 | A run ended in an error, or the infrastructure failed |
 | 128 + signal | Interrupted (Ctrl-C, SIGTERM, SIGHUP) after a tool started. mutagate stops the tool and its child processes first. |

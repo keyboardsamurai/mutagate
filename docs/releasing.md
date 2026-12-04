@@ -19,6 +19,7 @@ sed -i.bak -E "s/^export const VERSION = '[^']+';/export const VERSION = '$V';/"
 sed -i.bak -E "s/mutagate [0-9][^ ]* active/mutagate $V active/" test/payloads/*/SessionStart.expected.json && rm test/payloads/*/SessionStart.expected.json.bak
 # README: "mutagate X active"; docs/install.md: "mutagate X" and "skill-vX".
 sed -i.bak -E "s/(mutagate |skill-v)$OLD/\1$V/g" README.md docs/install.md && rm README.md.bak docs/install.md.bak
+# README: "0.9.x is a beta" names the minor line. A new 0.x minor line changes it; 1.0.0-rc.1 removes the sentence.
 git grep -n -F "$OLD" -- ':!CHANGELOG.md' ':!docs/adr' ':!test/evidence'   # remaining hits must be history
 # 2. Regenerate the generated files.
 npm run generate:runtime
