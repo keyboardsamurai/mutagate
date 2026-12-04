@@ -19,10 +19,11 @@ jobs:
       - run: npm run test:installer
       - name: Install from a package (the check that release.yml runs on the skill tag)
         run: node test/package.mjs "$RUNNER_TEMP/pkg" && MUTAGATE_INSTALL_SOURCE="$RUNNER_TEMP/pkg" npm run test:installer
+      # macOS only: on Linux the pinned OpenCode does not end the dependency install of a plugin directory (#72). Put Linux back when that issue closes.
       - run: npm install --prefix test/.cache/opencode --no-audit --no-fund opencode-ai@1.18.30
-        if: runner.os == 'Linux'
+        if: runner.os == 'macOS'
       - run: npm run test:opencode-discovery
-        if: runner.os == 'Linux'
+        if: runner.os == 'macOS'
         env:
           MUTAGATE_OPENCODE_BIN: ${{ github.workspace }}/test/.cache/opencode/node_modules/.bin/opencode
   jvm:
