@@ -321,7 +321,8 @@ each item to the check or warning id that flags it.
 - The gate doesn't work in one-shot `opencode run` or `pi -p` (see facts
   above). Add a README caveat.
 - Pi adapter: an async `--mutate` result that arrives after idle is sent
-  without `triggerTurn`, so it's appended and no turn starts (src).
+  without `triggerTurn`, so it's appended and no turn starts (src). Fixed
+  (#34): the adapter sends it with `triggerTurn`.
 - OpenCode adapter: `apply_patch` isn't mapped. GPT models in OpenCode use it.
 - Java springtest: the async PostToolUse `--mutate` result was never
   delivered, so agents ran `run --sync` by hand.

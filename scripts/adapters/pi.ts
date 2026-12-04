@@ -17,7 +17,8 @@ export default function mutagate(pi) {
     child.stdin.on('error', () => {});
     child.stdin.end(JSON.stringify({ cwd: ctx.cwd, session_id: ctx.sessionManager.getSessionId(), harness: 'pi', installed: "__MUTAGATE_INSTALLED__", hook_event_name: event, tool_name: tool === 'write' ? 'Write' : tool === 'edit' ? 'Edit' : tool, tool_input: input ? {...input, file_path: input.path} : undefined }));
   });
-  const inject = (text, deliverAs = 'steer') => pi.sendMessage({ customType: 'mutagate', content: text, display: false }, { deliverAs });
+  // steer: Pi puts the report into the running turn, or starts a turn when idle (triggerTurn, #34); nextTurn waits for the next prompt.
+  const inject = (text, deliverAs = 'steer') => pi.sendMessage({ customType: 'mutagate', content: text, display: false }, { deliverAs, triggerTurn: deliverAs === 'steer' });
   pi.on('session_start', async (_, ctx) => {
     process.env.MUTAGATE_HOOK_SESSION = ctx.sessionManager.getSessionId(); process.env.MUTAGATE_HARNESS = 'pi'; // ponytail: one session per pi process; the bash tool copies process.env per call
     const r = await call('SessionStart', ctx);
@@ -38,7 +39,7 @@ export default function mutagate(pi) {
   });
   pi.on('agent_end', async (_, ctx) => {
     const r = await call('Stop', ctx);
-    if (r.decision === 'block') pi.sendUserMessage(r.reason);
+    if (r.decision === 'block') pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); // an async report can start a turn while the gate runs; then Pi rejects a prompt without deliverAs
     else if (r.systemMessage) inject(r.systemMessage, 'nextTurn');
   });
 }

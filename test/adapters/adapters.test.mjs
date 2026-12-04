@@ -8,7 +8,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function setup(t,name,rel=false,prepare=()=>{}) {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-adapter-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const calls=path.join(dir,'calls.jsonl'),cli=path.join(dir,'cli.mjs');
- fs.writeFileSync(cli,`import fs from 'node:fs';const p=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(p)+'\\n');const event=p.hook_event_name;console.log(JSON.stringify(event==='PreToolUse'?{hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'human approval'}}:event==='Stop'?{decision:'block',reason:'score below'}:event==='SessionStart'?{systemMessage:'active'}:{hookSpecificOutput:{additionalContext:'surviving mutant'}}));`);
+ fs.writeFileSync(cli,`import fs from 'node:fs';const p=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(p)+'\\n');const event=p.hook_event_name;console.log(JSON.stringify(event==='PreToolUse'?{hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'human approval'}}:event==='Stop'?{decision:'block',reason:'score below'}:event==='SessionStart'?{systemMessage:'active'}:{hookSpecificOutput:{additionalContext:process.argv.includes('--mutate')?'async survivors':'surviving mutant'}}));`);
  const source=fs.readFileSync(path.resolve(import.meta.dirname,'../../scripts/adapters',name==='pi'?'pi.ts':'opencode.js'),'utf8');assert.ok(source.split('\n').length<60);assert.ok([...source.matchAll(/from ['"]([^'"]+)/g)].every(m=>m[1].startsWith('node:')));
  const adapter=path.join(dir,rel?'plugins/adapter.mjs':'adapter.mjs');fs.mkdirSync(path.dirname(adapter),{recursive:true});fs.writeFileSync(adapter,source.replace('"__MUTAGATE_CLI__"',JSON.stringify(rel?'../cli.mjs':cli)));
  prepare(dir);return {dir,calls,mod:await import(pathToFileURL(adapter).href)};
@@ -25,15 +25,18 @@ test('OpenCode maps arguments, blocks waivers, appends context and reprompts',as
  assert.ok(prompts.some(p=>p.body.noReply===false&&p.body.parts[0].text==='score below'));assert.ok(prompts.some(p=>p.body.noReply===true));
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).tool_input.filePath,'.mutagate/waivers.json');
 });
-test('Pi maps session and tool inputs, blocks waivers and injects reports',async t=>{
+test('Pi maps session and tool inputs, blocks waivers, injects reports and starts a turn with the async report when idle (#34)',async t=>{
  const {dir,calls,mod}=await setup(t,'pi'),handlers={},messages=[],prompts=[];
- mod.default({on:(e,f)=>handlers[e]=f,sendMessage:(...p)=>messages.push(p),sendUserMessage:p=>prompts.push(p)});
+ mod.default({on:(e,f)=>handlers[e]=f,sendMessage:(...p)=>messages.push(p),sendUserMessage:(...p)=>prompts.push(p)});
  const ctx={cwd:dir,sessionManager:{getSessionId:()=> 'pi-session'}};
  await handlers.tool_result({toolName:'read',input:{path:'foo.test.ts'}},ctx);
  assert.equal(await handlers.tool_call({toolName:'read',input:{path:'foo.test.ts'}},ctx),undefined);assert.equal(fs.existsSync(calls),false);assert.deepEqual(messages,[]);
  const result=await handlers.tool_call({toolName:'write',input:{path:'.mutagate/waivers.json'}},ctx);assert.equal(result.block,true);
  await handlers.session_start({},ctx);await handlers.tool_result({toolName:'write',input:{path:'foo.test.ts'}},ctx);await handlers.agent_end({},ctx);await sleep(150);
- assert.ok(messages.some(([m])=>m.content==='active'&&m.display===false));assert.ok(messages.some(([m,o])=>m.content==='surviving mutant'&&o.deliverAs==='steer'));assert.deepEqual(prompts,['score below']);
+ const sent=text=>messages.filter(([m])=>m.content===text).map(([m,o])=>({display:m.display,...o}));
+ assert.deepEqual(sent('active'),[{display:false,deliverAs:'nextTurn',triggerTurn:false}]);assert.deepEqual(sent('surviving mutant'),[{display:false,deliverAs:'steer',triggerTurn:true}]);
+ assert.deepEqual(sent('async survivors'),[{display:false,deliverAs:'steer',triggerTurn:true}]); // Pi steers it into a running turn, or starts a turn when idle
+ assert.deepEqual(prompts,[['score below',{deliverAs:'followUp'}]]); // a turn that the async report started may still run: the block waits behind it
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).session_id,'pi-session');
 });
 test('OpenCode joins bash commands to the hook session through shell.env, skipping shells without a session',async t=>{
