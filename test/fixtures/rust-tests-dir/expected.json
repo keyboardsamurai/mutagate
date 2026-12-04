@@ -1,0 +1,8 @@
+{
+  "test": "tests/calc.rs",
+  "weak": [0, 0.5],
+  "strong": [0.8, 1],
+  "must_report": ["clamp", "is_even"],
+  "manifest": "Cargo.toml",
+  "file": "src/calc.rs"
+}
