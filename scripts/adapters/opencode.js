@@ -47,9 +47,9 @@ export const Mutagate = async ({ client, directory }) => {
         if (r.systemMessage) await prompt(session, r.systemMessage, true);
       }
       if (event.type === 'session.idle') {
-        stopping.set(session, (stopping.get(session) ?? 0) + 1); const r = await call('Stop', session).finally(() => stopping.set(session, stopping.get(session) - 1));
-        if (r.decision === 'block') await prompt(session, r.reason, false);
-        else if (r.systemMessage) await prompt(session, r.systemMessage, true);
+        stopping.set(session, (stopping.get(session) ?? 0) + 1); // until the block prompt is out: a report that comes between the end of the gate and its block starts no reply of its own
+        try { const r = await call('Stop', session); if (r.decision === 'block') await prompt(session, r.reason, false); else if (r.systemMessage) await prompt(session, r.systemMessage, true); }
+        finally { const n = stopping.get(session) - 1; n ? stopping.set(session, n) : stopping.delete(session); }
       }
     },
   };
