@@ -5,11 +5,11 @@ const ROOT = path.dirname(__dirname), read = p => fs.readFileSync(p, 'utf8'), ex
   slash = s => s.split(path.sep).join('/'), sha256 = s => crypto.createHash('sha256').update(s).digest('hex'), { read: readOrEmpty } = require('./inputs.cjs'); // '' for a file mutagate cannot read
 // Runner process groups die with mutagate: on exit, and on SIGINT/SIGTERM/SIGHUP (exit 128+signo). Handlers install on the first spawn.
 // A group started with the `term` option (ms) gets SIGTERM first: on a signal mutagate waits up to that long for it to close before it
-// exits; the exit handler cannot wait and sends SIGKILL. POSIX only: Windows keeps taskkill.
+// exits; the exit handler cannot wait and sends SIGKILL. POSIX only: Windows keeps taskkill. While it waits (`ending`), no command
+// starts and no command settles, so nothing publishes a Result of the cut run before the exit.
 const trees = new Map(), killTree = pid => { try { if (process.platform !== 'win32') process.kill(-pid, 'SIGKILL'); else spawnSync('taskkill', ['/pid', String(pid), '/T', '/F']); } catch {} },
   termTree = pid => { try { process.kill(-pid, 'SIGTERM'); } catch {} };
-let reaper = () => { reaper = () => {}; process.on('exit', () => trees.forEach((_, pid) => killTree(pid)));
-  let ending = false;
+let ending = false, reaper = () => { reaper = () => {}; process.on('exit', () => trees.forEach((_, pid) => killTree(pid)));
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { if (ending) return; ending = true;
     const code = 128 + os.constants.signals[s], soft = [...trees].filter(([, term]) => term), end = Date.now() + Math.max(0, ...soft.map(([, term]) => term));
     soft.forEach(([pid]) => termTree(pid));
@@ -19,6 +19,7 @@ module.exports = ({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, finger
 // Waits for a lock until the run deadline; mutagate.mjs reads "budget exceeded" as a clipped run.
 const waitLock = async (p, opts, what) => { const release = await lock(p, Math.max(0, opts.deadline - Date.now())); if (!release) throw Error('budget exceeded waiting ' + what); return release; };
 async function command(exe, args, opts = {}) {
+  if (ending) return new Promise(() => {});
   return new Promise((resolve, reject) => {
     let output = '',
       error = '';
@@ -37,12 +38,13 @@ async function command(exe, args, opts = {}) {
     child.stderr.on('data', b => { error = (error + b).slice(-4000000); });
     child.on('error', e => {
       clearTimeout(timer); trees.delete(child.pid);
-      reject(Error(`${path.basename(exe)} unavailable: ${e.message}`));
+      if (!ending) reject(Error(`${path.basename(exe)} unavailable: ${e.message}`));
     });
     child.on('close', (code, signal) => {
       clearTimeout(timer); trees.delete(child.pid);
       try { if (opts.log) fs.appendFileSync(opts.log, JSON.stringify({ exe, args, code, signal, output, error }) + '\n'); } catch {} // logging must never mask the result
       if (cut) signal = 'SIGKILL';
+      if (ending) return;
       if (code === 0 || opts.allowFailure) return resolve({ output, error, code, signal });
       // Keep causes, not PIT VM/Uptime or Maven/Gradle help footers.
       const cause = (error + '\n' + output).split('\n').filter(l => /error|exception|fail|not found|could not|^e: /i.test(l) && !/^\s*at |^\[ERROR\]\s*(?:$|->|To see|Re-run|For more|\[Help)|^FAILURE: Build failed|^BUILD FAILED|^Execution failed for task|^> Compilation failed; see/.test(l)).slice(-3).map(l => l.trim()).join(' | ').slice(0, 400);

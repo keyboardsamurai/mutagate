@@ -223,6 +223,25 @@ test('a signal to mutagate sends SIGTERM to a term group and waits for it to clo
   assert.ok(fs.existsSync(marker), 'the tool closed before mutagate exited');
 });
 
+test('while mutagate waits on a signal, the cut command does not settle and no new command starts', { skip: !posix }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-signal-')), ready = path.join(dir, 'ready'), settled = path.join(dir, 'settled'), started = path.join(dir, 'started');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const tool = `require('node:fs').writeFileSync(${JSON.stringify(ready)},'');process.on('SIGTERM',()=>setTimeout(()=>{process.stderr.write('ERROR interrupted\\n');process.exit(1);},300));setInterval(()=>{},1000);`;
+  const late = `require('node:fs').writeFileSync(${JSON.stringify(started)},'')`;
+  const code = `import fs from 'node:fs'; import { runners } from ${JSON.stringify(new URL('../scripts/mutagate.mjs', import.meta.url).href)}; const { command } = runners();
+const mark = () => fs.writeFileSync(${JSON.stringify(settled)}, '');
+const cut = command(process.execPath, ['-e', ${JSON.stringify(tool)}], { term: 5000, timeout: 60000, allowFailure: true });
+process.on('SIGTERM', () => command(process.execPath, ['-e', ${JSON.stringify(late)}], { allowFailure: true }).then(mark, mark));
+await cut.then(mark, mark);`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'ignore' });
+  const exit = new Promise(r => child.on('close', (status, signal) => r({ status, signal })));
+  for (let i = 0; i < 100 && !fs.existsSync(ready); i++) await sleep(50);
+  child.kill('SIGTERM');
+  assert.deepEqual(await exit, { status: 143, signal: null });
+  await sleep(300);
+  assert.deepEqual([fs.existsSync(settled), fs.existsSync(started)], [false, false], 'no settle (no Result), no new tool');
+});
+
 test('Rust inputs: the module and the workspace manifests, Cargo.lock, .cargo config and toolchain files; no mutants.out', t => {
   const { c, put } = fixture(t);
   for (const f of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/a/Cargo.toml', 'crates/a/src/lib.rs', 'crates/a/.cargo/mutants.toml', 'crates/a/mutants.out/outcomes.json', 'crates/a/mutants.out.old/outcomes.json', 'crates/b/Cargo.toml', 'crates/b/src/lib.rs']) put(f, 'x');
