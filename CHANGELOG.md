@@ -28,6 +28,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - After a system sleep, a process that waited for a cache lock could remove the lock of a process that ran, before its late heartbeat, so two processes held one lock. On macOS this happened at the first poll after the wake, whatever the budget; on Linux only with a short budget (the cache prune, a lock wait near the run deadline). Now a waiter removes the lock of a live process only after 15 s with no heartbeat, in which a sleep counts at most 1 s, whatever its budget; with less budget it gets no lock, and after the end of its budget it removes no lock (ADR-0023).
 - The survivor flag that marks lines changed against `HEAD` (`in_diff`) now also works when Git config sets `diff.external` (for example difftastic), `color.ui=always` or a textconv driver. Before, such a config hid every changed line. With `diff.interHunkContext` set, it no longer marks the unchanged lines between two changes. This holds for every language.
 - A TypeScript or JavaScript test no longer gets files such as `.json`, `.html`, `.scss` or `.md` as target candidates. For example, an Angular component spec next to its `.html` template now resolves to the component. Before, the target was ambiguous.
+- `install` and `uninstall` with an unknown `--agent` or `--scope` value exit 2, as a usage error. Before, they exited 3, the code of an infrastructure error (ADR-0028).
 
 ## [0.9.5] - 2026-11-15
 
