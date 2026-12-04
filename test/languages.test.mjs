@@ -588,3 +588,14 @@ test('D2 cost: the hook runs git only for a Rust file with inline tests that is 
   assert.equal(diffs(), 3, 'the same event again runs no git');
   assert.deepEqual(Object.keys(m.state(g.c).targets), []);
 });
+
+test('PostToolUse cost: a TypeScript write with a Target reads the session state as often as before Rust: the early-return check and one read per updateState', async t => {
+  const {c, put} = fixture(t), read = fs.readFileSync, reads = [];
+  put('src/foo.ts', 'export const f = 1;\n'); put('src/foo.test.ts', "import {f} from './foo';\n");
+  await m.register(c, 'src/foo.test.ts');
+  t.after(() => { fs.readFileSync = read; });
+  fs.readFileSync = function (p, ...a) { if (p === c.stateFile) reads.push(p); return read.call(this, p, ...a); };
+  await write(c, 'src/foo.ts');
+  fs.readFileSync = read;
+  assert.equal(reads.length, 3);
+});

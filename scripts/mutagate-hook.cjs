@@ -681,9 +681,10 @@ async function handleHook(c, p, event, raw = p) {
     const tests = paths.filter(f => isTest(f, c.config) && named(c, f));
     if (!Object.keys(state(c).targets).length && !tests.length && !inlined.length) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
-    let seen = false;
+    let seen = false, known; // known: the file of each Target to its key, from the state read that updateState does
     await updateState(c, s => {
       seen = s.events.includes(token);
+      known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
       if (!seen) {
         s.events = [...s.events.slice(-99), token];
         s.editedAt = Date.now();
@@ -696,7 +697,7 @@ async function handleHook(c, p, event, raw = p) {
       }
     });
     let wake = false;
-    const keys = [], known = new Map(Object.entries(state(c).targets).map(([k, t]) => [t.file, k])), own = [];
+    const keys = [], own = [];
 
     for (const f of inlined) {
       const abs = path.join(c.repo, f), ranges = known.has(f) || seen || !exists(abs) ? [] : languages.inline(f, readOrEmpty(abs));
