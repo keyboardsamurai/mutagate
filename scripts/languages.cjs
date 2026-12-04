@@ -18,6 +18,7 @@
 //   generated      optional: matches generated files, never Targets nor Edited files
 //   inTestProject  optional: (repo) => (file) => true when the file belongs to a test project
 //   optIn          optional: true when the default of config.languages leaves the language out; a project names it
+//   readsChoice    optional: true when the Runner reads the --target choice of a test (`named`); a new choice runs the Target again
 //   inline         optional: (source) => the 1-based line ranges [first, last] of the inline test code of a file, or []
 //
 // Target resolution rules (resolve), optional; the defaults in `rules` hold for every profile that omits one:
@@ -41,12 +42,14 @@ const baseName = (file) => file.slice(file.lastIndexOf('/') + 1).replace(/\.\w+$
 const stemOf = (test) => baseName(test).replace(/(?:Integration)?(?:Tests?|Spec|IT)$/, '').replace(/^test_/, '').replace(/_test$/, '').replace(/\.(test|spec)$/, '');
 // Rust /* */ comments nest: the index after the comment open at k in s with depth st.d, or -1 when it goes on.
 const CM = /\/\*|\*\//g, skip = (s, k, st) => { for (CM.lastIndex = k; st.d;) { const m = CM.exec(s); if (!m) return -1; st.d += m[0] === '/*' ? 1 : -1; } return CM.lastIndex; };
-// The code of a Rust line, without strings, chars and comments; a string ends at the line end at the latest (linear).
-const TOKEN = /"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])'|\/\/.*|\/\*/g, strip = (l, st) => { let out = '', k = st.d ? skip(l, 0, st) : 0, m;
+// The code of a Rust line, without strings, chars and comments; a string ends at the line end at the latest, also after a
+// trailing \ (a string alternative that cannot fail keeps the scan linear).
+const TOKEN = /"(?:\\[^]|[^"\\])*(?:"|\\?$)|'(?:\\.|[^'\\])'|\/\/.*|\/\*/g, strip = (l, st) => { let out = '', k = st.d ? skip(l, 0, st) : 0, m;
   while (k >= 0) { TOKEN.lastIndex = k; m = TOKEN.exec(l); out += l.slice(k, m?.index); if (!m || m[0].startsWith('//')) break; k = m[0] === '/*' ? skip(l, TOKEN.lastIndex, (st.d = 1, st)) : TOKEN.lastIndex; }
   return out; };
-// The package of a JVM (or Go) source; '' when it has none. runners.cjs gets it through the engine.
-const pkg = (source) => source.match(/^\s*package\s+([\w.]+)/m)?.[1] || '';
+// The package of a JVM (or Go) source; '' when it has none. runners.cjs gets it through the engine. The indent is white space of one line:
+// \s after ^ with the m flag crosses line ends, and blank lines then cost quadratic time (the same in importsOf and goTests).
+const pkg = (source) => source.match(/^[^\S\r\n\u2028\u2029]*package\s+([\w.]+)/m)?.[1] || '';
 
 // Java and Kotlin: a Target is a class (package.Name) in a production source root. PIT mutates both languages, so a
 // Java test can target a Kotlin class and back. Tests sit in a parallel tree (src/test), so local means the same package.
@@ -130,6 +133,7 @@ const PROFILES = {
     module: ['Cargo.toml'],
     support: /(^|\/)tests\/common\/.*\.rs$/,
     optIn: true,
+    readsChoice: true, // 0 mutants is no pass for a Target that the test does not name (ADR-0026 D6)
     // The test code: each item under #[cfg(test)] or #[test], from the attribute to the line that closes its body, or to its
     // line that ends with ';' (mod tests;, use); a file with #![cfg(test)] above its first item is all test code.
     // ponytail: braces in strings that span lines or in raw strings miscount; then the item gives no range.
@@ -154,7 +158,7 @@ const PROFILES = {
     main: (file, mainRoots) => /(^|\/)src\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
     // src/calc/tests.rs -> calc; src/tests.rs -> src/lib.rs or src/main.rs: the one that exists, else that declares mod tests;
     stem: (test, files = [], read) => { const at = s => test.replace(/tests\.rs$/, s + '.rs'), root = ['lib', 'main'].filter(s => files.includes(at(s)));
-      const own = /(^|\/)src\/tests\.rs$/.test(test) && (root[1] ? root.filter(s => /^[^/]*\bmod\s+tests\s*;/m.test(read(at(s)))) : root);
+      const own = /(^|\/)src\/tests\.rs$/.test(test) && (root[1] ? root.filter(s => /(?:^|\n)[^/\n]*\bmod\s+tests\s*;/.test(read(at(s)))) : root);
       return own?.length === 1 ? own[0] : stemOf(/(?:^|\/)(?:tests|mod|main)\.rs$/.test(test) ? test.replace(/\/[^/]+$/, '.rs') : test); },
     name: (target) => baseName(target.replace(/\/mod\.rs$/, '.rs')), // src/calc/mod.rs -> calc
     local: 'module',
@@ -179,17 +183,31 @@ const byId = (id) => Object.hasOwn(PROFILES, id) ? PROFILES[id] : undefined;
 const matches = (file, field) => !!profile(file)?.[field]?.test(file);
 // The line ranges of the test code in a file (the profile hook `inline`), or [].
 const inline = (file, source) => profile(file)?.inline?.(source) ?? [];
-// True when the ranges (sorted) hold all code of the source: each other line is blank, a comment, an attribute or in a use declaration.
-const USE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/, testOnly = (source, ranges) => { let use = false, r = 0; // in a use declaration, to the first ';' outside a comment
-  return source.split('\n').every((l, i) => { let code = l.replace(/\/\/.*|\/\*.*?(?:\*\/|$)/g, ''), end;
+// The code of a stripped Rust line after its leading attributes (#[...], #![...], brackets counted); '' when one does not close on the line.
+const ATTR = /\s*#!?\[/y, attrs = code => { let k = 0;
+  while ((ATTR.lastIndex = k, ATTR.test(code))) { let d = 1; for (k = ATTR.lastIndex; d && k < code.length; k++) d += code[k] === '[' ? 1 : code[k] === ']' ? -1 : 0; if (d) return ''; }
+  return code.slice(k); };
+// True when the ranges (sorted) hold all code of the source: each other line is blank, a comment, attributes with nothing after them, or in a use declaration.
+const USE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/, testOnly = (source, ranges) => { let use = false, r = 0; const st = {d: 0}; // in a use declaration, to the first ';' outside a comment
+  return source.split('\n').every((l, i) => { let code = strip(l, st), end;
     if (use || USE.test(code)) { while ((end = code.indexOf(';')) >= 0 && USE.test(code = code.slice(end + 1))); use = end < 0; if (use || !code.trim()) return true; } // code after the last use is code
     while (ranges[r]?.[1] <= i) r++;
-    return ranges[r]?.[0] <= i + 1 || /^\s*(?:$|\/\/|\/?\*|#!?\[)/.test(l); }); };
+    return ranges[r]?.[0] <= i + 1 || !attrs(code).trim(); }); };
 // True when the file has inline tests and no other code.
 const testCode = (file, source) => { const r = inline(file, source); return r.length > 0 && testOnly(source, r); };
 // The inline ranges that make a file its own test: not a bare mod x; or use under #[cfg(test)] (test code with no test).
 const ownTests = (file, source) => { const lines = source.split('\n');
   return inline(file, source).filter(([a, b]) => !/^(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+\w+|use\s[^;]*);$/.test(lines.slice(a - 1, b).join('\n').replace(/\/\/.*|#!?\[[^[\]]*\]/g, '').trim())); };
+// The modules that a Rust file declares outside its test code: mod x; with or without pub and attributes (#[path] too), not an inline mod x { }.
+// A raw identifier (mod r#type;) gives type. A declaration over more lines: the open end of a line (mod, mod x) goes on with the next line that is not blank.
+const MOD = /\bmod\s+(?:r#)?(\w+)\s*;/g, OPEN = /\bmod(?:\s+(?:r#)?\w+)?\s*$/, mods = (file, source) => { const ranges = inline(file, source), st = {d: 0}, out = []; let r = 0, open = '';
+  source.split('\n').forEach((l, i) => { const code = strip(l, st); while (ranges[r]?.[1] <= i) r++; if (ranges[r]?.[0] <= i + 1) return void (open = ''); if (!code.trim()) return;
+    const text = open + ' ' + code; for (const m of text.matchAll(MOD)) out.push(m[1]); open = OPEN.exec(text)?.[0].replace(/\s+/g, ' ') ?? ''; });
+  return out; };
+// True when the test matches the Target by name (the stem, prefix or guess rule of resolve): not as the lone source file of its
+// package (packageScoped), and not by a stem that reads other files (src/tests.rs -> the crate root).
+const named = (test, target) => { const r = { ...rules, ...profile(test) }, stem = r.stem(test, [], () => ''), name = r.name(target);
+  return !!stem && (name === stem || r.prefix(stem, name) || !!r.guess?.(stem, name)); };
 // The default of config.languages: every profile that is not opt-in.
 const DEFAULT_LANGUAGES = Object.keys(PROFILES).filter(id => !PROFILES[id].optIn);
 
@@ -220,7 +238,7 @@ const rules = {
 };
 
 // Import specs of a test source: Java/Kotlin and Python imports, Python package members, ES imports and require calls.
-const importsOf = (src) => [...src.matchAll(/(?:^\s*import\s+([\w.]+)|^\s*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
+const importsOf = (src) => [...src.matchAll(/(?:^[^\S\r\n\u2028\u2029]*import\s+([\w.]+)|^[^\S\r\n\u2028\u2029]*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
   .flatMap(m => m[2] ? [m[2], ...(m[3] ?? m[4]).split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n)] : [m[1] || m[5]]); // ponytail: relative from . import x stays unresolved
 
 // Target resolution: the Targets of a test file, from the Repo file list alone. No I/O of its own. A file with inline
@@ -263,7 +281,8 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   if (narrowed.length || foreign) primary = narrowed;
   const siblings = main.filter(r.local === 'module' ? inModule : alongside);
   if (!primary.length && !foreign && r.packageScoped && take(siblings, 2).length === 1) primary = take(siblings, 1);
-  if (chosen) primary = main.filter(x => (x.target === chosen || x.file === chosen) && ok(x));
+  // A profile with inline tests takes any chosen production file: the user chose it, also when the test-code check reads it as test code.
+  if (chosen) primary = main.filter(x => (x.target === chosen || x.file === chosen) && (p.inline || ok(x)));
   if (chosen && !primary.length) return { unmatched: true };
   if (primary.length !== 1) return { candidates: (primary.length ? primary : take(r.unresolved(main, src, take(siblings, 10)), 10)).map(x => x.target) };
   const imports = r.secondary ? importsOf(src) : [],
@@ -281,13 +300,17 @@ module.exports = {
   byId,
   matches,
   inline,
+  strip,
   testOnly,
   testCode,
   ownTests,
+  mods,
+  named,
   DEFAULT_LANGUAGES,
   isTest,
   resolve,
   pkg,
+  importsOf,
   RUNNER: Object.fromEntries(Object.entries(PROFILES).map(([id, p]) => [id, p.resultRunner])),
   // detect reports the first language of this list that the repo has
   DETECT: ['kotlin', 'java', 'python', 'go', 'csharp', 'rust', 'typescript'],

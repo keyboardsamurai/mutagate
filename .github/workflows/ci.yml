@@ -53,6 +53,20 @@ jobs:
       - run: npm run test:integration
       - run: npm run test:driver
         if: runner.os != 'Windows'
+      - name: mutagate.cmd of a package runs mutagate-hook.cjs (the package has no mutagate.mjs)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node test/package.mjs "$env:RUNNER_TEMP\pkg"; if ($LASTEXITCODE) { exit 1 }
+          $cli = "$env:RUNNER_TEMP\pkg\scripts\mutagate.cmd"
+          $v = & $cli --version; if ($LASTEXITCODE -or "$v" -notmatch '^mutagate \d') { exit 1 }
+          & $cli --help; if ($LASTEXITCODE) { exit 1 }
+          # In an empty directory doctor fails its checks (exit 3), but it must run to the end and print its JSON.
+          $r = "$env:RUNNER_TEMP\empty"; $null = New-Item -ItemType Directory -Force $r
+          $d = & $cli doctor --json --repo $r | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 3 -or "mutagate $($d.version)" -ne "$v" -or $d.checks.name -notcontains 'synthetic scoped mutation smoke') { exit 1 }
+          $o = @{ cwd = $r; session_id = 'ci' } | ConvertTo-Json -Compress | & $cli hook SessionStart
+          if ($LASTEXITCODE -or "$o" -notlike "$v active*") { exit 1 }
   tier2:
     runs-on: ubuntu-latest
     env:
