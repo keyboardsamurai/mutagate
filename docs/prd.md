@@ -227,7 +227,7 @@ PostToolUse, informational:
 { "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": "<report>" } }
 ```
 
-PostToolUse async wake (Claude only): exit code 2, report on stderr.
+PostToolUse async wake: Claude, exit code 2, report on stderr; OpenCode and Pi, the JSON above with `"wake": true`. Only a below or agent-caused result wakes.
 
 Stop / SubagentStop / TaskCompleted, block:
 ```json
@@ -540,7 +540,7 @@ Known behaviors to test: `tool.execute.after` fires only for successful tool cal
 |---|---|---|
 | `session_start` | SessionStart | `pi.sendMessage` with `display: false` or system-prompt injection at `before_agent_start` (VERIFY best channel) |
 | `tool_call` for edit/write tools | PreToolUse | return `{ block: true, reason }` |
-| `tool_result` for edit/write tools | PostToolUse | spawn mutate, on completion `pi.sendMessage(report, { deliverAs: "steer", triggerTurn: true })` (idle: starts a turn, #34) |
+| `tool_result` for edit/write tools | PostToolUse | spawn mutate, on completion `pi.sendMessage(report, { deliverAs: "steer", triggerTurn })`; `triggerTurn` is `wake` and false while the Stop gate runs (idle: starts a turn, #34) |
 | `agent_end` | Stop | on block `pi.sendUserMessage(reason, { deliverAs: "followUp" })`, round cap in the CLI |
 
 Pi has no permission system, so waiver protection is a hard block in `tool_call`. Pi loads project extensions from `.pi/extensions/` and user extensions from `~/.pi/agent/extensions/`, and can install a git repo as a package that provides `extensions/` and `skills/`. VERIFY current package manifest conventions.
