@@ -18,14 +18,12 @@
 //   generated      optional: matches generated files, never Targets nor Edited files
 //   inTestProject  optional: (repo) => (file) => true when the file belongs to a test project
 //   optIn          optional: true when the default of config.languages leaves the language out; a project names it
-//   inline         optional: (source) => the 1-based line ranges [first, last] of the test code in a file that is no
-//                  test-only file but carries its own tests (inline tests); [] when it carries none. Such a file is its
-//                  own test in a Registration when a write changed its test code (the engine checks the change)
+//   inline         optional: (source) => the 1-based line ranges [first, last] of the inline test code of a file, or []
 //
 // Target resolution rules (resolve), optional; the defaults in `rules` hold for every profile that omits one:
 //   targets        (file, read) => the Target names a production file declares (default: the file itself)
 //   main           (file, mainRoots) => true when the file is in a production source root (default: all files)
-//   stem           (test) => the test stem that names are compared with (default: the shared rule, `stemOf`)
+//   stem           (test, files, read) => the test stem that names are compared with (default: the shared rule, `stemOf`)
 //   name           (target) => the name that a test stem is compared with (default: the file base name)
 //   prefix         (stem, name) => true when the name prefixes the test stem (FooSmokeTest -> Foo)
 //   guess          optional (stem, name) => true when the name may be the Target although it only starts with the stem
@@ -41,6 +39,12 @@
 const baseName = (file) => file.slice(file.lastIndexOf('/') + 1).replace(/\.\w+$/, '');
 // The shared test stem rule of all languages: FooTest, FooSpec, FooIT, test_foo, foo_test, foo.test, foo.spec -> the name of the Target.
 const stemOf = (test) => baseName(test).replace(/(?:Integration)?(?:Tests?|Spec|IT)$/, '').replace(/^test_/, '').replace(/_test$/, '').replace(/\.(test|spec)$/, '');
+// Rust /* */ comments nest: the index after the comment open at k in s with depth st.d, or -1 when it goes on.
+const CM = /\/\*|\*\//g, skip = (s, k, st) => { for (CM.lastIndex = k; st.d;) { const m = CM.exec(s); if (!m) return -1; st.d += m[0] === '/*' ? 1 : -1; } return CM.lastIndex; };
+// The code of a Rust line, without strings, chars and comments; a string ends at the line end at the latest (linear).
+const TOKEN = /"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])'|\/\/.*|\/\*/g, strip = (l, st) => { let out = '', k = st.d ? skip(l, 0, st) : 0, m;
+  while (k >= 0) { TOKEN.lastIndex = k; m = TOKEN.exec(l); out += l.slice(k, m?.index); if (!m || m[0].startsWith('//')) break; k = m[0] === '/*' ? skip(l, TOKEN.lastIndex, (st.d = 1, st)) : TOKEN.lastIndex; }
+  return out; };
 // The package of a JVM (or Go) source; '' when it has none. runners.cjs gets it through the engine.
 const pkg = (source) => source.match(/^\s*package\s+([\w.]+)/m)?.[1] || '';
 
@@ -116,8 +120,7 @@ const PROFILES = {
     unresolved: (main) => main, // tests and sources sit in different projects: list every production file
     secondary: false
   },
-  // Rust: tests/**/*.rs (integration tests) and test module files are test-only; src/foo.rs with #[cfg(test)] or #[test]
-  // carries its own tests (inline). cargo-mutants runs the tests of the package. The module root is the nearest Cargo.toml.
+  // Rust (ADR-0026): src/foo.rs with #[cfg(test)] or #[test] carries its own tests (inline).
   rust: {
     extensions: ['.rs'],
     tests: ['**/tests/**/*.rs', '**/src/**/tests.rs'],
@@ -129,25 +132,30 @@ const PROFILES = {
     optIn: true,
     // The test code: each item under #[cfg(test)] or #[test], from the attribute to the line that closes its body, or to its
     // line that ends with ';' (mod tests;, use); a file with #![cfg(test)] above its first item is all test code.
-    // ponytail: braces in strings that span lines or in raw strings miscount.
+    // ponytail: braces in strings that span lines or in raw strings miscount; then the item gives no range.
     inline: (source) => {
-      const lines = source.split('\n'), ranges = [];
-      if (/^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/|#!\[[^\]]*\])*#!\[cfg\(test\)\]/.test(source)) return [[1, lines.length]]; // comments, inner attributes
+      const lines = source.split('\n'), ranges = [], st = {d: 0}, head = /\s+|\/\/[^\n]*|\/\*|#!\[cfg\(test\)\]|#!\[[^\]]*\]/y;
+      // One linear pass over the comments and inner attributes of the head.
+      for (let m; (m = head.exec(source));) if (m[0] === '#![cfg(test)]') return [[1, lines.length]]; else if (m[0] === '/*' && (head.lastIndex = skip(source, head.lastIndex, {d: 1})) < 0) break;
       for (let i = 0; i < lines.length; i++) {
-        if (!/^\s*#\[(?:cfg\(test\)|test)\]/.test(lines[i])) continue;
+        if (st.d || !/^\s*#\[(?:cfg\(test\)|test)\]/.test(lines[i])) { strip(lines[i], st); continue; }
         let j = i, depth = 0, open = false;
         for (; j < lines.length; j++) {
-          const code = lines[j].replace(/\/\/.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'/g, '');
+          const code = strip(lines[j], st);
           for (const ch of code) if (ch === '{') { depth++; open = true; } else if (ch === '}') depth--;
           if (open ? depth <= 0 : /;\s*$/.test(code)) break;
         }
-        ranges.push([i + 1, Math.min(j, lines.length - 1) + 1]);
+        if (j === lines.length) break; // no end: code below it stays code
+        ranges.push([i + 1, j + 1]);
         i = j;
       }
       return ranges;
     },
     main: (file, mainRoots) => /(^|\/)src\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
-    stem: (test) => stemOf(/(?:^|\/)(?:tests|mod|main)\.rs$/.test(test) ? test.replace(/\/[^/]+$/, '.rs') : test), // src/calc/tests.rs -> calc
+    // src/calc/tests.rs -> calc; src/tests.rs -> src/lib.rs or src/main.rs: the one that exists, else that declares mod tests;
+    stem: (test, files = [], read) => { const at = s => test.replace(/tests\.rs$/, s + '.rs'), root = ['lib', 'main'].filter(s => files.includes(at(s)));
+      const own = /(^|\/)src\/tests\.rs$/.test(test) && (root[1] ? root.filter(s => /^[^/]*\bmod\s+tests\s*;/m.test(read(at(s)))) : root);
+      return own?.length === 1 ? own[0] : stemOf(/(?:^|\/)(?:tests|mod|main)\.rs$/.test(test) ? test.replace(/\/[^/]+$/, '.rs') : test); },
     name: (target) => baseName(target.replace(/\/mod\.rs$/, '.rs')), // src/calc/mod.rs -> calc
     local: 'module',
     packageScoped: true, // a package with one source file: that file is the Target
@@ -165,22 +173,23 @@ const language = (file) => byAnyExtension.get(ext(file));
 // The language id of a file that mutagate watches (Edited files, detect): its extension is in 'extensions'.
 const watched = (file) => byExtension.get(ext(file));
 const profile = (file) => PROFILES[language(file)];
-// The profile of a language id, or undefined. Only an own key is an id: a stored Target can have any language, also 'constructor'.
+// The profile of a language id, or undefined. Only an own key is an id (a stored Target can have 'constructor').
 const byId = (id) => Object.hasOwn(PROFILES, id) ? PROFILES[id] : undefined;
 // True when the profile of the file has the pattern `field` (support, config, generated) and it matches the file.
 const matches = (file, field) => !!profile(file)?.[field]?.test(file);
-// The line ranges of the test code in the source text of a file (the profile hook `inline`); [] when its profile has no hook.
+// The line ranges of the test code in a file (the profile hook `inline`), or [].
 const inline = (file, source) => profile(file)?.inline?.(source) ?? [];
-// True when the ranges hold all code of the source: each other line is blank, a comment, an attribute or in a use declaration.
-const testOnly = (source, ranges) => { let use = false; // in a use declaration, to its ';'
-  return source.split('\n').every((l, i) => { const ok = use || /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/.test(l); use = ok && !/;\s*(?:\/\/.*)?$/.test(l);
-    return ok || ranges.some(([a, b]) => a <= i + 1 && i + 1 <= b) || /^\s*(?:$|\/\/|\/?\*|#!?\[)/.test(l); }); };
-// True when the file has inline tests and no other code (src/foo_test.rs under #[cfg(test)] mod foo_test;).
+// True when the ranges (sorted) hold all code of the source: each other line is blank, a comment, an attribute or in a use declaration.
+const USE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/, testOnly = (source, ranges) => { let use = false, r = 0; // in a use declaration, to the first ';' outside a comment
+  return source.split('\n').every((l, i) => { let code = l.replace(/\/\/.*|\/\*.*?(?:\*\/|$)/g, ''), end;
+    if (use || USE.test(code)) { while ((end = code.indexOf(';')) >= 0 && USE.test(code = code.slice(end + 1))); use = end < 0; if (use || !code.trim()) return true; } // code after the last use is code
+    while (ranges[r]?.[1] <= i) r++;
+    return ranges[r]?.[0] <= i + 1 || /^\s*(?:$|\/\/|\/?\*|#!?\[)/.test(l); }); };
+// True when the file has inline tests and no other code.
 const testCode = (file, source) => { const r = inline(file, source); return r.length > 0 && testOnly(source, r); };
-// The inline ranges that make a file its own test: not a bare declaration under #[cfg(test)] (mod foo_test; or a use), which
-// holds no test (it counts as test code for testOnly).
+// The inline ranges that make a file its own test: not a bare mod x; or use under #[cfg(test)] (test code with no test).
 const ownTests = (file, source) => { const lines = source.split('\n');
-  return inline(file, source).filter(([a, b]) => !/^(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+\w+|use\s[^;]*);$/.test(lines.slice(a - 1, b).join('\n').replace(/\/\/.*|#!?\[[^\]]*\]/g, '').trim())); };
+  return inline(file, source).filter(([a, b]) => !/^(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+\w+|use\s[^;]*);$/.test(lines.slice(a - 1, b).join('\n').replace(/\/\/.*|#!?\[[^[\]]*\]/g, '').trim())); };
 // The default of config.languages: every profile that is not opt-in.
 const DEFAULT_LANGUAGES = Object.keys(PROFILES).filter(id => !PROFILES[id].optIn);
 
@@ -191,8 +200,7 @@ const isTest = (file, testGlobs = []) => (testGlobs.length ? testGlobs : TESTS).
 
 const modules = [...new Set(all.filter(p => !p.optIn).flatMap(p => p.module ?? []))], suffixes = all.flatMap(p => p.moduleSuffix ?? []);
 // True when dir is a module root for a file of language id: it holds a build file of a profile that is not opt-in or of
-// the profile id (an existence check, so the file system decides on case and a broken symlink does not count) or a file
-// that ends with a module suffix (.csproj). The build file of an opt-in profile (Cargo.toml) marks no module of another language.
+// the profile id (existsSync: the file system decides on case, a broken symlink does not count), or a *.csproj.
 const isModule = (dir, id) => {
   const fs = require('node:fs'), { join } = require('node:path'), own = byId(id)?.optIn ? byId(id).module ?? [] : [];
   return [...modules, ...own.filter(f => !modules.includes(f))].some(f => fs.existsSync(join(dir, f))) || fs.readdirSync(dir).some(f => suffixes.some(s => f.endsWith(s)));
@@ -215,8 +223,8 @@ const rules = {
 const importsOf = (src) => [...src.matchAll(/(?:^\s*import\s+([\w.]+)|^\s*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
   .flatMap(m => m[2] ? [m[2], ...(m[3] ?? m[4]).split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n)] : [m[1] || m[5]]); // ponytail: relative from . import x stays unresolved
 
-// Target resolution: the Targets of a test file, from the Repo file list alone. No I/O of its own. A file that is no
-// test-only file but carries its own tests (`inline`) is its own Target.
+// Target resolution: the Targets of a test file, from the Repo file list alone. No I/O of its own. A file with inline
+// tests is its own Target.
 //   test     repo-relative path of a test file that has a language
 //   files    the Repo file list (repo-relative)      read(file)  source text, '' when unreadable
 //   config   { testGlobs, mainRoots }                 chosen      the explicit or stored Target choice, if any
@@ -229,35 +237,37 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   const p = profile(test), r = { ...rules, ...p }, src = read(test), dir = posix.dirname(test);
   const { testGlobs = [], mainRoots = [] } = config;
   // Candidates: production files of the same Runner, never generated (never a test project file as the target).
-  // A file with inline tests and no other code (src/foo_test.rs) is a test-only file: no Target of its own, and no candidate
-  // for any test. Only a profile with `inline` reads its candidates.
-  const own = !isTest(test, testGlobs) && ownTests(test, src).length > 0 && !testCode(test, src), stem = r.stem(test);
+  // A file with only inline test code (src/foo_test.rs) is no Target and no candidate.
+  const own = !isTest(test, testGlobs) && ownTests(test, src).length > 0 && !testCode(test, src), stem = r.stem(test, files, read);
   // The module of a candidate: the nearest directory above it with a `module` file of the profile in the file list.
   const roots = r.local === 'module' && new Set(files.filter(f => p.module.includes(posix.basename(f))).map(f => posix.dirname(f))),
     inModule = x => { let d = x.file; do d = posix.dirname(d); while (d !== '.' && !roots.has(d)); return (d === '.' ? '' : d) === module; };
   const name = x => r.name(x.target);
-  // For local 'module' only the candidates in the module of the test and the chosen one are read for testCode (a name match elsewhere is dropped).
   const readable = x => r.local !== 'module' || inModule(x) || x.file === chosen || x.target === chosen;
   const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f))
-    .flatMap(file => r.targets(file, read).map(target => ({ file, target }))).filter(x => r.main(x.file, mainRoots) &&
-      (x.file === test ? own : !(profile(x.file).inline && readable(x) && testCode(x.file, read(x.file)))));
+    .flatMap(file => r.targets(file, read).map(target => ({ file, target }))).filter(x => r.main(x.file, mainRoots));
+  // testCode reads a file: once, only when a step needs it, and for local 'module' only in the module of the test or chosen.
+  const code = new Map(), ok = x => x.file === test ? own : !profile(x.file).inline || !readable(x) ||
+    (code.has(x.file) ? code.get(x.file) : code.set(x.file, !testCode(x.file, read(x.file))).get(x.file));
+  const take = (list, n) => { const out = []; for (const x of list) { if (out.length === n) break; if (ok(x)) out.push(x); } return out; };
   const alongside = x => posix.dirname(x.file) === dir,
     near = x => pkg(read(x.file)) === pkg(src) && (!module || x.file.startsWith(module + '/')),
-    local = { package: near, module: inModule }[r.local] ?? alongside, pre = main.filter(x => r.prefix(stem, name(x)));
-  let primary = own ? r.targets(test, read).map(target => ({ file: test, target })) : main.filter(x => name(x) === stem);
-  if (!primary.length && r.guess && stem) primary = main.filter(x => r.guess(stem, name(x)));
+    local = { package: near, module: inModule }[r.local] ?? alongside;
+  let primary = own ? r.targets(test, read).map(target => ({ file: test, target })) : main.filter(x => name(x) === stem && ok(x));
+  if (!primary.length && r.guess && stem) primary = main.filter(x => r.guess(stem, name(x)) && ok(x));
   // FooSmokeTest -> Foo: longest local prefix.
-  if (!primary.length && pre.length) { const set = [local, near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => name(x).length)); primary = set.filter(x => name(x).length === max); }
+  const pre = !primary.length && main.filter(x => r.prefix(stem, name(x)) && ok(x));
+  if (pre.length) { const set = [local, near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => name(x).length)); primary = set.filter(x => name(x).length === max); }
   // A name match only in another module (crate) is dropped for local 'module': cargo-mutants tests the package of the test.
   const narrowed = primary.filter(local), foreign = r.local === 'module' && primary.length > 0 && !narrowed.length;
   if (narrowed.length || foreign) primary = narrowed;
   const siblings = main.filter(r.local === 'module' ? inModule : alongside);
-  if (!primary.length && !foreign && r.packageScoped && siblings.length === 1) primary = siblings;
-  if (chosen) primary = main.filter(x => x.target === chosen || x.file === chosen);
+  if (!primary.length && !foreign && r.packageScoped && take(siblings, 2).length === 1) primary = take(siblings, 1);
+  if (chosen) primary = main.filter(x => (x.target === chosen || x.file === chosen) && ok(x));
   if (chosen && !primary.length) return { unmatched: true };
-  if (primary.length !== 1) return { candidates: (primary.length ? primary : r.unresolved(main, src, siblings).slice(0, 10)).map(x => x.target) };
+  if (primary.length !== 1) return { candidates: (primary.length ? primary : take(r.unresolved(main, src, take(siblings, 10)), 10)).map(x => x.target) };
   const imports = r.secondary ? importsOf(src) : [],
-    secondary = main.filter(x => x.file !== primary[0].file && imports.some(i => i === x.target || r.imports?.(i, x.file, test))), testName = r.testName(test, src);
+    secondary = main.filter(x => x.file !== primary[0].file && imports.some(i => i === x.target || r.imports?.(i, x.file, test)) && ok(x)), testName = r.testName(test, src);
   return {
     targets: [primary[0], ...secondary].map((x, i) => ({ ...x, language: language(x.file), module, tests: [test], testNames: [testName], secondary: i > 0 }))
   };

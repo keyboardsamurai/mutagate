@@ -426,7 +426,7 @@ async function cargoRunner(c, t, dir, opts) {
   // A run cut at its deadline (`command` reports SIGKILL also when cargo-mutants exits 1 on the SIGTERM): a killed run, never a partial
   // score from the outcomes written so far (end_time null).
   if (run.signal) throw Error('mutation run budget exceeded');
-  const cause = (run.error + '\n' + run.output).match(/^\s*(?:ERROR|error:) (.+)/m)?.[1]?.trim(), baseline = outcomes?.outcomes?.find(o => o.scenario === 'Baseline');
+  const cause = (run.error + '\n' + run.output).match(/^[ \t]*(?:ERROR|error:) (.+)/m)?.[1]?.trim(), baseline = outcomes?.outcomes?.find(o => o.scenario === 'Baseline');
   // 1 usage or interrupted, 70 internal: infrastructure errors fail open, also when the output names a session file (a MISSED line).
   if (![0, 2, 3, 4].includes(run.code)) throw Object.assign(Error(`cargo-mutants failed (${run.code})${cause ? ': ' + cause : ''}`), { infra: true });
   if (run.code === 4 || baseline && baseline.summary !== 'Success') {
@@ -449,14 +449,15 @@ async function cargoRunner(c, t, dir, opts) {
   if (raw.length) return { raw };
   // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file (else --file missed it: a wrong path is no pass), it
   // visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches; with --no-config also one that
-  // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip]), and the file holds no tests (they check other files).
+  // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip], also with inline tests), and the file holds no tests (they check other files).
   const listed = async (...arg) => JSON.parse((await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env })).output).map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path))));
   const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
   const L = require('./languages.cjs'), abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '';
   if (L.testCode(t.file, src)) throw Object.assign(Error(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${test} --target <file>`), { unscored: true });
-  if (!(await listed('--list-files')).includes(t.file) && !(await listed('--list-files', '--no-config')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, or only one under #[cfg(test)]; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
-  if (t.tests.includes(t.file) || L.ownTests(t.file, src).length) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`), { unscored: true });
+  const excluded = !(await listed('--list-files')).includes(t.file);
+  if (excluded && !(await listed('--list-files', '--no-config')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
+  if (!excluded && (t.tests.includes(t.file) || L.ownTests(t.file, src).length)) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`), { unscored: true });
   return { raw: [] };
 }
 return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoRunner };
