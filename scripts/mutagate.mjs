@@ -1048,9 +1048,9 @@ export async function main(argv = process.argv.slice(2)) {
       return 0;
     }
     if (cmd === 'doctor') {
-      const d = await doctor(c);
-      console.log(args.json ? JSON.stringify(d) : runtimeRequire('./doctor.cjs').render(d));
-      return d.checks.every(x => x.pass) ? 0 : 3;
+      const d = await doctor(c), dr = runtimeRequire('./doctor.cjs');
+      console.log(args.json ? JSON.stringify(d) : dr.render(d));
+      return dr.code(d);
     }
     console.log(usage);
     return cmd === 'help' ? 0 : 2;

@@ -1,5 +1,6 @@
 // The stable surface from 1.0 (ADR-0028). Each list below is literal, never derived from the code. A failure means the surface changed:
 // edit the list only on purpose, with a CHANGELOG entry, and in a major version unless ADR-0028 allows the change in a minor one.
+// The scans find a command only as `cmd === 'x'` and a flag only as `args.x`; the commands test fails on another form.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
+import doctor from '../scripts/doctor.cjs';
 import {scrubEnv} from './scratch.mjs';
 const root=path.resolve(import.meta.dirname,'..'),posix=process.platform!=='win32',read=f=>fs.readFileSync(path.join(root,f),'utf8');
 // key, default (its JSON type is the type of the key), flag, environment variable, another valid value (null: none)
@@ -31,7 +33,7 @@ const CONFIG=[
  ['allowAgentWaivers',false,'--allow-agent-waivers','MUTAGATE_ALLOW_AGENT_WAIVERS',true],
  ['copilotCloud',false,'--copilot-cloud','MUTAGATE_COPILOT_CLOUD',true],
 ];
-const OUTSIDE=['copilotCloud'],VALUES={mode:['gate','advise'],kotlinTier:['auto','A','B'],goRunner:['auto','gomutants','gremlins']}; // OUTSIDE: experimental (D8)
+const PROSE={languages:'all except Rust'},OUTSIDE=['copilotCloud'],VALUES={mode:['gate','advise'],kotlinTier:['auto','A','B'],goRunner:['auto','gomutants','gremlins']}; // OUTSIDE: experimental (D8)
 const USAGE={ // command: its `--help` line
  run:'mutagate: run <test> [--target <target>] [--sync] [--json]',
  check:'mutagate: check [--wait seconds] [--json]',
@@ -47,6 +49,8 @@ const INTERNAL=['help','hook','worker','prune'],FLAGS=['agent','apply','help','j
  INTERNAL_FLAGS=['harness','installed','key','mutate','record','timeout'],BOOLEAN=['apply','json','mutate','record','sync','version']; // BOOLEAN: never takes the next word
 // args → exit code of the CLI in an empty repo with no session targets
 const EXITS=[[['version'],0],[['help'],0],[[],0],[['run','-h'],0],[['nosuch'],2],[['run'],2],[['waive'],2],[['check','--wait','-1'],2],[['install','--agent','auto'],2],[['install','--agent','nosuch'],2],[['uninstall','--agent','claude','--scope','x'],2],[['check'],1],[['status'],0],[['detect'],0],[['doctor'],3]];
+// args → exit code of the CLI in the Java repo of `java` after a below Result with one Survivor (ID) for TEST; src/test/java/FooTest.java fits three Targets
+const TEST='src/test/java/acme/FooTest.java',SCORED=[[['run',TEST],0],[['run',TEST,'--sync'],1],[['run','src/test/java/FooTest.java'],1],[['waive','ID','--reason','equivalent'],0],[['check'],1],[['status'],0]];
 // Result → verdict code: pass 0, below 1, pending 1, unscored 1 (0 with no mutants to test), error 3
 const VERDICTS=[[{status:'pass'},0],[{status:'below'},1],[null,1],[{status:'unscored',error:'no mutants to test in Foo.java'},0],[{status:'unscored',error:'budget exceeded'},1],[{status:'error',attempts:2},3],[{status:'error',attempts:2,agent_caused:true},3]];
 const INSTALL={ // harness: [project file, user file, user file under its env var]
@@ -65,15 +69,22 @@ const RESULT={schema:1,title:'mutagate result v1',
 const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:50}));return d;};
 const put=(f,s)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s);};
 const baseEnv=(dir,extra={})=>{const e={...scrubEnv(),HOME:path.join(dir,'home'),USERPROFILE:path.join(dir,'home'),CLAUDE_PLUGIN_DATA:path.join(dir,'cache'),MUTAGATE_SESSION:'surface'};delete e.XDG_CONFIG_HOME;return {...e,...extra};};
-const cli=(dir,args,env={},input='')=>spawnSync(process.execPath,[path.join(root,'scripts/mutagate-hook.cjs'),...args],{cwd:path.join(dir,'repo'),input,encoding:'utf8',env:baseEnv(dir,env),timeout:60000});
+const cli=(dir,args,env={},input='',engine='scripts/mutagate-hook.cjs')=>spawnSync(process.execPath,[path.join(root,engine),...args],{cwd:path.join(dir,'repo'),input,encoding:'utf8',env:baseEnv(dir,env),timeout:60000});
 const repoDir=t=>{const d=tmp(t);fs.mkdirSync(path.join(d,'repo'));fs.mkdirSync(path.join(d,'home'));return d;};
+// A Java repo and the context of the CLI in it (session MUTAGATE_SESSION of baseEnv), so the CLI reads a Result that runTarget writes here.
+const java=t=>{const d=repoDir(t),repo=path.join(d,'repo'),root=path.join(d,'cache'),data=path.join(root,'repos',m.hash(repo)),session=m.hash('surface');
+ for(const [f,s] of Object.entries({'build.gradle':"plugins { id 'java' }",'src/main/java/acme/Foo.java':'package acme; public class Foo { public int price(int n) { return n >= 5 ? 10 : 20; }}',[TEST]:'package acme; public class FooTest {}',
+  'src/main/java/one/Foo.java':'package one; public class Foo {}','src/main/java/two/Foo.java':'package two; public class Foo {}','src/test/java/FooTest.java':'public class FooTest {}'}))put(path.join(repo,f),s);
+ return {d,repo,c:{repo,root,data,session,sid:'surface',harness:'claude',profile:m.harness().profiles.claude,args:{},config:structuredClone(m.DEFAULTS),errors:[],unknown:[],stateFile:path.join(data,'state',session+'.json')}};};
+const RAW=[{file:'Foo.java',class:'acme.Foo',line:1,method:'price',mutator:'CONDITIONALS_BOUNDARY',description:'changed conditional boundary',status:'SURVIVED'}];
+const ID='96b48d27bd5ec44683849f58ed912c846045ac09',ID_KEY='bcf90259e8c19326e8456550c94bdb8f502b1d01'; // the Survivor ids of RAW without and with mutation_key 'k'
 const walk=d=>fs.existsSync(d)?fs.readdirSync(d,{recursive:true,withFileTypes:true}).filter(e=>e.isFile()).map(e=>path.relative(d,path.join(e.parentPath,e.name)).split(path.sep).join('/')).sort():[];
 
 test('config: the keys, their defaults and types are the pinned ones; the README table lists each key with its default',()=>{
  assert.deepStrictEqual({...m.DEFAULTS},Object.fromEntries(CONFIG.map(([k,d])=>[k,d])),'a new, removed or changed config key or default is a change of the stable surface');
  const section=read('README.md').split('\n## Configuration\n')[1].split('\n## ')[0],rows=[...section.matchAll(/^\| `(\w+)` \| (.+?) \| (.+) \|$/gm)];
  assert.deepEqual(rows.map(r=>r[1]).sort(),CONFIG.map(([k])=>k).sort(),'README Configuration table');
- for(const [,k,cell,text] of rows){const d=CONFIG.find(x=>x[0]===k)[1];if(/^`.*`$/.test(cell))assert.deepEqual(JSON.parse(cell.slice(1,-1)),d,`README default of ${k}`);assert.equal(/outside the stable surface/.test(text)&&!/\brust\b/.test(text),OUTSIDE.includes(k),`README marks ${k}`);}
+ for(const [,k,cell,text] of rows){const d=CONFIG.find(x=>x[0]===k)[1];if(/^`.*`$/.test(cell))assert.deepEqual(JSON.parse(cell.slice(1,-1)),d,`README default of ${k}`);else assert.equal(cell,PROSE[k],`README default of ${k}`);assert.equal(/outside the stable surface/.test(text)&&!/\brust\b/.test(text),OUTSIDE.includes(k),`README marks ${k}`);}
 });
 test('config: each key is a flag, an environment variable and a file key of its type; the pinned values stay valid',t=>{
  const d=repoDir(t),repo=path.join(d,'repo'),cache=path.join(d,'cache'),file=path.join(repo,'.mutagate/config.json'),raw=v=>typeof v==='string'?v:JSON.stringify(v);
@@ -86,10 +97,18 @@ test('config: each key is a flag, an environment variable and a file key of its 
  for(const [k,values] of Object.entries(VALUES))for(const v of values){put(file,JSON.stringify({[k]:v}));assert.deepEqual(m.configFor(repo,cache,{},{}).errors,[],`${k}: ${v}`);}
  put(file,'{"schema":2}');assert.equal(m.configFor(repo,cache,{},{}).errors.length,1,'schema: only 1');
 });
+test('config: MUTAGATE_CONFIG names the project file in place of .mutagate/config.json; the project file wins over the user file',t=>{
+ const d=repoDir(t),repo=path.join(d,'repo'),cache=path.join(d,'cache'),alt=path.join(repo,'cfg/alt.json');
+ put(path.join(repo,'.mutagate/config.json'),'{"threshold":0.7}');put(alt,'{"threshold":0.6,"treshold":1}');put(path.join(cache,'config.json'),'{"threshold":0.5,"mode":"advise"}');
+ const r=m.configFor(repo,cache,{},{MUTAGATE_CONFIG:'cfg/alt.json'});
+ assert.deepEqual([r.errors,r.unknown,r.config.threshold,r.config.mode],[[],[`unknown config key: treshold in ${alt}`],0.6,'advise']);
+ assert.equal(m.configFor(repo,cache,{},{}).config.threshold,0.7,'.mutagate/config.json without MUTAGATE_CONFIG');
+});
 test('commands: the dispatched commands, their --help lines, the flags the engine reads and the boolean flags are the pinned ones',async()=>{
  const src=read('scripts/mutagate.mjs');
  assert.deepEqual([...new Set([...src.matchAll(/\bcmd === '(\w+)'/g)].map(x=>x[1]))].sort(),[...Object.keys(USAGE),...INTERNAL].sort(),'a new or removed command');
- const read_=['scripts/mutagate.mjs','scripts/harness.cjs','scripts/copilot.cjs'].flatMap(f=>[...read(f).matchAll(/\bargs\??\.([a-z]\w*)/g)].map(x=>x[1])).filter(x=>x!=='length');
+ const engine=['scripts/mutagate.mjs','scripts/harness.cjs','scripts/copilot.cjs'],read_=engine.flatMap(f=>[...read(f).matchAll(/\bargs\??\.([a-z]\w*)/g)].map(x=>x[1])).filter(x=>x!=='length');
+ for(const f of engine)assert.doesNotMatch(read(f),/\]\.includes\(cmd\)|switch ?\(cmd\)|\} ?= ?args\b|\bargs\??\.?\[['"`]/,`${f}: a command other than cmd === 'x' or a flag other than args.x`);
  assert.deepEqual([...new Set(read_)].sort(),[...FLAGS,...INTERNAL_FLAGS].sort(),'a new or removed flag');
  for(const f of [...FLAGS,...INTERNAL_FLAGS])assert.deepEqual(m.parseArgs([`--${f}`,'x']),BOOLEAN.includes(f)?{_:['x'],[f]:true}:{_:[],[f]:'x'},`--${f}`);
  const log=console.log,out=[];console.log=s=>out.push(s);
@@ -101,6 +120,11 @@ test('exit codes: the CLI, the Target verdicts and their fold are the pinned one
  const c={data:path.join(d,'none')};
  for(const [r,code] of VERDICTS)assert.equal(m.verdict(c,'k',{},r).code,code,JSON.stringify(r));
  assert.equal(m.exitCode(3,{kind:'below',code:1}),1,'a below target gives 1');assert.equal(m.exitCode(1,{kind:'error',code:3}),1,'else the first nonzero code holds');
+ assert.deepEqual([doctor.code({checks:[{pass:true},{pass:true,warn:true}]}),doctor.code({checks:[{pass:true},{pass:false}]})],[0,3],'doctor: 0 when each check passes, else 3');
+});
+test('exit codes: run, waive, check and status with a Result, and run with a test that fits more than one Target',async t=>{
+ const {d,c}=java(t),reg=await m.register(c,TEST),id=(await m.runTarget(c,m.targetKey(reg.targets[0]),async()=>({raw:RAW}))).survivors[0].id;
+ for(const [args,code] of SCORED){const a=args.map(x=>x==='ID'?id:x),r=cli(d,[...a,'--repo',path.join(d,'repo')],{PATH:path.dirname(process.execPath)},'','scripts/mutagate.mjs');assert.equal(r.status,code,`${a.join(' ')}: ${r.stdout}${r.stderr}`);}
 });
 test('exit codes: a signal after a tool started exits 128+signo',{skip:!posix},async t=>{
  const d=tmp(t),ready=path.join(d,'ready'),tool=`require('node:fs').writeFileSync(${JSON.stringify(ready)},'');setInterval(()=>{},1000);`;
@@ -117,6 +141,13 @@ test('hooks fail open: a malformed payload and an unknown event exit 0 through t
 test('result format: schema 1 with the pinned required fields and enums',()=>{
  const s=JSON.parse(read('references/result-schema.json')),p=s.properties;
  assert.deepEqual({schema:p.schema.const,title:s.title,required:s.required,survivor:p.survivors.items.required,status:p.status.enum,language:p.language.enum,runner:p.runner.enum},RESULT);
+});
+test('result format: normalize gives schema 1, the pinned fields and Survivor ids; a waiver applies only with its id, its target and a reason',t=>{
+ const {repo,c}=java(t),target=m.resolveTargets(c,TEST).targets[0],r=m.normalize(RAW,c,target);
+ assert.deepEqual([r.schema,RESULT.required.filter(k=>!(k in r)),RESULT.survivor.filter(k=>!(k in r.survivors[0])),RESULT.status.includes(r.status),RESULT.language.includes(r.language),RESULT.runner.includes(r.runner)],[1,[],[],true,true,true]);
+ assert.deepEqual([r.survivors[0].id,m.normalize([{...RAW[0],mutation_key:'k'}],c,target).survivors[0].id],[ID,ID_KEY],'a Survivor id: file, line, mutator, method and mutation key');
+ const waived=w=>{put(path.join(repo,'.mutagate/waivers.json'),JSON.stringify({schema:1,waivers:[{id:ID,target:'acme.Foo',reason:'equivalent',by:'me',at:'2026-12-04T00:00:00.000Z',...w}]}));return m.normalize(RAW,c,target).waived;};
+ assert.deepEqual([waived({}),waived({target:'one.Foo'}),waived({reason:' '}),waived({id:ID_KEY})],[1,0,0,0]);
 });
 test('install writes the pinned file for each harness and scope, and nothing else in the repo or the home dir',t=>{
  for(const [agent,[project,user,envHome]] of Object.entries(INSTALL)){
