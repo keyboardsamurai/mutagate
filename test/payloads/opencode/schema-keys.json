@@ -1,59 +1,8 @@
 {
-  "Stop": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "stop_hook_active"
-    ],
-    "tool_input": []
-  },
-  "PostToolUse": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "tool_input",
-      "tool_name"
-    ],
-    "tool_input": [
-      "filePath",
-      "file_path"
-    ]
-  },
-  "SubagentStop": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "stop_hook_active"
-    ],
-    "tool_input": []
-  },
-  "PreToolUse": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "tool_input",
-      "tool_name"
-    ],
-    "tool_input": [
-      "filePath",
-      "file_path"
-    ]
-  },
-  "SessionStart": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id"
-    ],
-    "tool_input": []
-  }
+  "SessionStart": {"required": ["cwd", "harness", "hook_event_name", "session_id"], "optional": []},
+  "PreToolUse": {"required": ["cwd", "harness", "hook_event_name", "session_id", "tool_input", "tool_name"], "optional": [],
+    "tool_input": {}},
+  "PostToolUse": {"required": ["cwd", "harness", "hook_event_name", "session_id", "tool_input", "tool_name"], "optional": [],
+    "tool_input": {"Edit": {"required": ["filePath", "file_path"], "optional": []}, "Write": {"required": ["filePath", "file_path"], "optional": []}}},
+  "Stop": {"required": ["cwd", "harness", "hook_event_name", "session_id"], "optional": []}
 }

@@ -228,7 +228,7 @@ PostToolUse, informational:
 { "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": "<report>" } }
 ```
 
-PostToolUse async wake (Claude only): exit code 2, report on stderr.
+PostToolUse async wake: Claude, exit code 2, report on stderr; OpenCode and Pi, the JSON above with `"wake": true`. Only a below or agent-caused result wakes.
 
 Stop / SubagentStop / TaskCompleted, block:
 ```json
@@ -540,8 +540,8 @@ Known behaviors to test: `tool.execute.after` fires only for successful tool cal
 |---|---|---|
 | `session_start` | SessionStart | `pi.sendMessage` with `display: false` or system-prompt injection at `before_agent_start` (VERIFY best channel) |
 | `tool_call` for edit/write tools | PreToolUse | return `{ block: true, reason }` |
-| `tool_result` for edit/write tools | PostToolUse | spawn mutate, on completion `pi.sendMessage(report, { deliverAs: "steer" })` |
-| `agent_end` | Stop | on block `pi.sendUserMessage(reason)`, round cap in the CLI |
+| `tool_result` for edit/write tools | PostToolUse | spawn mutate, on completion `pi.sendMessage(report, { deliverAs: "steer", triggerTurn })`; `triggerTurn` is `wake` and false while the Stop gate runs (idle: starts a turn, #34) |
+| `agent_end` | Stop | on block `pi.sendUserMessage(reason, { deliverAs: "followUp" })`, round cap in the CLI |
 
 Pi has no permission system, so waiver protection is a hard block in `tool_call`. Pi loads project extensions from `.pi/extensions/` and user extensions from `~/.pi/agent/extensions/`, and can install a git repo as a package that provides `extensions/` and `skills/`. VERIFY current package manifest conventions.
 
@@ -686,7 +686,7 @@ Cost control: nightly runs use the smallest capable model each harness offers. R
 
 ### 11.9 L7 Drift detection
 
-A `--record` flag on `mutagate hook` writes the raw stdin to `<root>/recorded/<harness>/<event>-<n>.json`. The nightly L6 job runs with recording on, then a script compares the set of top-level and `tool_input` keys per event and harness against `test/payloads/<harness>/schema-keys.json`. Any missing or renamed key fails the drift job and opens an issue with the diff. This is how the team learns that, for example, Codex renamed a field, before users do.
+A `--record` flag on `mutagate hook` writes the raw stdin to `<root>/recorded/<harness>/<event>-<uuid>.json`, with the event of the hook command. The nightly L6 job runs with recording on, then `npm run test:drift` compares the top-level and `tool_input` keys of each recorded payload with `test/payloads/<harness>/schema-keys.json`. The five harnesses use one baseline form: per event the `required` and `optional` top-level keys, and per tool the `required` and `optional` `tool_input` keys (`toolArgs` in Copilot), or `"string"` when the tool input is a string. `tool_input` is checked only for the tools that the baseline lists for the event: the forwarded tools that a recorded payload shows. A forwarded tool without a recorded payload (OpenCode `patch` and `apply_patch`, Codex `Edit` and `Write`, Copilot `str_replace_editor` and `powershell`) is not checked. The OpenCode and Copilot `PreToolUse` list no tool, because they carry the raw model arguments. The drift check takes the event from the file name, not from `hook_event_name`; a `hook_event_name` that differs from it fails. A missing required key, which includes a renamed one, fails the drift job and opens an issue with the diff. The output also lists the baseline events, tools and keys that no recording has (`unseen`), so that a stale baseline shows; these do not fail the job. This is how the team learns that, for example, Codex renamed a field, before users do.
 
 ### 11.10 L8 Performance
 

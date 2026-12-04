@@ -1,69 +1,10 @@
 {
-  "Stop": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "stop_hook_active"
-    ],
-    "tool_input": []
-  },
-  "PostToolUse": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "tool_input",
-      "tool_name",
-      "tool_response"
-    ],
-    "tool_input": [
-      "file_path"
-    ]
-  },
-  "TaskCompleted": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "stop_hook_active"
-    ],
-    "tool_input": []
-  },
-  "SubagentStop": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "stop_hook_active"
-    ],
-    "tool_input": []
-  },
-  "PreToolUse": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id",
-      "tool_input",
-      "tool_name",
-      "tool_response"
-    ],
-    "tool_input": [
-      "file_path"
-    ]
-  },
-  "SessionStart": {
-    "top": [
-      "cwd",
-      "harness",
-      "hook_event_name",
-      "session_id"
-    ],
-    "tool_input": []
-  }
+  "SessionStart": {"required": ["cwd", "hook_event_name", "session_id"], "optional": []},
+  "PreToolUse": {"required": ["cwd", "hook_event_name", "session_id", "tool_input", "tool_name"], "optional": [],
+    "tool_input": {"Edit": {"required": ["file_path"], "optional": []}, "Write": {"required": ["file_path"], "optional": []}}},
+  "PostToolUse": {"required": ["cwd", "hook_event_name", "session_id", "tool_input", "tool_name", "tool_response"], "optional": [],
+    "tool_input": {"Edit": {"required": ["file_path"], "optional": []}, "Write": {"required": ["file_path"], "optional": []}}},
+  "Stop": {"required": ["cwd", "hook_event_name", "session_id", "stop_hook_active"], "optional": []},
+  "SubagentStop": {"required": ["cwd", "hook_event_name", "session_id", "stop_hook_active"], "optional": []},
+  "TaskCompleted": {"required": ["cwd", "hook_event_name", "session_id", "stop_hook_active"], "optional": []}
 }

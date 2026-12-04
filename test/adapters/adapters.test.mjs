@@ -8,7 +8,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function setup(t,name,rel=false,prepare=()=>{}) {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-adapter-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const calls=path.join(dir,'calls.jsonl'),cli=path.join(dir,'cli.mjs');
- fs.writeFileSync(cli,`import fs from 'node:fs';const p=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(p)+'\\n');const event=p.hook_event_name;console.log(JSON.stringify(event==='PreToolUse'?{hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'human approval'}}:event==='Stop'?{decision:'block',reason:'score below'}:event==='SessionStart'?{systemMessage:'active'}:{hookSpecificOutput:{additionalContext:'surviving mutant'}}));`);
+ fs.writeFileSync(cli,`import fs from 'node:fs';const p=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(p)+'\\n');const event=p.hook_event_name;const hold=${JSON.stringify(dir)}+'/hold-'+(process.argv.includes('--mutate')?'mutate':event);while(fs.existsSync(hold))await new Promise(r=>setTimeout(r,10));console.log(JSON.stringify(event==='PreToolUse'?{hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'human approval'}}:event==='Stop'?{decision:'block',reason:'score below'}:event==='SessionStart'?{systemMessage:'active'}:process.argv.includes('--mutate')?{hookSpecificOutput:{additionalContext:'async '+p.tool_input?.path},wake:!String(p.tool_input?.path).startsWith('infra')}:{hookSpecificOutput:{additionalContext:'surviving mutant'}}));`);
  const source=fs.readFileSync(path.resolve(import.meta.dirname,'../../scripts/adapters',name==='pi'?'pi.ts':'opencode.js'),'utf8');assert.ok(source.split('\n').length<60);assert.ok([...source.matchAll(/from ['"]([^'"]+)/g)].every(m=>m[1].startsWith('node:')));
  const adapter=path.join(dir,rel?'plugins/adapter.mjs':'adapter.mjs');fs.mkdirSync(path.dirname(adapter),{recursive:true});fs.writeFileSync(adapter,source.replace('"__MUTAGATE_CLI__"',JSON.stringify(rel?'../cli.mjs':cli)));
  prepare(dir);return {dir,calls,mod:await import(pathToFileURL(adapter).href)};
@@ -25,15 +25,21 @@ test('OpenCode maps arguments, blocks waivers, appends context and reprompts',as
  assert.ok(prompts.some(p=>p.body.noReply===false&&p.body.parts[0].text==='score below'));assert.ok(prompts.some(p=>p.body.noReply===true));
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).tool_input.filePath,'.mutagate/waivers.json');
 });
-test('Pi maps session and tool inputs, blocks waivers and injects reports',async t=>{
- const {dir,calls,mod}=await setup(t,'pi'),handlers={},messages=[],prompts=[];
- mod.default({on:(e,f)=>handlers[e]=f,sendMessage:(...p)=>messages.push(p),sendUserMessage:p=>prompts.push(p)});
- const ctx={cwd:dir,sessionManager:{getSessionId:()=> 'pi-session'}};
+test('Pi maps session and tool inputs, blocks waivers, injects reports; an async report with wake starts a turn when idle, not while the Stop gate runs (#34)',async t=>{
+ const {dir,calls,mod}=await setup(t,'pi'),handlers={},messages=[],prompts=[],hold=e=>path.join(dir,'hold-'+e);
+ mod.default({on:(e,f)=>handlers[e]=f,sendMessage:(...p)=>messages.push(p),sendUserMessage:(...p)=>prompts.push(p)});
+ const ctx={cwd:dir,sessionManager:{getSessionId:()=> 'pi-session'}},write=file=>handlers.tool_result({toolName:'write',input:{path:file}},ctx);
+ const sent=text=>messages.filter(([m])=>m.content===text).map(([m,o])=>({display:m.display,...o})),until=async f=>{for(let i=0;i<500&&!f();i++)await sleep(10);assert.ok(f());};
  await handlers.tool_result({toolName:'read',input:{path:'foo.test.ts'}},ctx);
  assert.equal(await handlers.tool_call({toolName:'read',input:{path:'foo.test.ts'}},ctx),undefined);assert.equal(fs.existsSync(calls),false);assert.deepEqual(messages,[]);
  const result=await handlers.tool_call({toolName:'write',input:{path:'.mutagate/waivers.json'}},ctx);assert.equal(result.block,true);
- await handlers.session_start({},ctx);await handlers.tool_result({toolName:'write',input:{path:'foo.test.ts'}},ctx);await handlers.agent_end({},ctx);await sleep(150);
- assert.ok(messages.some(([m])=>m.content==='active'&&m.display===false));assert.ok(messages.some(([m,o])=>m.content==='surviving mutant'&&o.deliverAs==='steer'));assert.deepEqual(prompts,['score below']);
+ await handlers.session_start({},ctx);fs.writeFileSync(hold('mutate'),'');fs.writeFileSync(hold('Stop'),'');await write('foo.test.ts');
+ const ended=handlers.agent_end({},ctx);fs.rmSync(hold('mutate'));await until(()=>sent('async foo.test.ts').length);fs.rmSync(hold('Stop'));await ended;
+ assert.deepEqual(sent('active'),[{display:false,deliverAs:'nextTurn',triggerTurn:false}]);assert.deepEqual(sent('surviving mutant'),[{display:false,deliverAs:'steer',triggerTurn:false}]);
+ assert.deepEqual(sent('async foo.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:false}]); // the gate waits for this result and blocks with it
+ assert.deepEqual(prompts,[['score below',{deliverAs:'followUp'}]]); // idle: Pi starts a turn; in a turn (a user prompt) it rejects a prompt without deliverAs
+ await write('bar.test.ts');await until(()=>sent('async bar.test.ts').length);assert.deepEqual(sent('async bar.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:true}]); // after the gate: idle, a turn starts
+ await write('infra.test.ts');await until(()=>sent('async infra.test.ts').length);assert.deepEqual(sent('async infra.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:false}]); // no wake (an infrastructure error): no turn, as Claude
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).session_id,'pi-session');
 });
 test('OpenCode joins bash commands to the hook session through shell.env, skipping shells without a session',async t=>{
