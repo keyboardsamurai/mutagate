@@ -47,8 +47,9 @@ const CM = /\/\*|\*\//g, skip = (s, k, st) => { for (CM.lastIndex = k; st.d;) { 
 const TOKEN = /"(?:\\[^]|[^"\\])*(?:"|\\?$)|'(?:\\.|[^'\\])'|\/\/.*|\/\*/g, strip = (l, st) => { let out = '', k = st.d ? skip(l, 0, st) : 0, m;
   while (k >= 0) { TOKEN.lastIndex = k; m = TOKEN.exec(l); out += l.slice(k, m?.index); if (!m || m[0].startsWith('//')) break; k = m[0] === '/*' ? skip(l, TOKEN.lastIndex, (st.d = 1, st)) : TOKEN.lastIndex; }
   return out; };
-// The package of a JVM (or Go) source; '' when it has none. runners.cjs gets it through the engine.
-const pkg = (source) => source.match(/^\s*package\s+([\w.]+)/m)?.[1] || '';
+// The package of a JVM (or Go) source; '' when it has none. runners.cjs gets it through the engine. The indent is white space of one line:
+// \s after ^ with the m flag crosses line ends, and blank lines then cost quadratic time (the same in importsOf and goTests).
+const pkg = (source) => source.match(/^[^\S\r\n\u2028\u2029]*package\s+([\w.]+)/m)?.[1] || '';
 
 // Java and Kotlin: a Target is a class (package.Name) in a production source root. PIT mutates both languages, so a
 // Java test can target a Kotlin class and back. Tests sit in a parallel tree (src/test), so local means the same package.
@@ -237,7 +238,7 @@ const rules = {
 };
 
 // Import specs of a test source: Java/Kotlin and Python imports, Python package members, ES imports and require calls.
-const importsOf = (src) => [...src.matchAll(/(?:^\s*import\s+([\w.]+)|^\s*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
+const importsOf = (src) => [...src.matchAll(/(?:^[^\S\r\n\u2028\u2029]*import\s+([\w.]+)|^[^\S\r\n\u2028\u2029]*from\s+([.\w]+)\s+import\s+(?:\(([^)]*)\)|(.+))|(?:from\s*|require\(\s*)['"]([^'"]+)['"])/gm)]
   .flatMap(m => m[2] ? [m[2], ...(m[3] ?? m[4]).split(',').map(n => n.trim().split(/\s+as\s+/)[0]).filter(Boolean).map(n => m[2] + '.' + n)] : [m[1] || m[5]]); // ponytail: relative from . import x stays unresolved
 
 // Target resolution: the Targets of a test file, from the Repo file list alone. No I/O of its own. A file with inline
@@ -309,6 +310,7 @@ module.exports = {
   isTest,
   resolve,
   pkg,
+  importsOf,
   RUNNER: Object.fromEntries(Object.entries(PROFILES).map(([id, p]) => [id, p.resultRunner])),
   // detect reports the first language of this list that the repo has
   DETECT: ['kotlin', 'java', 'python', 'go', 'csharp', 'rust', 'typescript'],

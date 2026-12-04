@@ -504,21 +504,23 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'mod and spaces': rep('mod' + ' '.repeat(500) + '\n'), 'mod names with no ;': rep('mod ' + 'a'.repeat(500) + '\n'), 'a line of spaces': ' '.repeat(N), 'spaces then x': rep(' ') + 'x',
     'chars and lifetimes': rep("'a' &'b x '\\'' "), 'pub and spaces': rep('pub' + ' '.repeat(200) + '\n'), 'fn lines': rep('pub fn f() {\n'),
     'error --> lines': 'error\n' + rep('  --> src/a.rs:1:1\n'), '--> with colons': 'error\n --> ' + rep(':1'), 'FAILED lines': rep('test a::b ... FAILED\n'), 'test ... dots': rep('test a ... ... ... \n'), 'ERROR then spaces': rep('ERROR' + ' '.repeat(100) + '\n'),
-    '[ and spaces lines': rep(' [' + ' '.repeat(100) + '\n'), 'blank lines with spaces': rep('  \n'),
+    '[ and spaces lines': rep(' [' + ' '.repeat(100) + '\n'), 'blank lines with spaces': rep('  \n'), 'import lines': rep('import a.b\n'), 'from and spaces lines': rep('from' + ' '.repeat(100) + '\n'), 'func and spaces lines': rep('func' + ' '.repeat(100) + '\n'),
     // mod x; over more lines: the open end of a line goes on with the next line that is not blank
     'mod lines': rep('pub mod\n'), 'mod r# lines': rep('mod r#\n'), 'mod and name lines': rep('mod\n    a\n'), 'mod, blank lines, then a name': 'mod' + rep('\n', N - 10) + '\n  a;\n',
     'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2)
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
-  const rust = languages.PROFILES.rust, {cargoCause, cargoLocated, cargoPackage} = m.runners();
+  const rust = languages.PROFILES.rust, {cargoCause, cargoLocated, cargoPackage, goTests} = m.runners();
   const fns = {
     inline: s => languages.inline('src/a.rs', s), testCode: s => languages.testCode('src/a.rs', s), 'testOnly, no range': s => languages.testOnly(s, []),
     'testOnly, all lines': s => languages.testOnly(s, [[1, s.split('\n').length]]), ownTests: s => languages.ownTests('src/a.rs', s),
     strip: s => { const st = {d: 0}; for (const l of s.split('\n')) languages.strip(l, st); return languages.strip(s, {d: 0}); }, mods: s => languages.mods('src/a.rs', s),
     'stem of src/tests.rs': s => rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => s), named: s => languages.named('tests/' + s + '.rs', 'src/' + s + '.rs'),
     rustPublic: s => { const l = s.split('\n'); return m.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
-    cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage
+    cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage,
+    // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
+    pkg: languages.pkg, importsOf: languages.importsOf, goTests
   };
   const slow = [];
   for (const [fn, f] of Object.entries(fns)) for (const [name, s] of Object.entries(inputs)) {

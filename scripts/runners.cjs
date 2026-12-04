@@ -304,7 +304,7 @@ async function goRunner(c, t, dir, opts) {
     const siblings = entries.filter(f => f.endsWith('.go') && !f.endsWith('_test.go') && f !== path.basename(t.file))
       .map(f => '^' + escape(slash(path.relative(base, path.join(pkgDir, f)))) + '$');
     const others = entries.filter(f => f.endsWith('_test.go') && !t.tests.includes(slash(path.relative(c.repo, path.join(pkgDir, f)))))
-      .flatMap(f => [...readOrEmpty(path.join(pkgDir, f)).matchAll(/^\s*func\s+(Test\w*)\s*\(/gm)].map(m => m[1]));
+      .flatMap(f => goTests(readOrEmpty(path.join(pkgDir, f))));
     const cfg = path.join(dir, 'go-config.yml'), workers = `--workers=${Math.min(4, os.availableParallelism())}`;
     atomic(cfg, '{}\n');
     const tags = c.config.goTags ? [`--tags=${c.config.goTags}`] : [];
@@ -406,6 +406,7 @@ function parseCargo(outcomes, listed, repo, ws) {
   return [...raw, ...(listed || []).filter(m => !seen.has(m.name)).map(m => mutant(m, 'PENDING'))];
 }
 // True when a Cargo.toml has a [package] table: TOML white space is a space or a tab, so no class crosses a line end (a BOM may lead).
+const goTests = text => [...text.matchAll(/^[^\S\r\n\u2028\u2029]*func\s+(Test\w*)\s*\(/gm)].map(m => m[1]); // the Test functions of a Go test file
 const cargoPackage = text => /^\uFEFF?[ \t]*\[[ \t]*package[ \t]*\]/m.test(text);
 // The cause of a failed cargo-mutants run: its first ERROR or error: line.
 const cargoCause = text => text.match(/^[ \t]*(?:ERROR|error:) (.+)/m)?.[1]?.trim();
@@ -487,5 +488,5 @@ async function cargoRunner(c, t, dir, opts) {
   if (kids.length) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and its modules ${kids.slice(0, 3).join(', ')}${kids.length > 3 ? ', ...' : ''} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
   return { raw: [] };
 }
-return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoPackage, cargoCause, cargoLocated, cargoRunner };
+return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, goTests, cargoJobs, cargoGlob, parseCargo, cargoPackage, cargoCause, cargoLocated, cargoRunner };
 };
