@@ -448,13 +448,14 @@ async function cargoRunner(c, t, dir, opts) {
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
   if (raw.length) return { raw };
   // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file (else --file missed it: a wrong path is no pass), it
-  // visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches), and the file holds no tests (they check other files).
-  const listed = async arg => JSON.parse((await command(exe, ['mutants', arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env })).output).map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path))));
+  // visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches; with --no-config also one that
+  // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip]), and the file holds no tests (they check other files).
+  const listed = async (...arg) => JSON.parse((await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env })).output).map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path))));
   const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
   const L = require('./languages.cjs'), abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '';
   if (L.testCode(t.file, src)) throw Object.assign(Error(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${test} --target <file>`), { unscored: true });
-  if (!(await listed('--list-files')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, or only one under #[cfg(test)]; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
+  if (!(await listed('--list-files')).includes(t.file) && !(await listed('--list-files', '--no-config')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, or only one under #[cfg(test)]; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true });
   if (t.tests.includes(t.file) || L.ownTests(t.file, src).length) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`), { unscored: true });
   return { raw: [] };
 }

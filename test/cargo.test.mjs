@@ -26,15 +26,15 @@ function fixture(t) {
 // A fake cargo (locate-project names <repo>/<ws>/Cargo.toml) and a fake cargo-mutants in the tools dir. A run records its argv, cwd and
 // env, copies the outcome files of a recorded run into <output>/mutants.out, prints the given lines and exits with the given code;
 // `hang` waits for SIGTERM and exits 1 ("ERROR interrupted"), as cargo-mutants does; `hang: 'deaf'` ignores it. --list prints `list`,
-// --list-files the workspace-relative paths `files`.
-function fakeCargo(t, { ws = '', run, code = 0, stdout = '', stderr = '', list = [], files = ['src/lib.rs'], hang = false } = {}) {
+// --list-files the workspace-relative paths `files` (`all` with --no-config).
+function fakeCargo(t, { ws = '', run, code = 0, stdout = '', stderr = '', list = [], files = ['src/lib.rs'], all = files, hang = false } = {}) {
   const f = fixture(t), { c, put } = f, bin = path.join(c.repo, 'fake-bin'), record = path.join(c.repo, 'calls.jsonl');
   put(path.join(ws, 'Cargo.toml'), ws ? '[workspace]\n' : '[package]\nname = "x"\n\n[workspace]\n'); put('src/lib.rs', 'pub fn a() {}\n');
   put('fake-bin/cargo', `#!${process.execPath}\nconsole.log(${JSON.stringify(path.join(c.repo, ws, 'Cargo.toml'))});`);
   const exe = path.join(c.root, 'tools', `cargo-mutants@${m.runners().TOOLS['cargo-mutants']}`, 'bin', 'cargo-mutants');
   fs.mkdirSync(path.dirname(exe), { recursive: true });
   fs.writeFileSync(exe, `#!${process.execPath}\nconst fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2);
-if(a.includes('--list-files')){console.log(${JSON.stringify(JSON.stringify(files.map(p => ({ package: 'x', path: p }))))});process.exit(0);}
+if(a.includes('--list-files')){console.log(JSON.stringify((a.includes('--no-config')?${JSON.stringify(all)}:${JSON.stringify(files)}).map(p=>({package:'x',path:p}))));process.exit(0);}
 if(a.includes('--list')){console.log(${JSON.stringify(JSON.stringify(list))});process.exit(0);}
 fs.appendFileSync(${JSON.stringify(record)},JSON.stringify({argv:a,cwd:process.cwd(),TMPDIR:process.env.TMPDIR,target:process.env.CARGO_TARGET_DIR??null})+'\\n');
 const out=path.join(a[a.indexOf('--output')+1],'mutants.out');fs.mkdirSync(out,{recursive:true});
@@ -234,11 +234,12 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
 
 test('G1: 0 mutants is No mutants to test only for a file that cargo-mutants visits (--list-files) and that holds no tests', { skip: !posix }, async t => {
   const tested = { ...inline, tests: ['tests/k.rs'], testNames: ['tests/k.rs'] }, k = { ...tested, file: 'src/k.rs', target: 'src/k.rs' };
-  const go = async (text, files) => { const f = fakeCargo(t, { run: 'file-no-match', files }); f.put('src/k.rs', text); return f.go(k).then(r => r.result, e => [e.message, e.unscored]); };
+  const go = async (text, files, all = files) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put('src/k.rs', text); return f.go(k).then(r => r.result, e => [e.message, e.unscored]); };
   const consts = 'pub const LIMIT: u32 = 18;\npub struct P;\n';
   assert.deepEqual(await go(consts, ['src/lib.rs', 'src/k.rs']), { raw: [] }, 'listed, no tests, no code to mutate: the honest pass');
   const unvisited = 'cargo-mutants does not mutate src/k.rs: no mod declaration reaches it, or only one under #[cfg(test)]; name the file that the tests check with mutagate run tests/k.rs --target <file>';
   assert.deepEqual(await go(consts, ['src/lib.rs']), [unvisited, true], 'no mod, or only #[cfg(test)] mod k;, reaches it');
+  assert.deepEqual(await go(consts, ['src/lib.rs'], ['src/lib.rs', 'src/k.rs']), { raw: [] }, 'excluded by .cargo/mutants.toml (listed with --no-config): a pass like #[mutants::skip]');
   assert.deepEqual(await go('fn seed() -> i32 {\n    18\n}\n#[test]\nfn weak() {\n    let _ = seed();\n}\n', ['src/lib.rs']), [unvisited, true], 'a helper and a test under #[cfg(test)] mod k;');
   assert.deepEqual(await go(consts + '#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n', ['src/lib.rs', 'src/k.rs']),
     ['cargo-mutants finds no mutant in src/k.rs, so its own tests check the code of other files; name one with mutagate run tests/k.rs --target <file>', true], 'listed, with inline tests');
