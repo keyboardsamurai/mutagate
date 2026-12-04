@@ -346,7 +346,7 @@ function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
-const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain hunks, also with diff.external or color.ui=always
+const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
 
@@ -355,7 +355,7 @@ const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m
 const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.status === 0 ? hunks(d.stdout) : null;
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
-  return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start <= b)); };
+  return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
 
 
 const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||

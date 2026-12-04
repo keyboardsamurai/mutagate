@@ -346,16 +346,16 @@ export function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
-const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain hunks, also with diff.external or color.ui=always
-// [start, count] of each hunk of a --unified=0 diff, on the new side; count 0: lines were removed after line start.
+const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
+// [start, count] of each hunk of a --unified=0 diff, on the new side; count 0: lines were removed after line start (0: at the top).
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
 // True when a write changed the test code (line ranges of the profile hook inline) of a file that is not yet a Target: a hunk
-// against HEAD meets a range. A file that Git does not track, a repo with no commit and a write outside Git count as changed.
-// ponytail: against HEAD, so a commit in the session hides the change (as in_diff).
+// against HEAD meets a range, or removed lines between two of its lines. An untracked file, no commit or no Git count as changed.
+// ponytail: against HEAD (as in_diff): a commit in the session hides a change, a test change made before the session counts (#30).
 const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.status === 0 ? hunks(d.stdout) : null;
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
-  return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start <= b)); };
+  return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
 // Rust: the fn line of the function has pub, not pub(crate) (its span starts at its doc comments and attributes); a trait impl method is as
 // public as its trait; a mutant outside a function (a const) reads its own line.
 const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||

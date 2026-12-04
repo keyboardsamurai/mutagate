@@ -417,14 +417,30 @@ test('D2: a write to a committed Rust file registers it as its own test only whe
 });
 
 test('D2 bounds: a hunk counts when it meets the test code; a deletion counts when its place is inside it', async t => {
+  // EDGE: the test module is lines 5 to 14; '// first' is line 6, '    // last' line 13, then two production lines.
+  const EDGE = LIB.replace('#[cfg(test)]\n', '#[cfg(test)]\n// first\n').replace('    }\n}\n', '    }\n    // last\n}\n') + 'pub fn x() {}\npub fn y() {}\n';
   const {c, put, git} = rustRepo(t, rust, true), edits = {
     above: LIB.replace('}\n\n#[cfg', '}\n// x\n#[cfg'), first: LIB.replace('#[cfg(test)]\n', '#[cfg(test)] \n'),
     goneAbove: LIB.replace('}\n\n#[cfg', '}\n#[cfg'), goneBelow: LIB.replace('mod tests {\n', ''),
-    mock: '#[cfg(test)]\nuse mockall::automock;\n' + LIB.replace('a + b', 'b + a')};
-  for (const f of Object.keys(edits)) put(`src/${f}.rs`, f === 'mock' ? '#[cfg(test)]\nuse mockall::automock;\n' + LIB : LIB);
+    mock: '#[cfg(test)]\nuse mockall::automock;\n' + LIB.replace('a + b', 'b + a'),
+    goneAfterLast: EDGE.replace('pub fn x() {}\n', ''), goneAfterFirst: EDGE.replace('// first\n', ''), goneBeforeLast: EDGE.replace('    // last\n', '')};
+  const base = f => f === 'mock' ? '#[cfg(test)]\nuse mockall::automock;\n' + LIB : f.startsWith('goneAfter') || f === 'goneBeforeLast' ? EDGE : LIB;
+  for (const f of Object.keys(edits)) put(`src/${f}.rs`, base(f));
   git('add', '.'); git('commit', '-qm', 'base');
   for (const [f, s] of Object.entries(edits)) { put(`src/${f}.rs`, s); await write(c, `src/${f}.rs`); }
-  assert.deepEqual(Object.values(m.state(c).targets).map(x => x.file).sort(), ['src/first.rs', 'src/goneBelow.rs']);
+  // Git gives a deletion the line before it (+14,0 after line 14): directly below the last line of the test code is outside it.
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => x.file).sort(), ['src/first.rs', 'src/goneAfterFirst.rs', 'src/goneBeforeLast.rs', 'src/goneBelow.rs']);
+});
+
+test('D2: with diff.interHunkContext, a production edit above and one below the test code are two hunks, so they do not register the file', async t => {
+  const {c, put, git} = rustRepo(t, rust, true), tail = 'pub fn x() -> u32 {\n    1\n}\n';
+  put('src/lib.rs', LIB + tail);
+  git('add', '.'); git('commit', '-qm', 'base');
+  git('config', 'diff.interHunkContext', '20');
+  put('src/lib.rs', LIB.replace('a + b', 'b + a') + tail.replace('1', '2'));
+  await write(c, 'src/lib.rs');
+  assert.deepEqual(Object.keys(m.state(c).targets), []);
+  assert.deepEqual(m.state(c).edited, ['src/lib.rs']);
 });
 
 test('D2: a test edit registers also when Git config sets diff.external or color.ui=always', {skip: process.platform === 'win32'}, async t => {
