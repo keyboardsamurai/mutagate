@@ -776,7 +776,8 @@ async function doctor(c) {
     name: 'configuration', pass: !c.errors.length, hint: c.errors.join('; ')
   }],
     d = detect(c); step('runner detected');
-  checks.push({ name: 'runner detected', pass: !!d.runner, hint: 'Run doctor inside a supported project.' });
+  checks.push({ name: 'runner detected', pass: !!d.runner, hint: files(c.repo, c.config).some(f => languages.watched(f) === 'rust') // rust is not in languages, else a Rust file finds its runner
+    ? 'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.' : 'Run doctor inside a supported project.' });
   if (d.runner === 'pitest') { step('JDK and verified PIT jars');
     try {
       await command(javaExe(c.repo), ['-version'], { timeout: 5000 });
@@ -801,6 +802,8 @@ async function doctor(c) {
     } catch (e) { checks.push({ name: 'mutation toolchain', pass: false, hint: e.message }); }
     if (d.language === 'csharp' && c.config.runBudgetSec === DEFAULTS.runBudgetSec) checks.push({ name: '.NET run budget', pass: true, note: 'Cold runs can take 2 to 5 minutes; set runBudgetSec: 600 in .mutagate/config.json.' });
   }
+  // Rust is opt-in (ADR-0026): only a config that names it makes doctor ask for cargo.
+  if (c.config.languages.includes('rust')) { step('Rust toolchain and cargo-mutants'); checks.push(...await dr.rustChecks(c, runners(), { deadline: Date.now() + c.config.runBudgetSec * 1000 })); }
   step('adapter'); const inst = runtimeRequire('./install.cjs'), found = HARNESSES // each harness in both scopes; pass needs a detected one, any when none is detected
     .flatMap(a => ['project', 'user'].map(s => [a, s, inst.installStamp(c, a, s)])).filter(x => x[2] !== null), detected = inst.agents(c, found.some(([a, s]) => a === 'copilot' && s === 'user') && 'user', true); // a Copilot user install: its dir is a Copilot signal (ADR-0021)
   checks.push({ name: 'adapter installed', pass: found.some(([a]) => !detected.length || detected.includes(a)), hint: 'Run mutagate install --agent <harness>.' },
@@ -858,6 +861,10 @@ async function doctor(c) {
       put('probe.test.js', (vitest ? "import {test,expect} from 'vitest'; import {eligible} from './probe.js';" :
         "const {eligible} = require('./probe.js');") + "test('boundary',()=>{expect(eligible(17)).toBe(false);expect(eligible(18)).toBe(true);});");
       smoke = 'probe.test.js';
+    } else if (d.runner === 'cargo-mutants') { // no crates, so no network and no version pins; [workspace]: a Cargo workspace above the cache root does not take it
+      put('probe/Cargo.toml', '[package]\nname = "probe"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n'); // in a subdir: cargo-mutants copies the workspace, not state-data
+      put('probe/src/lib.rs', 'pub fn eligible(n: i32) -> bool {\n    n >= 18\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn boundary() {\n        assert!(!super::eligible(17));\n        assert!(super::eligible(18));\n    }\n}\n');
+      smoke = 'probe/src/lib.rs'; // inline tests: the file is its own test
     }
     if (!smoke) throw Error('no supported runner detected');
     const sc = { ...c, repo: dir, toolRepo: c.repo, data: path.join(dir, 'state-data'), stateFile: path.join(dir, 'state-data/session.json') };
