@@ -369,7 +369,7 @@ const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.s
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
 // Rust: the fn line of the function has pub, not pub(crate) (its span starts at its doc comments and attributes); a trait impl method is as
 // public as its trait; a mutant outside a function (a const) reads its own line.
-const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||
+export const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||
   /\bpub\b(?!\s*\()/.test(m.fn_line ? lines.slice(m.fn_line - 1, m.line).find(l => /\bfn\b/.test(l) && !/^\s*(?:\/\/|#)/.test(l)) || '' : lines[m.line - 1] || '');
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';

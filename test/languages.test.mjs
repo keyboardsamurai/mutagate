@@ -482,6 +482,39 @@ test('the Rust test-code checks stay linear: many #[ in a test item, many ranges
   }
 });
 
+// H10: every function that reads Rust file text or cargo output, on adversarial inputs of about 300 KB. Each pair ends under a bound that a slow
+// CI runner keeps (measured: under 50 ms each); a slower than linear pattern takes seconds here. A new pattern on such text gets a row.
+test('H10: the Rust text and cargo output scans stay linear on adversarial inputs: each function and input pair ends in 400 ms', () => {
+  const N = 300000, rep = (s, n = N) => s.repeat(Math.ceil(n / s.length)).slice(0, n), lines = n => Array.from({length: n}, (_, i) => `#[test]\nfn t${i}() {\n}`).join('\n');
+  const inputs = {
+    'one line of \\" that ends in \\': '    let s = "' + rep('\\"') + '\\', 'the same with CRLF': '    let s = "' + rep('\\"') + '\\\r\n}\n', 'quotes': rep('"'), 'quote and \\': rep('"\\'),
+    'newlines': rep('\n'), 'CRLF': rep('\r\n'), 'a constant table with no /': 'pub const T: [u32; 9] = [\n' + rep('    1, 2, 3, 4, 5, 6, 7, 8, 9,\n') + '];\n',
+    '#[ with no ]': rep('#['), '#[ lines in a test item': '#[cfg(test)]\nmod t {\n' + rep('#[a\n') + '}\n', '#![ with no ]': '#![' + rep('a'),
+    'braces on one line': '#[cfg(test)]\nmod t ' + rep('{'), 'brace pairs on one line': '#[cfg(test)]\n' + rep('{}'), 'closing braces': '#[test]\n' + rep('}\n'),
+    '// runs and URLs in the head': rep('//// see https://example.com/a//b ///\n') + '#![cfg(test)]\n', 'slashes': rep('/'), 'unterminated /*': '/*' + rep('a'), '/* runs': rep('/*'), '/* lines': rep('/*\n'),
+    'nested /* /* */': rep('/* /* */\n'), '*/ runs': rep('*/'), '20,000 three-line tests': lines(20000), 'tests then an open one': lines(15000) + '\n#[test]\nfn b() {\n',
+    'a long use list': 'use a::{\n' + rep('    b,\n') + '};\n', 'use lines': rep('use a::b;\n'), 'use; on one line': rep('use a;'), 'pub( with no )': 'pub(' + rep('a'),
+    'mod and spaces': rep('mod' + ' '.repeat(500) + '\n'), 'mod names with no ;': rep('mod ' + 'a'.repeat(500) + '\n'), 'a line of spaces': ' '.repeat(N), 'spaces then x': rep(' ') + 'x',
+    'chars and lifetimes': rep("'a' &'b x '\\'' "), 'pub and spaces': rep('pub' + ' '.repeat(200) + '\n'), 'fn lines': rep('pub fn f() {\n'),
+    'error --> lines': 'error\n' + rep('  --> src/a.rs:1:1\n'), '--> with colons': 'error\n --> ' + rep(':1'), 'FAILED lines': rep('test a::b ... FAILED\n'), 'test ... dots': rep('test a ... ... ... \n'), 'ERROR then spaces': rep('ERROR' + ' '.repeat(100) + '\n')
+  };
+  const rust = languages.PROFILES.rust, {cargoCause, cargoLocated} = m.runners();
+  const fns = {
+    inline: s => languages.inline('src/a.rs', s), testCode: s => languages.testCode('src/a.rs', s), 'testOnly, no range': s => languages.testOnly(s, []),
+    'testOnly, all lines': s => languages.testOnly(s, [[1, s.split('\n').length]]), ownTests: s => languages.ownTests('src/a.rs', s),
+    strip: s => { const st = {d: 0}; for (const l of s.split('\n')) languages.strip(l, st); return languages.strip(s, {d: 0}); }, mods: s => languages.mods('src/a.rs', s),
+    'stem of src/tests.rs': s => rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => s), named: s => languages.named('tests/' + s + '.rs', 'src/' + s + '.rs'),
+    rustPublic: s => { const l = s.split('\n'); return m.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
+    cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r')
+  };
+  const slow = [];
+  for (const [fn, f] of Object.entries(fns)) for (const [name, s] of Object.entries(inputs)) {
+    const start = performance.now(); f(s); const ms = performance.now() - start;
+    if (ms > 400) slow.push(`${fn} on ${name} (${s.length} B): ${ms.toFixed(0)} ms`);
+  }
+  assert.deepEqual(slow, []);
+});
+
 test('A6: a crate-root src/tests.rs belongs to src/lib.rs, else to src/main.rs', () => {
   const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub fn f() {}\n#[cfg(test)]\nmod tests;\n', 'src/main.rs': 'fn main() {}\n', 'src/util.rs': '', 'src/tests.rs': '#[test]\nfn t() {}\n'};
   assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/lib.rs']);

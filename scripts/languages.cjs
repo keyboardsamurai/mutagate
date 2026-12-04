@@ -297,6 +297,7 @@ module.exports = {
   byId,
   matches,
   inline,
+  strip,
   testOnly,
   testCode,
   ownTests,
