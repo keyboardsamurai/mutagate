@@ -464,8 +464,9 @@ test('a base commit that Git no longer has: the look-up compares with R only', t
 });
 
 test('a Git failure other than "not a git repository" (dubious ownership) is traced at each call and fails open', async t => {
-  const f = engine(t), events = traced(t, f.c), old = process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
-  process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = '1'; t.after(() => { if (old === undefined) delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER; else process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = old; });
+  // No global and no system config: a CI runner has safe.directory = * there, which turns the ownership check off.
+  const f = engine(t), events = traced(t, f.c), env = {GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1'}, old = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  Object.assign(process.env, env); t.after(() => { for (const [k, v] of Object.entries(old)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
   assert.match((await f.hook('SessionStart')).notice, /active/);
   assert.deepEqual(await f.hook('Stop'), {});
   assert.deepEqual(events().map(e => [e.decision, /^git rev-parse failed: .*dubious ownership/.test(e.error)]), [['error', true], ['error', true]]);
