@@ -217,7 +217,7 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
   await assert.rejects(fakeCargo(t, { run: 'file-no-match', list: recorded('rust-inline-weak', 'mutants') }).go(tested), /tested no mutant for --file src\/lib\.rs but lists 17 in src\/lib\.rs/);
   // A file that is its own test and has no mutant: its tests check other files, so the weak test is no pass but unscored.
   const own = await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(inline).catch(e => e);
-  assert.deepEqual([own.message, own.unscored], ['cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>', true]);
+  assert.deepEqual([own.message, own.unscored, own.noMutants], ['cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>', true, true], 'noMutants: --target may replace its Registration with itself');
   // A stored Target whose file now holds only test code: no pass for the tests of another file either.
   const only = fakeCargo(t, { run: 'file-no-match' }); only.put('src/checks.rs', 'use crate::a;\n\n#[test]\nfn t() {\n    a();\n}\n');
   const checks = await only.go({ ...tested, file: 'src/checks.rs', target: 'src/checks.rs', tests: ['tests/checks.rs'] }).catch(e => e);

@@ -292,12 +292,14 @@ export async function register(c, test, explicit) {
   const others = s => s.warnings.filter(w => !w.startsWith(`mutagate: target unresolved for ${test}.`));
   if (r.ambiguous) { await updateState(c, s => { s.warnings = [...others(s), r.message]; }); return r; }
   markRepo(c);
+  // An explicit Target replaces the own Target of a file with inline tests only when its usable Result has no mutant (its tests check
+  // other files, a facade): then the Registration of the test with itself goes. With mutants or no Result yet it stays (ADR-0026 D2).
+  const empty = new Map(explicit ? Object.entries(state(c).targets).filter(([, o]) => o.file === r.test).map(([k, o]) => [k, (x => x?.status === 'unscored' && !x.tests_deleted && (x.no_mutants || x.error?.startsWith(NO_MUTANTS)))(loadResult(c, k, o)) && o.generation]) : []);
   await updateState(c, s => {
     s.config = c.config;
     s.warnings = others(s);
     const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
-    // An explicit Target replaces the own Target of a file with inline tests: the Registration of the test with itself goes.
-    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k)) {
+    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k) && empty.get(k) === o.generation) {
       o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
       if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
     }
@@ -524,7 +526,7 @@ export async function runTarget(c, key, runner) {
           started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
           status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
           threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
-          error_mutants: 0, ...kind === 'error' ? { attempts: cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1, agent_caused: !!cause } : {}
+          error_mutants: 0, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts: cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1, agent_caused: !!cause } : {}
         };
       }
       let published = false;
