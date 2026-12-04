@@ -384,6 +384,42 @@ test('a Rust file is all test code also with a use over several lines (rustfmt) 
   for (const test of ['tests/checks.rs', 'tests/inner.rs']) assert.deepEqual(resolve(repo, test), {candidates: ['src/lib.rs', 'src/calc.rs']}, test);
 });
 
+test('A1, A2: the #![cfg(test)] head check is linear, and a comment that names #![cfg(test)] is no attribute', () => {
+  const links = Array.from({length: 40}, (_, i) => `//! [l${i}]: https://docs.rs/x/${i}`).join('\n'), banner = '/'.repeat(60) + '\n// x\n' + '/'.repeat(60);
+  const head = links + '\n' + banner + '\n', body = 'pub mod a;\npub fn f() -> i32 { 1 }\n', start = performance.now();
+  assert.deepEqual(languages.inline('src/lib.rs', head + body), []);
+  assert.deepEqual(languages.inline('src/lib.rs', head + '#![cfg(test)]\n' + body), [[1, 47]]);
+  assert.ok(performance.now() - start < 200, 'no backtracking over the // runs of the head');
+  assert.deepEqual(languages.inline('src/a.rs', '﻿// MIT\r\n\r\n#![cfg(test)]\r\nfn h() {}\r\n'), [[1, 5]], 'a BOM and CRLF');
+  assert.deepEqual(languages.inline('src/a.rs', '/* open\n#![cfg(test)]\n'), [], 'an unterminated /* ends the head');
+  const mention = '//! Price rules. Unlike a `#![cfg(test)]` helper file, this module ships.\npub fn eligible(age: u32) -> bool { age >= 18 }\n';
+  assert.deepEqual([languages.inline('src/calc.rs', mention), languages.inline('src/calc.rs', '/* #![cfg(test)] */\n' + body)], [[], []]);
+  assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n', 'src/calc.rs': mention, 'tests/calc.rs': ''}, 'tests/calc.rs').targets.map(x => x.file), ['src/calc.rs']);
+});
+
+test('A1: inline and testCode stay fast on a 5,000-line file with long comment lines, nested generics and unbalanced braces', () => {
+  const lines = Array.from({length: 5000}, (_, i) => i % 5 === 0 ? '// ' + 'see https://x.io/a//b '.repeat(40) : i % 5 === 1 ? `fn f${i}<T: Into<Vec<Option<Box<dyn Fn(&str) -> Result<T, E>>>>>>(x: T) -> T {` :
+    i % 5 === 2 ? `    let s = "{{{ \\" ${'"'.repeat(i % 7)} '{'; // }}} //` : i % 5 === 3 ? (i % 1000 === 3 ? '#[test]' : '    x') : '/* { */ } {'), src = '#![allow(x)]\n' + lines.join('\n'), start = performance.now();
+  assert.ok(languages.inline('src/big.rs', src).length > 0);
+  assert.equal(languages.testCode('src/big.rs', src), false);
+  assert.ok(performance.now() - start < 200, `${performance.now() - start} ms`);
+});
+
+test('A7: a use declaration ends at the first ; of its line outside a comment; code after it is code', () => {
+  const t = '\n#[test]\nfn t() {}\nconst X: i32 = 1;\n';
+  assert.equal(languages.testCode('src/a.rs', 'use a::b; pub fn p() -> i32 {\n    1\n}' + t), false, 'code after the ; on the use line');
+  assert.equal(languages.testCode('src/a.rs', 'use x; /* c */' + t), false, 'a comment after the ; does not keep the use open');
+  assert.equal(languages.testCode('src/a.rs', 'use x; /* c */\n#[test]\nfn t() {}\n'), true);
+});
+
+test('A6: a crate-root src/tests.rs belongs to src/lib.rs, else to src/main.rs', () => {
+  const repo = {'Cargo.toml': '', 'src/lib.rs': 'pub fn f() {}\n#[cfg(test)]\nmod tests;\n', 'src/main.rs': 'fn main() {}\n', 'src/util.rs': '', 'src/tests.rs': '#[test]\nfn t() {}\n'};
+  assert.deepEqual(resolve(repo, 'src/tests.rs').targets.map(x => x.file), ['src/lib.rs']);
+  const {['src/lib.rs']: _, ...bin} = repo;
+  assert.deepEqual(resolve(bin, 'src/tests.rs').targets.map(x => x.file), ['src/main.rs']);
+  assert.deepEqual(resolve({...repo, 'b/Cargo.toml': '', 'b/src/lib.rs': '', 'b/src/tests.rs': ''}, 'b/src/tests.rs', {module: 'b'}).targets.map(x => x.file), ['b/src/lib.rs']);
+});
+
 test('G7: a bare mod or use declaration under #[cfg(test)] makes no own test, but it is test code', async t => {
   const lib = 'mod calc;\n#[cfg(test)]\nmod calc_test;\n#[cfg(test)] use super::*;\n';
   assert.deepEqual([languages.inline('src/lib.rs', lib), languages.ownTests('src/lib.rs', lib)], [[[2, 3], [4, 4]], []]);
@@ -404,9 +440,20 @@ test('G3: Rust resolution reads only the candidates of the crate of the test and
   repo['crates/c0/tests/calc.rs'] = '#[test]\nfn t() {}\n';
   const reads = [], at = (more = {}) => { reads.length = 0; return languages.resolve({test: 'crates/c0/tests/calc.rs', files: Object.keys(repo), read: f => { reads.push(f); return repo[f] ?? ''; }, config: {}, module: 'crates/c0', ...more}); };
   assert.deepEqual(at().targets.map(x => x.file), ['crates/c0/src/calc.rs']);
-  assert.deepEqual(reads.sort(), ['crates/c0/src/calc.rs', 'crates/c0/src/lib.rs', 'crates/c0/src/m0.rs', 'crates/c0/tests/calc.rs']);
+  assert.deepEqual(reads.sort(), ['crates/c0/src/calc.rs', 'crates/c0/tests/calc.rs'], 'A3: only the name match');
   assert.deepEqual(at({chosen: 'crates/c9/src/calc.rs'}).targets.map(x => x.file), ['crates/c9/src/calc.rs']);
-  assert.ok(reads.includes('crates/c9/src/calc.rs') && reads.length === 5, reads.join());
+  assert.deepEqual(reads.sort(), ['crates/c0/src/calc.rs', 'crates/c0/tests/calc.rs', 'crates/c9/src/calc.rs']);
+});
+
+test('A3: in a large crate a Rust test reads only the files that resolution needs: the name match, else as many as the candidate list', () => {
+  const repo = {'Cargo.toml': '', 'tests/calc.rs': '#[test]\nfn t() {}\n', 'tests/zzz.rs': '', 'src/calc.rs': 'pub fn f() {}\n', 'src/a_test.rs': '#[test]\nfn t() {}\n'};
+  for (let i = 0; i < 3000; i++) repo[`src/m${i}.rs`] = 'pub fn f() {}\n';
+  const reads = [], at = test => { reads.length = 0; return languages.resolve({test, files: Object.keys(repo), read: f => { reads.push(f); return repo[f] ?? ''; }, config: {}}); };
+  assert.deepEqual(at('tests/calc.rs').targets.map(x => x.file), ['src/calc.rs']);
+  assert.equal(reads.length, 2, reads.join());
+  const r = at('tests/zzz.rs');
+  assert.deepEqual([r.candidates.length, r.candidates.includes('src/a_test.rs')], [10, false], 'a test-only file is no candidate');
+  assert.equal(reads.length, 12, 'the test and the files up to the tenth candidate (one is test-only)');
 });
 
 test('resolve: a Rust name match in another crate is dropped: the test is unresolved with the files of its own crate', () => {
