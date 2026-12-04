@@ -270,6 +270,9 @@ test('evidenceRecord: harness, version, model, task, scenario, passed-if-any, at
   assert.equal(r.package, packageDigest(path.join(one, 'stage')));
   assert.equal(r.package, crypto.createHash('sha256').update('SKILL.md\0skill\0scripts/a.cjs\0a\0').digest('hex'));
   assert.equal(evidenceRecord('codex-java-forced', [two]).package, null);
+  // All five drivers: run.mjs stages the package of every run, and mutagate and package do not depend on the harness (#59).
+  for (const h of axes.harness) { const d = runDir(f => { f['meta.json'].harness = h; f['stage/SKILL.md'] = h; }), e = evidenceRecord(`${h}-java-forced`, [d]);
+    assert.deepEqual([e.harness, e.mutagate, e.package], [h, VERSION, packageDigest(path.join(d, 'stage'))], h); }
   assert.deepEqual(r.attempts.map(a => [a.n, a.ok, a.exit, a.finalCheck, a.duration_ms, a.checks.ended]), [[1, true, 0, 0, 60000, true], [2, false, null, 1, 60000, false]]);
   assert.deepEqual(Object.keys(r.attempts[0]), ['n', 'ok', 'checks', 'exit', 'finalCheck', 'duration_ms', 'finalResponse', 'transcript_sha256', 'trace']);
   assert.equal(r.attempts[0].transcript_sha256, crypto.createHash('sha256').update(fs.readFileSync(path.join(one, 'stdout.log'))).digest('hex'));
@@ -289,19 +292,36 @@ function readmeMatrix(md) {
   for (const l of lines.slice(at + 2)) { if (!l.startsWith('|')) break; const [name, ...cells] = l.split('|').slice(1, -1).map(c => c.trim()); rows.push([name.split(/\s/)[0].toLowerCase(), cells]); }
   return rows;
 }
-const passing = (dir, cell) => axes.scenario.every(s => { try { return JSON.parse(fs.readFileSync(path.join(dir, `${cell}-${s}.json`), 'utf8')).passed === true; } catch { return false; } });
-const unbacked = (rows, dir) => rows.flatMap(([h, cells]) => cells.flatMap((c, i) => c === '✅' && !passing(dir, `${h}-${axes.lang[i]}`) ? [`${h}-${axes.lang[i]}`] : []));
+// The ✅ pairs without a passing natural and forced record (records: <harness>-<lang>-<scenario> → record). From major version 1 on, release candidates included,
+// each record also needs the major.minor of version in `mutagate` and the harness pin (pins: harness → version) in `version` (#59); 0.9.x checks passed only.
+const minor = v => String(v).split('.', 2).join('.');
+const unbacked = (rows, records, version, pins) => rows.flatMap(([h, cells]) => cells.flatMap((c, i) => c === '✅' && !axes.scenario.every(s => {
+  const r = records[`${h}-${axes.lang[i]}-${s}`];
+  return r?.passed === true && (parseInt(version) < 1 || minor(r.mutagate) === minor(version) && r.version === pins[h]);
+}) ? [`${h}-${axes.lang[i]}`] : []));
+const pins = (p => Object.fromEntries(axes.harness.map(h => [h, p[harnesses[h].pkg]])))(JSON.parse(fs.readFileSync(new URL('./harness-versions.json', import.meta.url), 'utf8')).packages);
 test('README matrix: 5 harnesses × 6 languages of ✅/⏳/❌, every ✅ backed by passing natural and forced evidence records', () => {
-  const dir = path.join(tmp, 'live'), head = '| Harness | Java | Kotlin | Python | TypeScript | Go | C# |\n|---|---|---|---|---|---|---|\n';
-  for (const [f, passed] of [['codex-java-forced', true], ['codex-java-natural', true], ['pi-go-forced', true], ['pi-go-natural', false], ['pi-kotlin-forced', true]]) put(path.join(dir, f + '.json'), JSON.stringify({ passed }));
+  const head = '| Harness | Java | Kotlin | Python | TypeScript | Go | C# |\n|---|---|---|---|---|---|---|\n';
+  const records = Object.fromEntries([['codex-java-forced', true], ['codex-java-natural', true], ['pi-go-forced', true], ['pi-go-natural', false], ['pi-kotlin-forced', true]].map(([cell, passed]) => [cell, { passed }]));
   const rows = readmeMatrix(`intro\n\n${head}| Codex CLI | ✅ | ⏳ | ❌ | ⏳ | ⏳ | ⏳ |\n| Pi | ⏳ | ✅ | ⏳ | ⏳ | ✅ | ✅ |\n\n| Harness | Pinned |\n|---|---|\n| Claude Code | ✅ |\n`);
   assert.deepEqual(rows.map(r => r[0]), ['codex', 'pi']);
-  assert.deepEqual(unbacked(rows, dir), ['pi-kotlin', 'pi-go', 'pi-csharp']);
-  const root = new URL('../', import.meta.url), readme = readmeMatrix(fs.readFileSync(new URL('README.md', root), 'utf8'));
+  assert.deepEqual(unbacked(rows, records, '0.9.5', pins), ['pi-kotlin', 'pi-go', 'pi-csharp']);
+  const root = new URL('../', import.meta.url), readme = readmeMatrix(fs.readFileSync(new URL('README.md', root), 'utf8')), dir = new URL('test/evidence/live/', root);
   assert.ok(readme, 'README has the harness × language matrix');
   assert.deepEqual(readme.map(r => r[0]), axes.harness);
   for (const [h, cells] of readme) assert.ok(cells.length === axes.lang.length && cells.every(c => ['✅', '⏳', '❌'].includes(c)), `${h}: ${cells.join(' ')}`);
-  assert.deepEqual(unbacked(readme, new URL('test/evidence/live/', root).pathname), []);
+  const live = Object.fromEntries(fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(new URL(f, dir), 'utf8'))]));
+  assert.deepEqual(unbacked(readme, live, VERSION, pins), []);
+});
+test('README matrix from 1.0, release candidates included: both records of a ✅ pair have the major.minor of VERSION and the harness pin; 0.9.x checks passed only', () => {
+  assert.ok(axes.harness.every(h => /^\d+\.\d+\.\d+$/.test(pins[h])), JSON.stringify(pins));
+  const ok = { passed: true, mutagate: '1.0.0-rc.1', version: pins.codex, package: 'a'.repeat(64) }, rows = [['codex', ['✅', '✅', '✅', '✅', '⏳', '❌']]];
+  const records = { 'codex-java-natural': ok, 'codex-java-forced': { ...ok, mutagate: '1.0.3' },
+    'codex-kotlin-natural': ok, 'codex-kotlin-forced': { ...ok, mutagate: '1.1.0' }, // another minor line
+    'codex-python-natural': { ...ok, version: '0.153.0' }, 'codex-python-forced': ok, // another harness version
+    'codex-typescript-natural': ok, 'codex-typescript-forced': { passed: true, version: pins.codex } }; // no mutagate and no package field
+  for (const version of ['1.0.0-rc.1', '1.0.0']) assert.deepEqual(unbacked(rows, records, version, pins), ['codex-kotlin', 'codex-python', 'codex-typescript'], version);
+  assert.deepEqual(unbacked(rows, records, '0.9.5', pins), []);
 });
 test('every live evidence record holds both runs of its cell (ADR-0011)', () => {
   const dir = new URL('evidence/live/', import.meta.url);
