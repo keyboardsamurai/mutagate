@@ -42,8 +42,9 @@ const baseName = (file) => file.slice(file.lastIndexOf('/') + 1).replace(/\.\w+$
 const stemOf = (test) => baseName(test).replace(/(?:Integration)?(?:Tests?|Spec|IT)$/, '').replace(/^test_/, '').replace(/_test$/, '').replace(/\.(test|spec)$/, '');
 // Rust /* */ comments nest: the index after the comment open at k in s with depth st.d, or -1 when it goes on.
 const CM = /\/\*|\*\//g, skip = (s, k, st) => { for (CM.lastIndex = k; st.d;) { const m = CM.exec(s); if (!m) return -1; st.d += m[0] === '/*' ? 1 : -1; } return CM.lastIndex; };
-// The code of a Rust line, without strings, chars and comments; a string ends at the line end at the latest (linear).
-const TOKEN = /"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])'|\/\/.*|\/\*/g, strip = (l, st) => { let out = '', k = st.d ? skip(l, 0, st) : 0, m;
+// The code of a Rust line, without strings, chars and comments; a string ends at the line end at the latest, also after a
+// trailing \ (a string alternative that cannot fail keeps the scan linear).
+const TOKEN = /"(?:\\[^]|[^"\\])*(?:"|\\?$)|'(?:\\.|[^'\\])'|\/\/.*|\/\*/g, strip = (l, st) => { let out = '', k = st.d ? skip(l, 0, st) : 0, m;
   while (k >= 0) { TOKEN.lastIndex = k; m = TOKEN.exec(l); out += l.slice(k, m?.index); if (!m || m[0].startsWith('//')) break; k = m[0] === '/*' ? skip(l, TOKEN.lastIndex, (st.d = 1, st)) : TOKEN.lastIndex; }
   return out; };
 // The package of a JVM (or Go) source; '' when it has none. runners.cjs gets it through the engine.

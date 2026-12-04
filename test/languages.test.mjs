@@ -460,7 +460,10 @@ test('the Rust test-code checks stay linear: many #[ in a test item, many ranges
   const time = f => { const start = performance.now(); f(); return performance.now() - start; };
   const hashes = '#[cfg(test)]\nmod t {\n' + '#['.repeat(50000) + '\n}\n', tests = Array.from({length: 20000}, (_, i) => `#[test]\nfn t${i}() {\n}`).join('\n');
   const quotes = '#[cfg(test)]\nmod t {\n    let s = "' + '\\"'.repeat(30000) + '\n}\n';
-  for (const [name, f] of [['ownTests', () => languages.ownTests('src/a.rs', hashes)], ['testOnly', () => languages.testCode('src/a.rs', tests)], ['inline', () => languages.inline('src/a.rs', quotes)]]) {
+  // JSON in a string literal that goes on after the line-end \ (also with CRLF): no " may scan to the line end and fail.
+  const json = eol => 'pub fn f() -> &\'static str {\n    "' + '{\\"key\\": \\"value\\"}, '.repeat(10000) + '\\' + eol + '\n    "\n}\n';
+  for (const [name, f] of [['ownTests', () => languages.ownTests('src/a.rs', hashes)], ['testOnly', () => languages.testCode('src/a.rs', tests)], ['inline', () => languages.inline('src/a.rs', quotes)],
+    ['inline, JSON line', () => languages.inline('src/a.rs', json(''))], ['inline, JSON line, CRLF', () => languages.inline('src/a.rs', json('\r'))]]) {
     const ms = time(f);
     assert.ok(ms < 200, `${name}: ${ms} ms`);
   }
