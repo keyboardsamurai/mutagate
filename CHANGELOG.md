@@ -1,12 +1,14 @@
 # Changelog
 
-All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version can break config or output.
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). From 1.0.0, the stable surface ([ADR-0028](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)) changes only in a major version, and a minor version can add to it; in 0.x, a minor version can still break config or output.
 
 ## [Unreleased]
 
 ### Added
 
 - Rust, experimental and opt-in: name `rust` in `languages` of `.mutagate/config.json`. cargo-mutants 27.1.0 (installed into the tools cache, needs Rust 1.88+) mutates the target file and runs the tests of its package. `tests/<name>.rs` resolves to `src/<name>.rs`, and a file with inline tests is its own test when a write changes its test code. `doctor` checks the Rust toolchain only when the config names `rust` (ADR-0026).
+- `doctor` and `check` name each config key that mutagate does not know, for the project and the user config file: `unknown config key: treshold in <file>`. mutagate ignores the key and applies the rest of the config. Before, it kept the key and said nothing, so a typo had no effect and no message. The exit codes do not change, and hooks say nothing about it (ADR-0028).
+- ADR-0028 states the stable surface from 1.0: what changes only in a major version (config keys and defaults, commands, flags and environment variables, exit codes, the result format, the waiver file, the files that `install` writes, the entry points) and what can change in a minor version. The README lists the `schema` key and marks `copilotCloud` and Rust as outside it. The usage line of `check` and `doctor` names `--json`.
 
 ### Changed
 
@@ -15,8 +17,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A test file with one of these six extensions resolves by the same naming rule as a `.js` test. For example, `test/FooSpec.mjs` with the test glob `**/*Spec.mjs` now resolves to `lib/Foo.mjs`. Before, it found no target.
 - The package has one engine file, `scripts/mutagate-hook.cjs`, and no `scripts/mutagate.mjs` (266.7 KB, from 348.6 KB; the size limit is 300 KB again). `scripts/mutagate` and `scripts/mutagate.cmd` run it, as the hooks do. Cached Results run again one time, because the Fingerprint now hashes the engine file that runs.
 
+### Removed
+
+- The config key `javaRunner`. Nothing read it, and `"standalone"` was its only valid value. A config that sets it now gets the unknown config key report; before, another value made the config invalid, so mutagate used only the defaults.
+
 ### Fixed
 
+- A config file whose JSON is not an object, for example `[1,2]`, `"abc"`, `5`, `true` or `null`, is now an invalid config, as a file that does not parse (`invalid config: <file>`): mutagate warns once per session and uses only the defaults. Before, mutagate ignored such a file with no message.
 - A source file with a long run of blank lines no longer makes a hook slow. The scans for the package clause (Java, Kotlin, Go), for imports and for Go test functions took quadratic time on blank lines: 120 KB of them cost a test edit about 7 s. Now they take about 1 ms.
 - Two processes could hold one cache lock at once, and one write of the session state was lost: a test registration was gone, and the gate did not see the target. It needed a system sleep or a process stop of over 60 s inside a window of a few syscalls. Now a lock file holds its pid and token from the first instant (a hard link), only the holder of `<lock>.break` removes a lock file, at a takeover and at a release, and a `.break` file goes only when its pid is dead, or, when it has no pid (an empty file, only with no hard links), when it is over 60 s old (ADR-0023). On a filesystem with no hard links, a smaller window stays.
 - After a system sleep, a process that waited for a cache lock could remove the lock of a process that ran, before its late heartbeat, so two processes held one lock. On macOS this happened at the first poll after the wake, whatever the budget; on Linux only with a short budget (the cache prune, a lock wait near the run deadline). Now a waiter removes the lock of a live process only after 15 s with no heartbeat, in which a sleep counts at most 1 s, whatever its budget; with less budget it gets no lock, and after the end of its budget it removes no lock (ADR-0023).
@@ -24,6 +31,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Pi: a survivor report from the async PostToolUse hook that arrives while the agent is idle now starts a turn. Before, Pi only added it to the session. When the run took longer than the gate deadline and the in-flight wait, the agent did not see the survivors, and the session ended on the weak test (#34). As in Claude Code, only a score below the threshold or an error that the agent caused starts a turn. A report that arrives while the Stop gate waits for the same result starts no turn, because the gate block gives the same survivors. A gate block that comes while a turn runs waits for the end of that turn, as Pi refuses a new prompt during a turn.
 - OpenCode: a survivor report from the async PostToolUse hook that arrives while the agent is idle now starts a reply. Before, the plugin sent it with `noReply`, so OpenCode only added it to the session. When the run took longer than the gate deadline and the in-flight wait, the agent did not see the survivors until the next prompt (#71). As in Claude Code and Pi, only a score below the threshold or an error that the agent caused starts a reply. A report that arrives while the Stop gate of its session waits for the same result starts no reply, because the gate block gives the same survivors. A report that arrives during a turn goes into that turn, as before.
 - A TypeScript or JavaScript test no longer gets files such as `.json`, `.html`, `.scss` or `.md` as target candidates. For example, an Angular component spec next to its `.html` template now resolves to the component. Before, the target was ambiguous.
+- `install` and `uninstall` with an unknown `--agent` or `--scope` value exit 2, as a usage error. Before, they exited 3, the code of an infrastructure error (ADR-0028).
 
 ## [0.9.5] - 2026-11-15
 

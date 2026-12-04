@@ -199,3 +199,13 @@ _Avoid_: installed version file, install marker
 **Machine-local**:
 Config that holds absolute paths of one machine. Do not commit it. Install warns when a project install is machine-local.
 _Avoid_: absolute install, local config
+
+### Releases
+
+**Stable surface**:
+What changes only in a major version from 1.0: the config keys with their defaults and types, the commands, flags and environment variables, the exit codes, the Result format, the waiver file, the files that `install` writes, the entry points and the rule that hooks fail open. `test/surface.test.mjs` pins it (ADR-0028).
+_Avoid_: public API, contract, stable API
+
+**Unknown config key**:
+A key of the project or user config file that mutagate does not know. mutagate ignores it and applies the rest; `doctor` and `check` name it (ADR-0028).
+_Avoid_: invalid key, extra key
