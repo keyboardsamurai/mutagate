@@ -350,6 +350,26 @@ test('resolve: a Rust file with inline tests is its own Target; a test-only file
   assert.deepEqual(resolve({...repo, 'src/calc_test.rs': LIB}, 'src/calc_test.rs').targets.map(x => x.file), ['src/calc_test.rs']);
 });
 
+// F1: a file under src/ that only a #[cfg(test)] mod includes, with nothing but test code: no Target of its own (it would have 0 mutants).
+const ONLY = '//! Tests of calc.\nuse crate::calc;\n#[cfg(test)]\nuse super::*;\n\n#[test]\nfn weak() {\n    let _ = calc::eligible(18);\n}\n';
+const TEST_MOD = {'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n#[cfg(test)]\nmod foo_test;\n', 'src/calc.rs': 'pub fn eligible(n: i32) -> bool {\n    n >= 18\n}\n', 'src/foo_test.rs': ONLY};
+
+test('resolve: a Rust file with only test code is a test-only file: it resolves by stem, else it is unresolved with the files of its crate', () => {
+  assert.deepEqual(resolve(TEST_MOD, 'src/foo_test.rs'), {candidates: ['src/lib.rs', 'src/calc.rs']}, 'not its own Target and not a candidate');
+  assert.deepEqual(resolve({...TEST_MOD, 'src/foo.rs': 'pub fn f() {}\n'}, 'src/foo_test.rs').targets.map(x => [x.file, x.tests]), [['src/foo.rs', ['src/foo_test.rs']]]);
+  assert.deepEqual(resolve({'Cargo.toml': '', 'src/foo_test.rs': ONLY, 'src/main.rs': ''}, 'src/foo_test.rs').targets.map(x => x.file), ['src/main.rs'], 'a crate with one source file');
+  assert.deepEqual(resolve({...TEST_MOD, 'src/foo_test.rs': ONLY + 'pub fn g() -> u8 {\n    1\n}\n'}, 'src/foo_test.rs').targets.map(x => x.file), ['src/foo_test.rs'], 'one line of code outside the test code');
+  assert.deepEqual(resolve({...TEST_MOD, 'src/foo_test.rs': '/* a\n * b */\n#![allow(unused)]\npub(crate) use x::y;\n' + ONLY}, 'src/foo_test.rs').candidates, ['src/lib.rs', 'src/calc.rs'], 'block comments, inner attributes, pub use');
+});
+
+test('D2: a write to a Rust file with only test code registers no Target of its own; it gives the target-unresolved hint', async t => {
+  const {c, put} = rustRepo(t);
+  for (const [f, s] of Object.entries(TEST_MOD)) put(f, s);
+  const r = await write(c, 'src/foo_test.rs');
+  assert.deepEqual(Object.keys(m.state(c).targets), []);
+  assert.match(r.context, /target unresolved for src\/foo_test\.rs\. Candidates: src\/calc\.rs, src\/lib\.rs\./);
+});
+
 function rustRepo(t, config = rust, git = false) {
   const f = fixture(t, config), run = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], {cwd: f.c.repo, encoding: 'utf8'});
   f.put('Cargo.toml', '[package]\nname = "x"\n');

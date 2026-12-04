@@ -169,6 +169,8 @@ const byId = (id) => Object.hasOwn(PROFILES, id) ? PROFILES[id] : undefined;
 const matches = (file, field) => !!profile(file)?.[field]?.test(file);
 // The line ranges of the test code in the source text of a file (the profile hook `inline`); [] when its profile has no hook.
 const inline = (file, source) => profile(file)?.inline?.(source) ?? [];
+// True when the ranges hold all code of the source: each other line is blank, a comment, an attribute or a use declaration.
+const testOnly = (source, ranges) => source.split('\n').every((l, i) => ranges.some(([a, b]) => a <= i + 1 && i + 1 <= b) || /^\s*(?:$|\/\/|\/?\*|#!?\[|(?:pub(?:\([^)]*\))?\s+)?use\s)/.test(l));
 // The default of config.languages: every profile that is not opt-in.
 const DEFAULT_LANGUAGES = Object.keys(PROFILES).filter(id => !PROFILES[id].optIn);
 
@@ -217,9 +219,11 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   const p = profile(test), r = { ...rules, ...p }, src = read(test), dir = posix.dirname(test);
   const { testGlobs = [], mainRoots = [] } = config;
   // Candidates: production files of the same Runner, never generated (never a test project file as the target).
-  const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f))
+  // A file with inline tests and no other code (src/foo_test.rs) is a test-only file: no Target of its own, no candidate.
+  const ranges = isTest(test, testGlobs) ? [] : inline(test, src), own = ranges.length > 0 && !testOnly(src, ranges);
+  const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f) && (f !== test || own))
     .flatMap(file => r.targets(file, read).map(target => ({ file, target }))).filter(x => r.main(x.file, mainRoots));
-  const stem = r.stem(test), own = !isTest(test, testGlobs) && inline(test, src).length > 0;
+  const stem = r.stem(test);
   // The module of a candidate: the nearest directory above it with a `module` file of the profile in the file list.
   const roots = r.local === 'module' && new Set(files.filter(f => p.module.includes(posix.basename(f))).map(f => posix.dirname(f))),
     inModule = x => { let d = x.file; do d = posix.dirname(d); while (d !== '.' && !roots.has(d)); return (d === '.' ? '' : d) === module; };

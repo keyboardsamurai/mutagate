@@ -427,10 +427,12 @@ async function cargoRunner(c, t, dir, opts) {
   if (outcomes && outcomes.end_time == null) throw Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`);
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
   if (raw.length) return { raw };
-  // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file at all; else --file missed it (a wrong path is no pass).
+  // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file at all (else --file missed it: a wrong path is no pass)
+  // and it is not its own test (its tests check another file).
   const list = await command(exe, ['mutants', '--list', '--json', '--colors', 'never'], { ...opts, cwd: mod, env });
   const found = JSON.parse(list.output).filter(m => slash(path.relative(repo, path.join(ws, m.file))) === t.file).length;
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
+  if (t.tests.includes(t.file)) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${t.file} --target <file>`), { unscored: true });
   return { raw: [] };
 }
 return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, cargoJobs, cargoGlob, parseCargo, cargoRunner };

@@ -164,8 +164,12 @@ test('runTarget: cargo-mutants exit 1 or 70 is no agent-caused error, also when 
 });
 
 test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mutants lists none in the Target', { skip: !posix }, async t => {
-  assert.deepEqual((await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(inline)).result, { raw: [] });
-  await assert.rejects(fakeCargo(t, { run: 'file-no-match', list: recorded('rust-inline-weak', 'mutants') }).go(inline), /tested no mutant for --file src\/lib\.rs but lists 17 in src\/lib\.rs/);
+  const tested = { ...inline, tests: ['tests/lib.rs'], testNames: ['tests/lib.rs'] };
+  assert.deepEqual((await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(tested)).result, { raw: [] });
+  await assert.rejects(fakeCargo(t, { run: 'file-no-match', list: recorded('rust-inline-weak', 'mutants') }).go(tested), /tested no mutant for --file src\/lib\.rs but lists 17 in src\/lib\.rs/);
+  // A file that is its own test and has no mutant: its tests check other files, so the weak test is no pass but unscored.
+  const own = await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(inline).catch(e => e);
+  assert.deepEqual([own.message, own.unscored], ['cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>', true]);
   // A run that ends with no end time before its deadline did not finish: an error, not a partial score.
   await assert.rejects(fakeCargo(t, { run: 'kill-sigterm-mid-test', code: 0 }).go(inline), /stopped before its end/);
 });
