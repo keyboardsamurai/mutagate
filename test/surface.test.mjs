@@ -61,6 +61,8 @@ const INSTALL={ // harness: [project file, user file, user file under its env va
  pi:['.pi/extensions/mutagate.ts','.pi/agent/extensions/mutagate.ts'],
 };
 const ENTRY_POINTS=['scripts/mutagate','scripts/hook','scripts/mutagate-hook.cjs'];
+// environment variables that the scripts name, besides those of CONFIG: stable (D1, D2), and internal or free in a minor version (D2, D7)
+const ENV=['MUTAGATE_CONFIG','MUTAGATE_NODE','MUTAGATE_OFFLINE','MUTAGATE_SESSION'],INTERNAL_ENV=['MUTAGATE_DEBUG','MUTAGATE_HARNESS','MUTAGATE_HOOK_SESSION','MUTAGATE_RECORD','MUTAGATE_TRACE'];
 const RESULT={schema:1,title:'mutagate result v1',
  required:['schema','target','language','runner','tests','started_at','duration_ms','score','threshold','status','error','survivors','filtered','killed','survived','timed_out','no_coverage','filtered_junk','waived','error_mutants'],
  survivor:['id','file','line','method','mutator','plain','severity','in_diff','waived'],status:['below','pass','error','unscored'],
@@ -104,12 +106,15 @@ test('config: MUTAGATE_CONFIG names the project file in place of .mutagate/confi
  assert.deepEqual([r.errors,r.unknown,r.config.threshold,r.config.mode],[[],[`unknown config key: treshold in ${alt}`],0.6,'advise']);
  assert.equal(m.configFor(repo,cache,{},{}).config.threshold,0.7,'.mutagate/config.json without MUTAGATE_CONFIG');
 });
-test('commands: the dispatched commands, their --help lines, the flags the engine reads and the boolean flags are the pinned ones',async()=>{
+test('commands: the dispatched commands, their --help lines, the flags the engine reads, the boolean flags and the environment variables the scripts name are the pinned ones',async()=>{
  const src=read('scripts/mutagate.mjs');
  assert.deepEqual([...new Set([...src.matchAll(/\bcmd === '(\w+)'/g)].map(x=>x[1]))].sort(),[...Object.keys(USAGE),...INTERNAL].sort(),'a new or removed command');
  const engine=['scripts/mutagate.mjs','scripts/harness.cjs','scripts/copilot.cjs'],read_=engine.flatMap(f=>[...read(f).matchAll(/\bargs\??\.([a-z]\w*)/g)].map(x=>x[1])).filter(x=>x!=='length');
  for(const f of engine)assert.doesNotMatch(read(f),/\]\.includes\(cmd\)|switch ?\(cmd\)|\} ?= ?args\b|\bargs\??\.?\[['"`]/,`${f}: a command other than cmd === 'x' or a flag other than args.x`);
  assert.deepEqual([...new Set(read_)].sort(),[...FLAGS,...INTERNAL_FLAGS].sort(),'a new or removed flag');
+ const scripts=['hook','mutagate',...fs.readdirSync(path.join(root,'scripts')).filter(f=>/\.[mc]js$/.test(f)),...fs.readdirSync(path.join(root,'scripts/adapters')).map(f=>'adapters/'+f)];
+ const named=new Set(scripts.flatMap(f=>read('scripts/'+f).match(/\bMUTAGATE_[A-Z][A-Z_]*\b/g)??[]).filter(x=>x!=='MUTAGATE_CP'&&!CONFIG.some(k=>k[3]===x))); // MUTAGATE_CP: a Gradle output marker
+ assert.deepEqual([...named].sort(),[...ENV,...INTERNAL_ENV].sort(),'a new or removed environment variable');
  for(const f of [...FLAGS,...INTERNAL_FLAGS])assert.deepEqual(m.parseArgs([`--${f}`,'x']),BOOLEAN.includes(f)?{_:['x'],[f]:true}:{_:[],[f]:'x'},`--${f}`);
  const log=console.log,out=[];console.log=s=>out.push(s);
  try{for(const [cmd,line] of Object.entries(USAGE)){out.length=0;assert.equal(await m.main([cmd,'--help']),0);assert.deepEqual(out,[line],cmd);}}finally{console.log=log;}
@@ -117,6 +122,7 @@ test('commands: the dispatched commands, their --help lines, the flags the engin
 test('exit codes: the CLI, the Target verdicts and their fold are the pinned ones',t=>{
  const d=repoDir(t);
  for(const [args,code] of EXITS){const r=cli(d,[...args,'--repo',path.join(d,'repo')],{PATH:path.dirname(process.execPath)});assert.equal(r.status,code,`${args.join(' ')||'(none)'}: ${r.stderr}`);}
+ put(path.join(d,'repo/.claude/settings.json'),'{');assert.equal(cli(d,['install','--agent','claude','--repo',path.join(d,'repo')]).status,3,'an infrastructure error: a hook file that is not JSON');
  const c={data:path.join(d,'none')};
  for(const [r,code] of VERDICTS)assert.equal(m.verdict(c,'k',{},r).code,code,JSON.stringify(r));
  assert.equal(m.exitCode(3,{kind:'below',code:1}),1,'a below target gives 1');assert.equal(m.exitCode(1,{kind:'error',code:3}),1,'else the first nonzero code holds');
@@ -124,7 +130,10 @@ test('exit codes: the CLI, the Target verdicts and their fold are the pinned one
 });
 test('exit codes: run, waive, check and status with a Result, and run with a test that fits more than one Target',async t=>{
  const {d,c}=java(t),reg=await m.register(c,TEST),id=(await m.runTarget(c,m.targetKey(reg.targets[0]),async()=>({raw:RAW}))).survivors[0].id;
- for(const [args,code] of SCORED){const a=args.map(x=>x==='ID'?id:x),r=cli(d,[...a,'--repo',path.join(d,'repo')],{PATH:path.dirname(process.execPath)},'','scripts/mutagate.mjs');assert.equal(r.status,code,`${a.join(' ')}: ${r.stdout}${r.stderr}`);}
+ const run=a=>cli(d,[...a,'--repo',path.join(d,'repo')],{PATH:path.dirname(process.execPath)},'','scripts/mutagate.mjs');
+ for(const [args,code] of SCORED){const a=args.map(x=>x==='ID'?id:x),r=run(a);assert.equal(r.status,code,`${a.join(' ')}: ${r.stdout}${r.stderr}`);}
+ const [s]=JSON.parse(run(['status','--json']).stdout),w=JSON.parse(run(['waive',id,'--reason','equivalent']).stdout);
+ assert.deepEqual([JSON.parse(run(['run',TEST,'--sync','--json']).stdout).schema,['target','file','tests','result'].filter(k=>!(k in s)),s.result?.schema,Object.keys(w)],[1,[],1,['id','target','reason','by','at']],'the Result in run --sync --json and status --json; the waiver of waive');
 });
 test('exit codes: a signal after a tool started exits 128+signo',{skip:!posix},async t=>{
  const d=tmp(t),ready=path.join(d,'ready'),tool=`require('node:fs').writeFileSync(${JSON.stringify(ready)},'');setInterval(()=>{},1000);`;
@@ -137,6 +146,14 @@ test('hooks fail open: a malformed payload and an unknown event exit 0 through t
  const d=repoDir(t);for(const f of ENTRY_POINTS)assert.ok(fs.existsSync(path.join(root,f)),f);
  for(const [event,input] of [['Stop','{'],['Unknown',JSON.stringify({cwd:path.join(d,'repo'),session_id:'s'})]]){const r=spawnSync('sh',[path.join(root,'scripts/hook'),event],{input,encoding:'utf8',env:baseEnv(d)});assert.equal(r.status,0,event);}
  const r=spawnSync('sh',[path.join(root,'scripts/mutagate'),'version'],{encoding:'utf8',env:baseEnv(d)});assert.deepEqual([r.status,r.stdout],[0,`mutagate ${m.VERSION}\n`]);
+});
+test('environment: the cache root and MUTAGATE_NODE for the entry points',{skip:!posix},t=>{
+ const d=repoDir(t),a=path.join(d,'a'),b=path.join(d,'b'),user=path.join(d,'home/.cache/mutagate/config.json'),fake=path.join(d,'node');
+ assert.deepEqual([m.cacheRoot({CLAUDE_PLUGIN_DATA:a,XDG_CACHE_HOME:b}),m.cacheRoot({XDG_CACHE_HOME:b})],[a,path.join(b,'mutagate')]);
+ put(user,'{"treshold":1}');const r=cli(d,['check','--repo',path.join(d,'repo')],{CLAUDE_PLUGIN_DATA:undefined,XDG_CACHE_HOME:undefined});
+ assert.ok(r.stdout.startsWith(`mutagate: unknown config key: treshold in ${user}\n`),'the user file under ~/.cache/mutagate: '+r.stdout+r.stderr);
+ fs.writeFileSync(fake,'#!/bin/sh\necho fake "$@"\n',{mode:0o755});
+ for(const [f,args,out] of [['scripts/mutagate',['version'],'version'],['scripts/hook',['Stop'],'hook Stop']]){const x=spawnSync('sh',[path.join(root,f),...args],{encoding:'utf8',env:baseEnv(d,{MUTAGATE_NODE:fake})});assert.equal(x.stdout,`fake ${path.join(root,'scripts/mutagate-hook.cjs')} ${out}\n`,f);}
 });
 test('result format: schema 1 with the pinned required fields and enums',()=>{
  const s=JSON.parse(read('references/result-schema.json')),p=s.properties;

@@ -8,7 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Rust, experimental and opt-in: name `rust` in `languages` of `.mutagate/config.json`. cargo-mutants 27.1.0 (installed into the tools cache, needs Rust 1.88+) mutates the target file and runs the tests of its package. `tests/<name>.rs` resolves to `src/<name>.rs`, and a file with inline tests is its own test when a write changes its test code. `doctor` checks the Rust toolchain only when the config names `rust` (ADR-0026).
 - `doctor` and `check` name each config key that mutagate does not know, for the project and the user config file: `unknown config key: treshold in <file>`. mutagate ignores the key and applies the rest of the config. Before, it kept the key and said nothing, so a typo had no effect and no message. The exit codes do not change, and hooks say nothing about it (ADR-0028).
-- ADR-0028 states the stable surface from 1.0: what changes only in a major version (config keys and defaults, commands and flags, exit codes, the result format, the waiver file, the files that `install` writes, the entry points) and what can change in a minor version. The README lists the `schema` key and marks `copilotCloud` and Rust as outside it. The usage line of `check` and `doctor` names `--json`.
+- ADR-0028 states the stable surface from 1.0: what changes only in a major version (config keys and defaults, commands, flags and environment variables, exit codes, the result format, the waiver file, the files that `install` writes, the entry points) and what can change in a minor version. The README lists the `schema` key and marks `copilotCloud` and Rust as outside it. The usage line of `check` and `doctor` names `--json`.
 
 ### Changed
 
