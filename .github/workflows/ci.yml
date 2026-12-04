@@ -1,6 +1,8 @@
 name: deterministic and runner tests
+# A push to a pull request branch runs through pull_request only: both events on one branch started each job two times and filled the macOS runner queue.
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
