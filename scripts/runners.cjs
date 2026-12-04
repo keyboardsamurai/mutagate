@@ -427,8 +427,11 @@ async function cargoRunner(c, t, dir, opts) {
   if (outcomes && outcomes.end_time == null) throw Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`);
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
   if (raw.length) return { raw };
-  // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file at all (else --file missed it: a wrong path is no pass)
-  // and it is not its own test (its tests check another file).
+  // 0 mutants: a pass only when the Target file is in the package of the run (its nearest Cargo.toml is in the module root), cargo-mutants
+  // lists no mutant in it at all (else --file missed it: a wrong path is no pass), and it is not its own test (its tests check another file).
+  let crate = path.dirname(path.resolve(c.repo, t.file));
+  while (!exists(path.join(crate, 'Cargo.toml')) && path.relative(c.repo, crate) && !path.relative(c.repo, crate).startsWith('..')) crate = path.dirname(crate);
+  if (crate !== mod) throw Object.assign(Error(`cargo-mutants tests the package in ${slash(path.relative(c.repo, mod)) || '.'}, and ${t.file} is in another package; put the test in the package of its Target`), { infra: true });
   const list = await command(exe, ['mutants', '--list', '--json', '--colors', 'never'], { ...opts, cwd: mod, env });
   const found = JSON.parse(list.output).filter(m => slash(path.relative(repo, path.join(ws, m.file))) === t.file).length;
   if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);

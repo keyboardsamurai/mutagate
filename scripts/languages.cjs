@@ -234,10 +234,11 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   if (!primary.length && r.guess && stem) primary = main.filter(x => r.guess(stem, name(x)));
   // FooSmokeTest -> Foo: longest local prefix.
   if (!primary.length && pre.length) { const set = [local, near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => name(x).length)); primary = set.filter(x => name(x).length === max); }
-  const narrowed = primary.filter(local);
-  if (narrowed.length) primary = narrowed;
+  // A name match only in another module (crate) is dropped for local 'module': cargo-mutants tests the package of the test.
+  const narrowed = primary.filter(local), foreign = r.local === 'module' && primary.length > 0 && !narrowed.length;
+  if (narrowed.length || foreign) primary = narrowed;
   const siblings = main.filter(r.local === 'module' ? inModule : alongside);
-  if (!primary.length && r.packageScoped && siblings.length === 1) primary = siblings;
+  if (!primary.length && !foreign && r.packageScoped && siblings.length === 1) primary = siblings;
   if (chosen) primary = main.filter(x => x.target === chosen || x.file === chosen);
   if (chosen && !primary.length) return { unmatched: true };
   if (primary.length !== 1) return { candidates: (primary.length ? primary : r.unresolved(main, src, siblings).slice(0, 10)).map(x => x.target) };

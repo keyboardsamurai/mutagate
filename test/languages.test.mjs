@@ -362,6 +362,16 @@ test('resolve: a Rust file with only test code is a test-only file: it resolves 
   assert.deepEqual(resolve({...TEST_MOD, 'src/foo_test.rs': '/* a\n * b */\n#![allow(unused)]\npub(crate) use x::y;\n' + ONLY}, 'src/foo_test.rs').candidates, ['src/lib.rs', 'src/calc.rs'], 'block comments, inner attributes, pub use');
 });
 
+test('resolve: a Rust name match in another crate is dropped: the test is unresolved with the files of its own crate', () => {
+  const ws = {'Cargo.toml': '[workspace]', 'crates/core/Cargo.toml': '', 'crates/core/src/lib.rs': '', 'crates/core/src/calc.rs': '', 'crates/itests/Cargo.toml': '',
+    'crates/itests/src/lib.rs': '', 'crates/itests/tests/calc.rs': '', 'crates/itests/tests/calc_edges.rs': ''}, at = {module: 'crates/itests'};
+  assert.deepEqual(resolve(ws, 'crates/itests/tests/calc.rs', at), {candidates: ['crates/itests/src/lib.rs']}, 'by stem; and not the one source file of its crate');
+  assert.deepEqual(resolve(ws, 'crates/itests/tests/calc_edges.rs', at), {candidates: ['crates/itests/src/lib.rs']}, 'by prefix');
+  assert.deepEqual(resolve({...ws, 'crates/itests/src/calc.rs': ''}, 'crates/itests/tests/calc.rs', at).targets.map(x => x.file), ['crates/itests/src/calc.rs']);
+  assert.deepEqual(resolve(ws, 'crates/itests/tests/calc.rs', {...at, chosen: 'crates/core/src/calc.rs'}).targets.map(x => [x.file, x.module]), [['crates/core/src/calc.rs', 'crates/itests']], 'an explicit choice still holds');
+  assert.deepEqual(resolve({'pkg/a.go': 'package pkg', 'other/a_test.go': 'package other'}, 'other/a_test.go').targets.map(x => x.file), ['pkg/a.go'], 'other languages keep a name match outside their locality');
+});
+
 test('D2: a write to a Rust file with only test code registers no Target of its own; it gives the target-unresolved hint', async t => {
   const {c, put} = rustRepo(t);
   for (const [f, s] of Object.entries(TEST_MOD)) put(f, s);

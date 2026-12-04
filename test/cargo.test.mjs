@@ -170,6 +170,12 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
   // A file that is its own test and has no mutant: its tests check other files, so the weak test is no pass but unscored.
   const own = await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(inline).catch(e => e);
   assert.deepEqual([own.message, own.unscored], ['cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>', true]);
+  // A Target in another package than the run (an explicit --target across crates): --file and --list see nothing of it, so no pass.
+  const ws = fakeCargo(t, { run: 'file-no-match' });
+  for (const f of ['crates/core/Cargo.toml', 'crates/itests/Cargo.toml', 'crates/core/src/calc.rs', 'crates/itests/src/a/b.rs']) ws.put(f, '[package]\n');
+  const other = await ws.go({ ...tested, file: 'crates/core/src/calc.rs', target: 'crates/core/src/calc.rs', module: 'crates/itests', tests: ['crates/itests/tests/calc.rs'] }).catch(e => e);
+  assert.deepEqual([other.message, other.infra], ['cargo-mutants tests the package in crates/itests, and crates/core/src/calc.rs is in another package; put the test in the package of its Target', true]);
+  assert.deepEqual((await ws.go({ ...tested, file: 'crates/itests/src/a/b.rs', target: 'crates/itests/src/a/b.rs', module: 'crates/itests' })).result, { raw: [] }, 'a file below its own crate');
   // A run that ends with no end time before its deadline did not finish: an error, not a partial score.
   await assert.rejects(fakeCargo(t, { run: 'kill-sigterm-mid-test', code: 0 }).go(inline), /stopped before its end/);
 });
