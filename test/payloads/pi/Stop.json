@@ -2,6 +2,5 @@
   "cwd": "/abs/repo",
   "session_id": "sess_fixture",
   "harness": "pi",
-  "hook_event_name": "Stop",
-  "stop_hook_active": false
+  "hook_event_name": "Stop"
 }

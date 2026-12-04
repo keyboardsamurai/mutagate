@@ -1,24 +1,54 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {cacheRoot} from '../scripts/mutagate.mjs';
-const recorded=path.join(cacheRoot(),'recorded');
-if(!fs.existsSync(recorded))throw Error('No live recordings available; drift is unverified. Run the live suite with MUTAGATE_RECORD=1.');
-const failures=[];let compared=0;
-for(const harness of ['claude','codex','opencode','pi']) {
- const dir=path.join(recorded,harness);if(!fs.existsSync(dir)){failures.push(`${harness}: missing recordings`);continue;}
- const baseline=JSON.parse(fs.readFileSync(path.join(import.meta.dirname,'payloads',harness,'schema-keys.json')));
- for(const file of fs.readdirSync(dir)) {const payload=JSON.parse(fs.readFileSync(path.join(dir,file))),event=payload.hook_event_name,expected=baseline[event];if(!expected)continue;compared++;for(const key of expected.top.filter(k=>k!=='harness'))if(!(key in payload))failures.push(`${harness}/${event}: missing ${key}`);for(const key of expected.tool_input)if(!(key in (payload.tool_input||{})))failures.push(`${harness}/${event}: missing tool_input.${key}`);}
+// Drift check (L7, #47): the hook payloads that live eval runs record (MUTAGATE_RECORD=1, <cacheRoot>/recorded/<harness>/) against test/payloads/<harness>/schema-keys.json.
+// One baseline form for the five harnesses: per event {required, optional, tool_input}, and tool_input per tool {required, optional}, or "string" (the tool input is a string).
+// A recording without a required key fails; an optional key can be absent. tool_input is checked only for the tools of that event in the baseline, the tools that the hook matcher
+// or the adapter forwards today, so recordings of other tools (bash, read from old adapter builds) do not count. The OpenCode and Copilot PreToolUse list no tool: they carry
+// the raw model arguments before the harness validates them (OpenCode: 6 of 2,272 Write and Edit calls with empty args; Copilot: 9 of 415 edit and create calls without path).
+// The OpenCode and Pi adapters send no SubagentStop and no stop_hook_active; the engine reads stop_hook_active only from Copilot. unseen lists the baseline events, tools and
+// keys that no recording has, so a baseline cannot go stale without notice; unseen does not fail. Copilot (#35): the event comes from the file name (<internal event>-<uuid>.json;
+// Stop is agentStop) and the tool input is toolArgs. No Copilot recordings before the first live Copilot eval: skipped, not failed.
+export function drift(recorded, payloads = path.join(import.meta.dirname, 'payloads')) {
+ const failures = [], unseen = [], skipped = []; let compared = 0;
+ for (const h of ['claude', 'codex', 'opencode', 'pi', 'copilot']) {
+  const dir = path.join(recorded, h), copilot = h === 'copilot', args = copilot ? 'toolArgs' : 'tool_input', seen = {};
+  if (!fs.existsSync(dir)) { if (copilot) skipped.push('copilot: no recordings yet (run the live Copilot eval)'); else failures.push(`${h}: missing recordings`); continue; }
+  const baseline = JSON.parse(fs.readFileSync(path.join(payloads, h, 'schema-keys.json')));
+  for (const file of fs.readdirSync(dir)) {
+   const p = JSON.parse(fs.readFileSync(path.join(dir, file))), internal = file.split('-')[0];
+   const event = !copilot ? p.hook_event_name : internal === 'Stop' ? 'agentStop' : internal[0].toLowerCase() + internal.slice(1), tool = copilot ? p.toolName : p.tool_name, input = p[args], b = baseline[event];
+   if (!b) continue;
+   compared++;
+   const s = seen[event] ??= {keys: new Set(), tools: {}};
+   for (const k of Object.keys(p)) s.keys.add(k);
+   for (const k of b.required) if (!(k in p)) failures.push(`${h}/${event}: missing ${k}`);
+   const t = b.tool_input?.[tool];
+   if (!t) continue;
+   const keys = s.tools[tool] ??= new Set();
+   if (t === 'string') { if (typeof input !== 'string') failures.push(`${h}/${event} ${tool}: ${args} is not a string`); continue; }
+   if (!input || typeof input !== 'object') { failures.push(`${h}/${event} ${tool}: ${args} is not an object`); continue; }
+   for (const k of Object.keys(input)) keys.add(k);
+   for (const k of t.required) if (!(k in input)) failures.push(`${h}/${event} ${tool}: missing ${args}.${k}`);
+  }
+  for (const [event, b] of Object.entries(baseline)) {
+   const s = seen[event];
+   if (!s) { unseen.push(`${h}/${event}: no recording`); continue; }
+   for (const k of [...b.required, ...b.optional]) if (!s.keys.has(k)) unseen.push(`${h}/${event}: no recording has ${k}`);
+   for (const [tool, t] of Object.entries(b.tool_input || {})) {
+    const keys = s.tools[tool];
+    if (!keys) unseen.push(`${h}/${event} ${tool}: no recording`);
+    else if (t !== 'string') for (const k of [...t.required, ...t.optional]) if (!keys.has(k)) unseen.push(`${h}/${event} ${tool}: no recording has ${args}.${k}`);
+   }
+  }
+ }
+ return {compared, failures: [...new Set(failures)], unseen, skipped};
 }
-// Copilot native hooks (#35 AC 29): the event from the file name (<internal event>-<uuid>.json; Stop is agentStop), the union baseline of the cli-native corpus,
-// in which the subagent keys (custom agents add agentDescription and agentDisplayName) and the bash-only toolArgs and the bash description (the model omits it in 8 of 370 recorded calls) are optional. No recordings before the first live Copilot eval: skipped, not failed.
-// toolArgs are checked on postToolUse only: preToolUse carries the model's raw arguments before Copilot validates them (an edit without path, sweep 20261110-071431-9f45).
-const cdir=path.join(recorded,'copilot'),OPTIONAL=['agentId','agentType','parentAgentId','agentDescription','agentDisplayName','initial_wait','mode','shellId','description'];
-if(!fs.existsSync(cdir))console.log('copilot: no recordings yet (run the live Copilot eval); skipped');
-else{const baseline=JSON.parse(fs.readFileSync(path.join(import.meta.dirname,'payloads/copilot/cli-native/schema-keys.json')));
- for(const file of fs.readdirSync(cdir)){const internal=file.split('-')[0],event=internal==='Stop'?'agentStop':internal[0].toLowerCase()+internal.slice(1),expected=baseline[event];if(!Array.isArray(expected))continue;
-  const payload=JSON.parse(fs.readFileSync(path.join(cdir,file))),args=baseline.toolArgs[payload.toolName];compared++;
-  for(const key of expected.filter(k=>!OPTIONAL.includes(k)))if(!(key in payload))failures.push(`copilot/${event}: missing ${key}`);
-  if(event==='preToolUse')continue;
-  if(args==='string'){if(typeof payload.toolArgs!=='string')failures.push(`copilot/${event}: ${payload.toolName} toolArgs is not a string`);}
-  else for(const key of (args||[]).filter(k=>!OPTIONAL.includes(k)))if(!(key in (payload.toolArgs||{})))failures.push(`copilot/${event}: missing toolArgs.${key}`);}}
-console.log(JSON.stringify({compared,failures:[...new Set(failures)]},null,2));if(failures.length||!compared)process.exitCode=1;
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+ const recorded = path.join(cacheRoot(), 'recorded');
+ if (!fs.existsSync(recorded)) throw Error('No live recordings available; drift is unverified. Run the live suite with MUTAGATE_RECORD=1.');
+ const r = drift(recorded);
+ console.log(JSON.stringify(r, null, 2));
+ if (r.failures.length || !r.compared) process.exitCode = 1;
+}
