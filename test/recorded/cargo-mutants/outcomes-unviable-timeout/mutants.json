@@ -1,0 +1,322 @@
+[
+  {
+    "diff": "--- src/lib.rs\n+++ replace order -> Order with Default::default()\n@@ -1,14 +1,14 @@\n pub struct Order {\n     pub qty: u32,\n }\n \n pub fn order(qty: u32) -> Order {\n-    Order { qty }\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     let mut steps = 0;\n     while i < n {\n         i += 1;\n         steps += 1;\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "order",
+      "return_type": "-> Order",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 5
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:6:5: replace order -> Order with Default::default()",
+    "package": "outcomes",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 18,
+        "line": 6
+      },
+      "start": {
+        "column": 5,
+        "line": 6
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace count_up -> u32 with 0\n@@ -2,23 +2,17 @@\n     pub qty: u32,\n }\n \n pub fn order(qty: u32) -> Order {\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n-    let mut i = 0;\n-    let mut steps = 0;\n-    while i < n {\n-        i += 1;\n-        steps += 1;\n-    }\n-    steps\n+    0 /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n \n     #[test]\n     fn order_keeps_qty() {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:10:5: replace count_up -> u32 with 0",
+    "package": "outcomes",
+    "replacement": "0",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 16
+      },
+      "start": {
+        "column": 5,
+        "line": 10
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace count_up -> u32 with 1\n@@ -2,23 +2,17 @@\n     pub qty: u32,\n }\n \n pub fn order(qty: u32) -> Order {\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n-    let mut i = 0;\n-    let mut steps = 0;\n-    while i < n {\n-        i += 1;\n-        steps += 1;\n-    }\n-    steps\n+    1 /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n \n     #[test]\n     fn order_keeps_qty() {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/lib.rs:10:5: replace count_up -> u32 with 1",
+    "package": "outcomes",
+    "replacement": "1",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 16
+      },
+      "start": {
+        "column": 5,
+        "line": 10
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace < with == in count_up\n@@ -4,17 +4,17 @@\n \n pub fn order(qty: u32) -> Order {\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     let mut steps = 0;\n-    while i < n {\n+    while i == /* ~ changed by cargo-mutants ~ */ n {\n         i += 1;\n         steps += 1;\n     }\n     steps\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:12:13: replace < with == in count_up",
+    "package": "outcomes",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 14,
+        "line": 12
+      },
+      "start": {
+        "column": 13,
+        "line": 12
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace < with > in count_up\n@@ -4,17 +4,17 @@\n \n pub fn order(qty: u32) -> Order {\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     let mut steps = 0;\n-    while i < n {\n+    while i > /* ~ changed by cargo-mutants ~ */ n {\n         i += 1;\n         steps += 1;\n     }\n     steps\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:12:13: replace < with > in count_up",
+    "package": "outcomes",
+    "replacement": ">",
+    "span": {
+      "end": {
+        "column": 14,
+        "line": 12
+      },
+      "start": {
+        "column": 13,
+        "line": 12
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace < with <= in count_up\n@@ -4,17 +4,17 @@\n \n pub fn order(qty: u32) -> Order {\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     let mut steps = 0;\n-    while i < n {\n+    while i <= /* ~ changed by cargo-mutants ~ */ n {\n         i += 1;\n         steps += 1;\n     }\n     steps\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:12:13: replace < with <= in count_up",
+    "package": "outcomes",
+    "replacement": "<=",
+    "span": {
+      "end": {
+        "column": 14,
+        "line": 12
+      },
+      "start": {
+        "column": 13,
+        "line": 12
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace += with -= in count_up\n@@ -5,17 +5,17 @@\n pub fn order(qty: u32) -> Order {\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     let mut steps = 0;\n     while i < n {\n-        i += 1;\n+        i -= /* ~ changed by cargo-mutants ~ */ 1;\n         steps += 1;\n     }\n     steps\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:13:11: replace += with -= in count_up",
+    "package": "outcomes",
+    "replacement": "-=",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 13
+      },
+      "start": {
+        "column": 11,
+        "line": 13
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace += with *= in count_up\n@@ -5,17 +5,17 @@\n pub fn order(qty: u32) -> Order {\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     let mut steps = 0;\n     while i < n {\n-        i += 1;\n+        i *= /* ~ changed by cargo-mutants ~ */ 1;\n         steps += 1;\n     }\n     steps\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:13:11: replace += with *= in count_up",
+    "package": "outcomes",
+    "replacement": "*=",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 13
+      },
+      "start": {
+        "column": 11,
+        "line": 13
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace += with -= in count_up\n@@ -6,17 +6,17 @@\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     let mut steps = 0;\n     while i < n {\n         i += 1;\n-        steps += 1;\n+        steps -= /* ~ changed by cargo-mutants ~ */ 1;\n     }\n     steps\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n \n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:14:15: replace += with -= in count_up",
+    "package": "outcomes",
+    "replacement": "-=",
+    "span": {
+      "end": {
+        "column": 17,
+        "line": 14
+      },
+      "start": {
+        "column": 15,
+        "line": 14
+      }
+    }
+  },
+  {
+    "diff": "--- src/lib.rs\n+++ replace += with *= in count_up\n@@ -6,17 +6,17 @@\n     Order { qty }\n }\n \n pub fn count_up(n: u32) -> u32 {\n     let mut i = 0;\n     let mut steps = 0;\n     while i < n {\n         i += 1;\n-        steps += 1;\n+        steps *= /* ~ changed by cargo-mutants ~ */ 1;\n     }\n     steps\n }\n \n #[cfg(test)]\n mod tests {\n     use super::*;\n \n",
+    "file": "src/lib.rs",
+    "function": {
+      "function_name": "count_up",
+      "return_type": "-> u32",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 17
+        },
+        "start": {
+          "column": 1,
+          "line": 9
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/lib.rs:14:15: replace += with *= in count_up",
+    "package": "outcomes",
+    "replacement": "*=",
+    "span": {
+      "end": {
+        "column": 17,
+        "line": 14
+      },
+      "start": {
+        "column": 15,
+        "line": 14
+      }
+    }
+  }
+]

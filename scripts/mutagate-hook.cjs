@@ -11,12 +11,12 @@ const { fileURLToPath } = require('node:url');
 const { createRequire } = require('node:module');
 const runtimeRequire = createRequire(__filename);
 const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O at load
-const HERE = path.dirname(__filename),
+const ENGINE = __filename, HERE = path.dirname(ENGINE), // the file that runs: mutagate-hook.cjs in the package (ADR-0027)
   ROOT = path.dirname(HERE);
 const VERSION = '0.9.5';
 const DEFAULTS = {
   schema: 1, mode: 'gate', threshold: .8, maxSurvivors: 10, maxRounds: 2, runBudgetSec: 300, gateBudgetSec: 120, gateWaitSec: 60,
-  countNoCoverage: true, gateSecondaries: false, languages: Object.keys(languages.PROFILES), testGlobs: [], mainRoots: [],
+  countNoCoverage: true, gateSecondaries: false, languages: languages.DEFAULT_LANGUAGES, testGlobs: [], mainRoots: [],
   exclude: [ '**/generated/**', '**/build/**' ], javaRunner: 'standalone', kotlinTier: 'auto', goRunner: 'auto', goTags: '', allowAgentWaivers: false, copilotCloud: false
 };
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
@@ -207,11 +207,12 @@ function trace(c, event, fields = {}) {
 function isTest(file, cfg = DEFAULTS) { return languages.isTest(slash(file), cfg.testGlobs); }
 const files = (repo, cfg = DEFAULTS) => runtimeRequire('./inputs.cjs').files(repo, cfg.exclude);
 const language = languages.language; // undefined when no Language profile owns the extension
+const named = (c, f) => !languages.byId(language(f))?.optIn || c.config.languages.includes(language(f)); // an opt-in language counts once config.languages names it
 const RUNNER = languages.RUNNER;
 function moduleRoot(repo, file) {
-  let d = path.dirname(path.resolve(repo, file));
+  let d = path.dirname(path.resolve(repo, file)); const id = language(file);
   while (d !== repo) {
-    if (languages.isModule(d)) return d;
+    if (languages.isModule(d, id)) return d;
     const next = path.dirname(d);
     if (next === d) break;
     d = next;
@@ -223,13 +224,16 @@ function resolveTargets(c, test, explicit) {
   if (!abs || !fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) throw usageError('test file is missing, not a file or outside repository');
   test = slash(path.relative(c.repo, abs));
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
-  if (!isTest(test, c.config) || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const src = read(abs), chosen = explicit || state(c).choices[test], r = languages.resolve({ test, files: files(c.repo, c.config), config: c.config, chosen,
-    read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) });
+  const src = read(abs); // a file with inline tests (profile hook inline) is its own test
+  if (!isTest(test, c.config) && !languages.ownTests(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
+  const chosen = explicit || state(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
+    read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
     message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
-  return { test, targets: r.targets };
+
+  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
+  return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
 }
 const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
 function extractPaths(p) {
@@ -239,7 +243,7 @@ function extractPaths(p) {
     for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
-const implementation = ['mutagate.mjs', 'languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'].map(f => path.join(HERE, f)), references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f));
+const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
 function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs');
   return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, c.config, files.map(f => [f, fileDigest(path.join(c.repo,f))])])); }
 
@@ -259,7 +263,9 @@ function buildRunning(c) {
 
 const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1]; return !f || exists(path.join(c.repo, f)); });
 
-const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f) && exists(path.join(c.repo, f)));
+
+const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f || t.tests.includes(f)) && exists(path.join(c.repo, f)) &&
+    !(languages.profile(f)?.inline && languages.testCode(f, readOrEmpty(path.join(c.repo, f)))));
   return l.length ? `mutagate: not mutation-tested, no test targets them: ${l.slice(0, 8).join(', ')}${l.length > 8 ? ` (+${l.length - 8} more)` : ''}. Write tests for them to gate them.` : ''; };
 const foreign = t => !languages.byId(t.language), gone = (c, t) => foreign(t) || !exists(path.join(c.repo, t.file)); // foreign: a stored Target whose language has no Language profile, of a newer mutagate in the same session state (ADR-0025)
 function status(c, json) {
@@ -282,21 +288,31 @@ function status(c, json) {
 const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)) atomic(f, c.repo); };
 async function register(c, test, explicit) {
   const r = resolveTargets(c, test, explicit);
-  if (!c.config.languages.includes(language(test))) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' };
+  const id = language(test);
+  if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
 
   const others = s => s.warnings.filter(w => !w.startsWith(`mutagate: target unresolved for ${test}.`));
   if (r.ambiguous) { await updateState(c, s => { s.warnings = [...others(s), r.message]; }); return r; }
   markRepo(c);
+
+
+  const empty = new Map(explicit ? Object.entries(state(c).targets).filter(([, o]) => o.file === r.test).map(([k, o]) => [k, (x => x?.status === 'unscored' && !x.tests_deleted && (x.no_mutants || x.error?.startsWith(NO_MUTANTS)))(loadResult(c, k, o)) && o.generation]) : []);
   await updateState(c, s => {
     s.config = c.config;
     s.warnings = others(s);
-    if (explicit) s.choices[r.test] = explicit;
-    for (const t of r.targets) {
-      const key = targetKey(t),
-        old = s.targets[key],
-        tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
+    const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
+    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => !t.own && targetKey(t) === k) && o.tests.length > 1 && empty.get(k) === o.generation) {
+      o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
+      if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
+    }
 
-        same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]);
+    r.targets = r.targets.filter(t => !t.own || !s.targets[targetKey(t)] || s.targets[targetKey(t)].tests.includes(r.test));
+    for (const { own, ...t } of r.targets) {
+      const key = targetKey(t), old = s.targets[key];
+      if (own && old) continue;
+      const tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
+
+        same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]) && !(rechosen && languages.byId(t.language)?.readsChoice);
       s.targets[key] = {
         ...old, ...t, tests, testNames,
         secondary: old ? old.secondary && t.secondary : t.secondary, generation: (old?.generation || 0) + (same ? 0 : 1), changedAt: same ? old.changedAt : Date.now(),
@@ -314,10 +330,11 @@ function junkRule(m, rules, source = '') {
     new RegExp(v).test(m[k] || ''))) : undefined;
 }
 const MUTATORS = [
-  [/ConditionalsBoundary|CONDITIONALS_BOUNDARY|EqualityOperator|Equality mutation/, 'boundary', 'comparison boundary changed and no test noticed'],
-  [/NegateConditionals|RemoveConditional|NEGATE_CONDITIONALS|ConditionalExpression|BooleanLiteral|CONDITIONALS_NEGATION|INVERT_LOGICAL|REMOVE_LOGICAL_NOT|INVERT_LOOP_?CTRL|LOOP_CONDITION|RANGE_BREAK|EXPRESSION_REMOVE|Boolean mutation|Logical mutation|Negate expression|LogicalNotExpression|Conditional \(/, 'conditional', 'condition changed and no test noticed'],
-  [/Return|RETURNS|RETURN_VALS|RETURN_/, 'return', 'return value replaced and no test noticed'],
-  [/Math|MATH|ArithmeticOperator|ARITHMETIC_BASE|INVERT_BITWISE|INVERT_BW|INVERT_ASSIGNMENTS|REMOVE_SELF_ASSIGNMENTS|Arithmetic mutation|Bitwise mutation|AssignmentExpression to/, 'math', 'arithmetic changed and no test noticed'],
+
+  [/ConditionalsBoundary|CONDITIONALS_BOUNDARY|EqualityOperator|Equality mutation|cargo-mutants:BinaryOperator\([<>]=?\)/, 'boundary', 'comparison boundary changed and no test noticed'],
+  [/NegateConditionals|RemoveConditional|NEGATE_CONDITIONALS|ConditionalExpression|BooleanLiteral|CONDITIONALS_NEGATION|INVERT_LOGICAL|REMOVE_LOGICAL_NOT|INVERT_LOOP_?CTRL|LOOP_CONDITION|RANGE_BREAK|EXPRESSION_REMOVE|Boolean mutation|Logical mutation|Negate expression|LogicalNotExpression|Conditional \(|cargo-mutants:(?:BinaryOperator\((?:==|!=|&&|\|\|)\)|UnaryOperator\(!\)|MatchArm)/, 'conditional', 'condition changed and no test noticed'],
+  [/Return|RETURNS|RETURN_VALS|RETURN_|cargo-mutants:FnValue/, 'return', 'return value replaced and no test noticed'],
+  [/Math|MATH|ArithmeticOperator|ARITHMETIC_BASE|INVERT_BITWISE|INVERT_BW|INVERT_ASSIGNMENTS|REMOVE_SELF_ASSIGNMENTS|Arithmetic mutation|Bitwise mutation|AssignmentExpression to|cargo-mutants:BinaryOperator/, 'math', 'arithmetic changed and no test noticed'],
   [/Increments|INCREMENTS|UpdateOperator|INCREMENT_DECREMENT|INTEGER_(?:IN|DE)CREMENT|FLOAT_(?:IN|DE)CREMENT|IncrementExpression|DecrementExpression/, 'increment', 'increment changed and no test noticed'],
   [/ERRORF_WRAP/, 'error-wrap', 'error wrapping (%w) dropped and no test noticed'],
   [/VoidMethodCall|VOID_METHOD_CALLS|BlockStatement|STATEMENT_REMOVE|BRANCH_|Statement mutation|Block removal/, 'void-call', 'call or block removed and no test noticed'],
@@ -331,6 +348,9 @@ function plainMutation(m, c) {
     const operators = line.match(/>=|<=|(?<![=>])>(?![=>])|(?<![=<])<(?![=<])/g) || [];
     if (operators.length === 1) return `${operators[0]} became ${{'>=':'>','<=':'<','>':'>=','<':'<='}[operators[0]]} and no test noticed`;
   }
+
+  if (m.mutator.startsWith('cargo-mutants:')) { const [, fn, value] = m.description.match(/^replace (.+?) -> .* with (.+)$/s) || [], [, old, next] = m.description.match(/^replace (.+?) with (.+?) in .+$/s) || [], gone = m.description.match(/^delete (.+?)(?: in .+)?$/s)?.[1];
+    if (fn) return `${fn} returned ${value} and no test noticed`; if (old) return `${old} became ${next} and no test noticed`; if (gone) return `${gone} deleted and no test noticed`; }
   if (m.mutator.startsWith('mutmut:')) { const edits = m.description.split('; '),
       old = edits.find(x => x.startsWith('-')),
       next = edits.find(x => x.startsWith('+')); if (old && next) return `${old.slice(1).trim()} became ${next.slice(1).trim()} and no test noticed`; }
@@ -341,6 +361,20 @@ function plainMutation(m, c) {
   const mapped = MUTATORS.find(x => x[0].test(m.mutator));
   return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
 }
+const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
+
+const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
+
+
+
+const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.status === 0 ? hunks(d.stdout) : null;
+  if (!h) return true;
+  if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
+  return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
+
+
+const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||
+  /\bpub\b(?!\s*\()/.test(m.fn_line ? lines.slice(m.fn_line - 1, m.line).find(l => /\bfn\b/.test(l) && !/^\s*(?:\/\/|#)/.test(l)) || '' : lines[m.line - 1] || '');
 const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
@@ -357,10 +391,8 @@ function normalize(raw, c, t, meta = {}) {
     no_coverage = 0,
     waived = 0,
     error_mutants = 0;
-  const diff = spawnSync('git', ['diff', 'HEAD', '--unified=0', '--', t.file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }).stdout || '';
   const lines = new Set();
-  for (const m of diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm))
-    for (let n = 0; n < Number(m[2] ?? 1); n++) lines.add(Number(m[1]) + n);
+  for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
   const survivors = [],
     ids = new Set();
   for (const m of mutants) {
@@ -381,7 +413,7 @@ function normalize(raw, c, t, meta = {}) {
       mapped = MUTATORS[rank];
     survivors.push({
       ...m, id, plain: clean(plainMutation(m, c)),
-      public: m.public ?? (t.language === 'python' ? !m.method.startsWith('_') : /\bpublic\b|\bexport\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[ m.line - 1] || '') || t.language === 'kotlin' && !/\bprivate\b|\bprotected\b|\binternal\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[m .line - 1] || '')),
+      public: m.public ?? (t.language === 'rust' ? rustPublic(m, readOrEmpty(path.join(c.repo, t.file)).split('\n')) : t.language === 'python' ? !m.method.startsWith('_') : /\bpublic\b|\bexport\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[ m.line - 1] || '') || t.language === 'kotlin' && !/\bprivate\b|\bprotected\b|\binternal\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[m .line - 1] || '')),
       severity: rank < 0 ? 99 : rank, short: m.status === 'NO_COVERAGE' ? 'no coverage' : mapped?.[1] || 'mutation', in_diff: lines.has(m .line),
       waived: false
     });
@@ -441,7 +473,7 @@ function report(r, cfg = DEFAULTS) {
 }
 
 let loaded, copilotLoaded, harnessLoaded;
-const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
+const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey, state });
 const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
 const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
@@ -476,7 +508,8 @@ async function runTarget(c, key, runner) {
       try {
         const timeout = Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000),
           opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
-        const tests = t.tests.filter(f => exists(path.join(c.repo, f))); // skip registered tests deleted since; ponytail: JVM class names stay, PIT matches none for them
+
+        const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && (isTest(f, c.config) || !languages.profile(f)?.inline || languages.ownTests(f, readOrEmpty(path.join(c.repo, f))).length));
         if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
         const run = runner ||
           runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
@@ -490,14 +523,14 @@ async function runTarget(c, key, runner) {
         const killed = /SIGKILL|budget exceeded/.test(e.message), clipped = (c.budgetSec ?? c.config.runBudgetSec) < c.config.runBudgetSec || c.deadline - start < c.config.runBudgetSec * 1000;
         if (killed && clipped) { await updateState(c, s => { const t = s.targets[key]; if (t) { t.resultGeneration = null; t.lastRunMs = Math.max(Date.now() - start, t.lastRunMs || 0); } }); trace(c, 'Result', { target: t.target, decision: 'killed', error: e.message }); if (process.env.MUTAGATE_DEBUG !== '1') fs.rmSync(dir, { recursive: true, force: true }); return null; }
         if (killed) e.message = `mutation run exceeded runBudgetSec (${c.config.runBudgetSec}s); raise runBudgetSec or split the test`;
-        const kind = e.unscored || e.deleted || killed ? 'unscored' : 'error', cause = kind === 'error' && !e.scopedCopy && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(state(c).edited || []))], log, f => isTest(f, c.config));
+        const kind = e.unscored || e.deleted || killed ? 'unscored' : 'error', cause = kind === 'error' && !e.scopedCopy && !e.infra && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(state(c).edited || []))], log, f => isTest(f, c.config), { languages: c.config.languages, located: e.located });
         result = {
           schema: 1, target: t.target, language: t.language,
           runner: e.runner || languages.byId(t.language)?.resultRunner, tests: t.testNames,
           started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
           status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
           threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
-          error_mutants: 0, ...kind === 'error' ? { attempts: cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1, agent_caused: !!cause } : {}
+          error_mutants: 0, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts: cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1, agent_caused: !!cause } : {}
         };
       }
       let published = false;
@@ -538,10 +571,13 @@ function loadResult(c, key, t, expectedFingerprint) {
 }
 
 
+
+const elsewhere = (c, t, ch = state(c).choices[t.file]) => t.tests.every(x => x === t.file) && !!ch && ch !== t.file && ch !== t.target && ch; // the choice
 function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) ? [0, 'none'] : [1, 'warn'] :
+  const away = r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS) && elsewhere(c, t); // its text names the choice, with no advice
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
-  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: r, code, obligation, once };
+  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? { ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` } : r, code, obligation, once };
 }
 
 const exitCode = (code, v) => v.kind === 'below' ? 1 : code || v.code;
@@ -550,7 +586,7 @@ const pendingText = (c, t, needed, s = `mutagate: ${t.target} results pending${n
   c.profile?.bashWait ? s.replace(/check --wait (\d+)/, (w, n) => `${w} (set bash initial_wait >= ${+n + 30})`) : s;
 
 
-const detached = (run, args, env, input) => { const ch = run(process.execPath, [path.join(HERE, 'mutagate.mjs'), ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
+const detached = (run, args, env, input) => { const ch = run(process.execPath, [ENGINE, ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
 function schedule(c, key, run = spawn) {
   detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
 }
@@ -658,11 +694,14 @@ async function handleHook(c, p, event, raw = p) {
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
     const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
     if (src.length) await updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...src])].slice(-200); });
-    if (!Object.keys(state(c).targets).length && !paths.some(f => isTest(f, c.config))) return {};
+    const inlined = paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(language(f)) && languages.profile(f).inline); // can carry their own tests
+    const tests = paths.filter(f => isTest(f, c.config) && named(c, f));
+    if (!Object.keys(state(c).targets).length && !tests.length && !inlined.length) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
-    let seen = false;
+    let seen = false, known; // known: the file of each Target to its key, from the state read that updateState does
     await updateState(c, s => {
       seen = s.events.includes(token);
+      known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
       if (!seen) {
         s.events = [...s.events.slice(-99), token];
         s.editedAt = Date.now();
@@ -675,8 +714,13 @@ async function handleHook(c, p, event, raw = p) {
       }
     });
     let wake = false;
-    const keys = [];
-    for (const file of paths.filter(f => isTest(f, c.config) && language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f)))) {
+    const keys = [], own = [];
+
+    for (const f of inlined) {
+      const abs = path.join(c.repo, f), text = known.has(f) || seen || !exists(abs) ? '' : readOrEmpty(abs), ranges = languages.inline(f, text); // a file with only bare declarations under #[cfg(test)] holds no test
+      if (known.has(f)) keys.push(known.get(f)); else if (languages.ownTests(f, text).length && testsChanged(c, f, ranges)) own.push(f);
+    }
+    for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
       let r;
       if (!seen) r = await register(c, file);
       else r = resolveTargets(c, file);
@@ -729,10 +773,9 @@ async function handleHook(c, p, event, raw = p) {
   if (['Stop', 'SubagentStop', 'TaskCompleted'].includes(event)) return pf.stop(c, p);
   return {};
 }
-function detect(c) {
-  const all = files(c.repo, c.config),
-    found = new Set(all.map(languages.watched)), languageFound = languages.DETECT.find(l => found.has(l)) ?? null;
-  const buildTool = all.some(f => /build\.gradle(?:\.kts)?$/.test(f)) ? 'gradle' : all.some(f => f.endsWith('pom.xml')) ? 'maven' : exists(path.join(c.repo, 'uv.lock')) ? 'uv' : all.some(f => /(?:^|\/)go\.mod$/.test(f)) ? 'go' : all.some(f => /\.(csproj|sln)$/.test(f)) ? 'dotnet' : exists(path.join(c.repo, 'package.json')) ? 'npm' : languageFound ===
+function detect(c, all = files(c.repo, c.config)) { // all: the Repo file list, when the caller has it
+  const found = new Set(all.map(languages.watched)), languageFound = languages.DETECT.find(l => found.has(l) && (!languages.PROFILES[l].optIn || c.config.languages.includes(l))) ?? null; // an opt-in language counts only when named
+  const buildTool = all.some(f => /build\.gradle(?:\.kts)?$/.test(f)) ? 'gradle' : all.some(f => f.endsWith('pom.xml')) ? 'maven' : exists(path.join(c.repo, 'uv.lock')) ? 'uv' : all.some(f => /(?:^|\/)go\.mod$/.test(f)) ? 'go' : all.some(f => /\.(csproj|sln)$/.test(f)) ? 'dotnet' : languageFound === 'rust' && all.some(f => /(?:^|\/)Cargo\.toml$/.test(f)) ? 'cargo' : exists(path.join(c.repo, 'package.json')) ? 'npm' : languageFound ===
     'python' ? 'pip' : null;
   return {
     harness: c.harness, language: languageFound, buildTool,
@@ -751,8 +794,9 @@ async function doctor(c) {
   const checks = [{ name: 'Node 22+', pass: Number(process.versions.node.split('.')[0]) >= 22, hint: 'Install Node 22 or later, or set MUTAGATE_NODE to its path.' }, {
     name: 'configuration', pass: !c.errors.length, hint: c.errors.join('; ')
   }],
-    d = detect(c); step('runner detected');
-  checks.push({ name: 'runner detected', pass: !!d.runner, hint: 'Run doctor inside a supported project.' });
+    all = files(c.repo, c.config), d = detect(c, all); step('runner detected');
+  checks.push({ name: 'runner detected', pass: !!d.runner, hint: !d.runner && all.some(f => languages.watched(f) === 'rust') // rust is not in languages, else a Rust file finds its runner
+    ? 'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.' : 'Run doctor inside a supported project.' });
   if (d.runner === 'pitest') { step('JDK and verified PIT jars');
     try {
       await command(javaExe(c.repo), ['-version'], { timeout: 5000 });
@@ -777,6 +821,8 @@ async function doctor(c) {
     } catch (e) { checks.push({ name: 'mutation toolchain', pass: false, hint: e.message }); }
     if (d.language === 'csharp' && c.config.runBudgetSec === DEFAULTS.runBudgetSec) checks.push({ name: '.NET run budget', pass: true, note: 'Cold runs can take 2 to 5 minutes; set runBudgetSec: 600 in .mutagate/config.json.' });
   }
+
+  if (c.config.languages.includes('rust')) { step('Rust toolchain and cargo-mutants'); checks.push(...await dr.rustChecks(c, runners(), { deadline: Date.now() + c.config.runBudgetSec * 1000 })); }
   step('adapter'); const inst = runtimeRequire('./install.cjs'), found = HARNESSES // each harness in both scopes; pass needs a detected one, any when none is detected
     .flatMap(a => ['project', 'user'].map(s => [a, s, inst.installStamp(c, a, s)])).filter(x => x[2] !== null), detected = inst.agents(c, found.some(([a, s]) => a === 'copilot' && s === 'user') && 'user', true); // a Copilot user install: its dir is a Copilot signal (ADR-0021)
   checks.push({ name: 'adapter installed', pass: found.some(([a]) => !detected.length || detected.includes(a)), hint: 'Run mutagate install --agent <harness>.' },
@@ -834,6 +880,10 @@ async function doctor(c) {
       put('probe.test.js', (vitest ? "import {test,expect} from 'vitest'; import {eligible} from './probe.js';" :
         "const {eligible} = require('./probe.js');") + "test('boundary',()=>{expect(eligible(17)).toBe(false);expect(eligible(18)).toBe(true);});");
       smoke = 'probe.test.js';
+    } else if (d.runner === 'cargo-mutants') { // no crates, so no network and no version pins; [workspace]: a Cargo workspace above the cache root does not take it
+      put('probe/Cargo.toml', '[package]\nname = "probe"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n'); // in a subdir: cargo-mutants copies the workspace, not state-data
+      put('probe/src/lib.rs', 'pub fn eligible(n: i32) -> bool {\n    n >= 18\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn boundary() {\n        assert!(!super::eligible(17));\n        assert!(super::eligible(18));\n    }\n}\n');
+      smoke = 'probe/src/lib.rs'; // inline tests: the file is its own test
     }
     if (!smoke) throw Error('no supported runner detected');
     const sc = { ...c, repo: dir, toolRepo: c.repo, data: path.join(dir, 'state-data'), stateFile: path.join(dir, 'state-data/session.json') };
@@ -1008,4 +1058,5 @@ async function main(argv = process.argv.slice(2)) {
     return e.usage ? 2 : 3;
   }
 }
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === __filename) main().then(code => { process.exitCode = code; });
+if (require.main === module) main().then(code => { process.exitCode = code; });
+module.exports = { glob, VERSION, DEFAULTS, hash, atomic, safePath, parseArgs, cacheRoot, configFor, context, state, updateState, trace, isTest, files, language, RUNNER, moduleRoot, resolveTargets, PATCH_HEADER, extractPaths, fingerprint, targetKey, buildRunning, status, register, junkRule, plainMutation, rustPublic, cliName, NO_MUTANTS, normalize, joinReports, report, runners, copilot, harness, runTarget, loadResult, verdict, exitCode, schedule, schedulePrune, gate, handleHook, detect, hookConfig, install, runHook, main };

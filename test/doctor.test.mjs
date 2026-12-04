@@ -9,7 +9,7 @@ import * as m from '../scripts/mutagate.mjs';
 const root=path.resolve(import.meta.dirname,'..'),doctor=createRequire(import.meta.url)('../scripts/doctor.cjs');
 const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(CLAUDE_|CODEX_|MUTAGATE_|COPILOT_)/.test(k)));
 const cli=(entry,args,opts={})=>spawnSync(process.execPath,[path.join(root,'scripts',entry),...args],{encoding:'utf8',env,...opts});
-const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-doctor-unit-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d;};
+const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-doctor-unit-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:50}));return d;};
 for(const entry of ['mutagate.mjs','mutagate-hook.cjs'])for(const args of [['--version'],['version']])test(`${entry} ${args[0]} prints the version`,()=>{
  const r=cli(entry,args);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,`mutagate ${m.VERSION}\n`);});
 test('install --agent auto without a harness names the real script path on stderr',t=>{
@@ -76,9 +76,9 @@ test('doctor checks the Copilot hook files, a Claude project install that stays 
  assert.equal(run(['install','--agent','copilot']).status,0);assert.deepEqual(checks(),[['copilot hook files','PASS',proj],ok,setup]);
  fs.mkdirSync(path.dirname(user),{recursive:true});fs.copyFileSync(proj,user);fs.copyFileSync(proj,old);put('.github/hooks/other.json',JSON.stringify({version:1,hooks:{agentStop:[{type:'command',bash:'echo other'}]}}));
  assert.deepEqual(checks()[0],['copilot hook files','WARN',`Copilot runs each of ${proj}, ${old}, ${user}: keep one (mutagate uninstall --agent copilot [--scope user] removes a scope)`]);fs.rmSync(user);fs.rmSync(old);
- put('.agents/skills/mutagate/scripts/mutagate.mjs',"export const VERSION = '0.8.0';\n");
+ put('.agents/skills/mutagate/scripts/mutagate-hook.cjs',"const VERSION = '0.8.0';\n"); // the package has no mutagate.mjs (#58)
  assert.deepEqual(checks(),[['copilot hook files','PASS',proj],['copilot skill copy','WARN',`Copilot loads ${path.join(repo,'.agents/skills/mutagate')} (mutagate 0.8.0), its hooks run ${root} (mutagate ${m.VERSION}): keep one copy`],ok,setup]);
- put('.github/skills/mutagate/scripts/mutagate.mjs',`export const VERSION = '${m.VERSION}';\n`);assert.deepEqual(checks().map(x=>x[0]),['copilot hook files','cache root writable','copilot setup'],'.github/skills comes first');
+ put('.github/skills/mutagate/scripts/mutagate-hook.cjs',`const VERSION = '${m.VERSION}';\n`);assert.deepEqual(checks().map(x=>x[0]),['copilot hook files','cache root writable','copilot setup'],'.github/skills comes first');
  fs.chmodSync(ro,0o555);try{assert.deepEqual(checks(ro)[1],['cache root writable','FAIL',`mutagate inactive: cannot write ${path.join(ro,'repos',m.hash(repo),'state')}`]);}finally{fs.chmodSync(ro,0o755);}});
 test('doctor reads the skill dir that each Copilot hook command form of install runs: portable, absolute, Windows (#35 D26)',t=>{
  const dir=tmp(t),file=path.join(dir,'mutagate.json'),platform=process.platform,skill=c=>{fs.writeFileSync(file,JSON.stringify(m.hookConfig('copilot',c)));return doctor.hookSkill(file,dir);};
@@ -91,3 +91,37 @@ test('doctor counts a user install when the repo .claude/ holds only skills/: Co
   const adapter=()=>JSON.parse(run(['doctor','--json']).stdout).checks.find(x=>x.name==='adapter installed').pass;
   fs.mkdirSync(path.join(repo,'.claude/skills/x'),{recursive:true});if(signal){fs.mkdirSync(path.dirname(path.join(repo,signal)),{recursive:true});fs.writeFileSync(path.join(repo,signal),JSON.stringify({version:1,hooks:{}}));}assert.equal(adapter(),false,agent);
   assert.equal(run(['install','--agent',agent,'--scope','user']).status,0);assert.equal(adapter(),true,agent);}});
+test('doctor Rust checks: rustc 1.88 or newer in the temp dir (the cargo install toolchain), cargo, cargo-mutants, and the run-budget note from the jobs (#64)',async()=>{
+ const run=async(rustc,{jobs=2,budget=600,fail}={})=>{const asked=[],r={TOOLS:{'cargo-mutants':'27.1.0'},cargoJobs:()=>jobs,toolInstall:(c,n)=>({install:n}),
+   command:async(exe,args,o)=>{asked.push([exe,...args,o.cwd??'']);if(exe==='rustc')return {output:rustc};return {output:'cargo 1.99.0'};},
+   tool:async(c,n,i)=>{asked.push(['tool',n,i.install]);if(fail)throw Error(fail);return n;}};
+  return {checks:await doctor.rustChecks({config:{runBudgetSec:budget}},r,{deadline:Date.now()+1000}),asked};};
+ const ok=await run('rustc 1.88.0 (6b00bc388 2025-06-23)\n');
+ assert.deepEqual(ok.asked,[['rustc','--version',os.tmpdir()],['cargo','--version',''],['tool','cargo-mutants','cargo-mutants']]);
+ assert.deepEqual(ok.checks,[{name:'Rust toolchain and cargo-mutants',pass:true},{name:'Rust run budget',pass:true,note:'cargo-mutants runs 2 jobs here; a job builds the dependencies once, then needs about 1 to 2 s per mutant, so about 700 mutants fit in runBudgetSec 600. For a larger file, raise runBudgetSec in .mutagate/config.json.'}]);
+ assert.match((await run('rustc 1.99.1',{jobs:1,budget:300})).checks[1].note,/^cargo-mutants runs 1 job here; .* about 175 mutants fit in runBudgetSec 300\./);
+ assert.equal((await run('rustc 2.0.0')).checks[0].pass,true,'a later major version');
+ for(const v of ['rustc 1.87.9','rustc 0.99.0','garbage']){const old=await run(v);assert.equal(old.asked.length,1,v);
+  assert.deepEqual(old.checks[0],{name:'Rust toolchain and cargo-mutants',pass:false,hint:`cargo-mutants 27.1.0 needs rustc 1.88 or newer, found ${v==='garbage'?'no rustc version':v}; run rustup update`});}
+ assert.deepEqual((await run('rustc 1.88.0',{fail:'cargo-mutants unavailable; install with: cargo install'})).checks[0],{name:'Rust toolchain and cargo-mutants',pass:false,hint:'cargo-mutants unavailable; install with: cargo install'});});
+test('doctor asks for cargo only when the config names rust; a Rust repo without it gets the opt-in hint (#64 D8)',t=>{
+ const bin=tmp(t);fs.writeFileSync(path.join(bin,'rustc'),'#!/bin/sh\necho "rustc 1.87.0 (17067e9ac 2025-05-09)"\n',{mode:0o755});
+ const checks=(repo,files)=>{for(const [f,s] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);}
+  const r=cli('mutagate.mjs',['doctor','--json','--repo',repo],{env:{...env,PATH:[bin,path.dirname(process.execPath)].join(path.delimiter),CLAUDE_PLUGIN_DATA:path.join(repo,'.data'),MUTAGATE_OFFLINE:'1'}});
+  return Object.fromEntries(JSON.parse(r.stdout).checks.map(x=>[x.name,x.pass?x.note??true:x.hint]));};
+ const crate={'Cargo.toml':'[package]\nname = "x"\nversion = "0.1.0"\n','src/lib.rs':'pub fn f() -> i32 { 1 }\n'},rust={'.mutagate/config.json':'{"languages":["rust"]}'};
+ let c=checks(tmp(t),crate);assert.equal(c['runner detected'],'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.');assert.ok(!Object.keys(c).some(n=>/rust|cargo/i.test(n)),Object.keys(c).join());
+ c=checks(tmp(t),{...crate,'test_probe.py':'def test_x():\n    pass\n','probe.py':'x = 1\n'});assert.equal(c['runner detected'],true);assert.ok(!Object.keys(c).some(n=>/rust|cargo/i.test(n)),'a Python user with a stray Rust file');
+ c=checks(tmp(t),{'notes.txt':'x\n'});assert.equal(c['runner detected'],'Run doctor inside a supported project.');
+ c=checks(tmp(t),{...crate,...rust});assert.equal(c['runner detected'],true);assert.equal(c['Rust toolchain and cargo-mutants'],'cargo-mutants 27.1.0 needs rustc 1.88 or newer, found rustc 1.87.0; run rustup update');assert.match(c['Rust run budget'],/^cargo-mutants runs \d jobs? here/);
+ c=checks(tmp(t),{'probe.py':'x = 1\n',...rust});assert.ok('Rust toolchain and cargo-mutants' in c,'a config that names rust: also before the first Rust file');});
+test('doctor lists the repo files once, also for the Rust opt-in hint',{skip:process.platform==='win32'},t=>{
+ const bin=tmp(t),log=path.join(bin,'log'),real=spawnSync('sh',['-c','command -v git'],{encoding:'utf8'}).stdout.trim();
+ fs.writeFileSync(path.join(bin,'git'),`#!/bin/sh\necho "$* @ $(pwd -P)" >> '${log}'\nexec '${real}' "$@"\n`,{mode:0o755});
+ for(const [files,hint] of [[{'Cargo.toml':'[package]\nname = "x"\n','src/lib.rs':'pub fn f() {}\n'},'Rust is experimental and opt-in: add "rust" to languages in .mutagate/config.json.'],[{'probe.py':'x = 1\n','test_probe.py':'def test_x():\n    pass\n'},null]]){
+  const repo=tmp(t);for(const [f,s] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);}
+  spawnSync(real,['init','-q'],{cwd:repo});fs.rmSync(log,{force:true});
+  const r=cli('mutagate.mjs',['doctor','--json','--repo',repo],{env:{...env,PATH:[bin,path.dirname(process.execPath),'/usr/bin','/bin'].join(path.delimiter),CLAUDE_PLUGIN_DATA:path.join(repo,'.data'),MUTAGATE_OFFLINE:'1'}});
+  const check=JSON.parse(r.stdout).checks.find(x=>x.name==='runner detected');
+  assert.equal(check.pass?null:check.hint,hint);
+  assert.equal(fs.readFileSync(log,'utf8').split('\n').filter(l=>l.startsWith('ls-files -z')&&l.endsWith(' @ '+repo)).length,1,Object.keys(files).join());}}); // the smoke lists its own temp repo

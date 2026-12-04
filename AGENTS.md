@@ -41,7 +41,7 @@ npm run test:performance                          # hook p95 <= 80 ms; 15k-file 
 npm run test:installer
 npm run generate:runtime                          # regenerate scripts/mutagate-hook.cjs
 npm run generate:hooks                            # regenerate scripts/hooks.json
-node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 350 KB)
+node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 300 KB)
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
 node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to runTarget, loadResult, verdict, gate, claimBlock, register or the --mutate handler
 node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState
@@ -59,7 +59,7 @@ host `copilot` login or an optional `COPILOT_GITHUB_TOKEN` there, never a classi
 `test:drift` needs payloads recorded earlier with `MUTAGATE_RECORD=1`, which
 eval runs set (missing Copilot recordings are skipped, not failed). Integration toolchains follow CI (`.github/workflows/ci.yml`):
 JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
-5.0.0, and uv. Python fixtures use venvs under `test/.cache/py2` and
+5.0.0, Rust 1.88 (cargo-mutants 27.1.0 installs on the first run), and uv. Python fixtures use venvs under `test/.cache/py2` and
 `test/.cache/py3`, and TS fixtures need `npm ci` in their fixture directory.
 
 ## Architecture
@@ -78,7 +78,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     for the Target it covers; `fingerprint` invalidates stale results.
     `language` gives a file its Language profile id, or `undefined` (ADR-0025).
   - Each language has a runner in `scripts/runners.cjs`: `pit` (Java and
-    Kotlin), `stryker`, `python`, `goRunner`, and `dotnetRunner`; the profile
+    Kotlin), `stryker`, `python`, `goRunner`, `dotnetRunner` and `cargoRunner`; the profile
     `runner` field names it for `runTarget`. The `runners()` accessor loads it
     lazily and injects the engine helpers it needs; tests reach runner symbols
     through `m.runners().x`.
@@ -98,13 +98,16 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     async rerun branch (ADR-0005, ADR-0019).
 - Hook path: on POSIX the harness runs the `scripts/hook` wrapper, which picks
   Node and runs `mutagate-hook.cjs hook <Event>` with the JSON payload on stdin;
-  on Windows the command is the absolute Node and runtime (ADR-0013). `install`
+  on Windows the command is the absolute Node and runtime (ADR-0013). The CLI
+  wrappers `scripts/mutagate` and `mutagate.cmd` run it too; the package has no
+  `mutagate.mjs`. `fingerprint` and detached spawns use `ENGINE`, the file
+  that runs (ADR-0027). `install`
   stamps `--installed <VERSION>:<scope>` into the SessionStart command and
   `__MUTAGATE_INSTALLED__` into the adapters (payload `installed`);
   `rerunNotice` and `installStamp` read it (ADR-0017). A payload `timestamp`
   without the `--harness` tag gives `pick` the `inherited` profile (ADR-0015,
-  payloads in `test/payloads/copilot/cli/`). PostToolUse on a test file
-  registers targets; `schedule` spawns a detached `worker` that calls
+  payloads in `test/payloads/copilot/cli/`). PostToolUse on a test file, or on
+  a file whose inline tests `testsChanged` sees changed (ADR-0026), registers targets; `schedule` spawns a detached `worker` that calls
   `runTarget` under the target lock. The Copilot spawned handler puts each
   report in the session `outbox`; `deliver` writes the delivered report (state
   `reported`, ADR-0019). Stop, SubagentStop and TaskCompleted call `gate`; the
@@ -130,8 +133,8 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   keep hook latency low. One line per helper: what it owns, its symbols, its ADR.
   `languages.cjs`, loaded on every call (no I/O, no `require` at load): one
   Language profile per language and the disk-free Target resolution (`PROFILES`,
-  `language`, `watched`, `profile`, `byId`, `matches`, `isTest`, `resolve`, `pkg`,
-  `RUNNER`, `DETECT`, `isModule`; ADR-0025). `inputs.cjs`: the repo file list
+  `language`, `watched`, `profile`, `byId`, `matches`, `inline`, `isTest`, `resolve`,
+  `pkg`, `RUNNER`, `DETECT`, `DEFAULT_LANGUAGES`, `isModule`; ADR-0025, ADR-0026). `inputs.cjs`: the repo file list
   and project inputs for detect, resolution and fingerprints (`files`,
   `inputFiles`, `dirEntries`, `read`, `fileDigest`, `stamp`; ADR-0016).
   `kotlin-source.cjs`: the source-aware part of the Kotlin Tier B
@@ -141,12 +144,12 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   `gateAdvice` (ADR-0002, ADR-0005, ADR-0012). `dotnet.cjs`: the `.csproj` of a
   file, the Stryker.NET test filter, the per-project lock list, the test-project
   check and the scoped scratch copy (ADR-0001). `runners.cjs`: the mutation tools
-  (the runners, `command`, `tool`, `TOOLS`, `jars`); `command` runs each tool in
-  its own process group, kills it at its deadline and exits 128+signo on a
-  signal. `install.cjs`: `hookConfig`, `install`, `configFile`, `installStamp`,
+  (the runners, `command`, `tool`, `TOOLS`, `jars`, `parseCargo`); `command` runs
+  each tool in its own process group, kills it at its deadline (option `term`:
+  SIGTERM first) and exits 128+signo on a signal. `install.cjs`: `hookConfig`, `install`, `configFile`, `installStamp`,
   `agents` (ADR-0013, ADR-0017, ADR-0021). `harness.cjs`: `pick`, `shell`, `base`
   and the profiles except Copilot (ADR-0022). `doctor.cjs`: `render`, `progress`,
-  `harnessChecks`, `copilotChecks`. `copilot.cjs`: the Copilot profile; `origin`,
+  `harnessChecks`, `copilotChecks`, `rustChecks`. `copilot.cjs`: the Copilot profile; `origin`,
   `normalize`, `link`, `session`, `top`, `agentStop`, `stop`, `clamp`,
   `watchdog`, `queue`, `drain`, `probe` (ADR-0018 to ADR-0021); loaded only for
   `--harness copilot` hook calls, session commands in the Copilot root agent
@@ -187,8 +190,10 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   generator converts ESM to CJS with regexes and blanks comment-only lines (line numbers stay aligned), so `mutagate.mjs` can use only
   top-level single-line `import x from '...'` statements and
   `export function`/`export const`. Any other module syntax makes the generator
-  throw.
-- Every `scripts/*.cjs` that affects results is in the `fingerprint` helper list;
+  throw. The runtime ends with `module.exports` of the same names, so package
+  code (`cache-jars.mjs`) and tests can `require` it.
+- Every `scripts/*.cjs` that affects results is in the `fingerprint` helper list
+  (`helpers`; the engine itself is `ENGINE`, the file that runs);
   helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`) are listed as exceptions in
   `test/protocol.test.mjs`.
 - `scripts/hooks.json` is generated from `hookConfig('codex')`. Regenerate it
@@ -198,8 +203,8 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   new logic in a lazily required `.cjs` helper.
 - The `## Architecture` section of this file stays under 1,100 words
   (`test/protocol.test.mjs`): a code map with ADR pointers, no ADR text.
-- The packaged skill (`SKILL.md`, `README.md`, `LICENSE`, `scripts/`,
-  `references/`) must stay under 350 KB.
+- The packaged skill (`SKILL.md`, `README.md`, `LICENSE`, `scripts/` without
+  `mutagate.mjs`, `references/`) must stay under 300 KB.
 - Every ✅ in the README harness × language matrix needs passing `natural`
   and `forced` records in `test/evidence/live/` (`test/eval.test.mjs`).
 - Hooks fail open: exceptions and malformed payloads exit 0. Hook exit 2 is only

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { cacheRoot, parseArgs } from './mutagate.mjs';
+import { createRequire } from 'node:module';
+const { cacheRoot, parseArgs } = createRequire(import.meta.url)('./mutagate-hook.cjs'); // the package has no mutagate.mjs
 const args = parseArgs(process.argv.slice(2));
 const base = args['base-url'] || 'https://repo1.maven.org/maven2';
 if (!['https://repo1.maven.org/maven2', 'https://repo.maven.apache.org/maven2'].includes(base)) {

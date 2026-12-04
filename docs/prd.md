@@ -57,7 +57,7 @@ All four target harnesses expose lifecycle hooks or plugin events that can (a) o
 
 - Whole-repo mutation runs or CI reporting dashboards.
 - Replacing the harness's own test runner or TDD workflow.
-- Languages beyond Java, Kotlin, Python, TS/JS, Go, C#. Rust (cargo-mutants) remains a stretch item.
+- Languages beyond Java, Kotlin, Python, TS/JS, Go, C# and Rust. Rust (cargo-mutants) ships experimental and opt-in; a green live sweep makes it a default language in 1.0, else in 1.1 (ADR-0026).
 - Android (AGP) projects. Tracked as a follow-up because classpath resolution differs.
 - Mutating test code itself.
 - Any hosted service or telemetry.
@@ -135,7 +135,7 @@ Skill installed, `mutagate install` never run. The skill text still tells the ag
 | Go | gomutants (gremlins fallback) | go modules | 2 |
 | C# | Stryker.NET | dotnet SDK-style projects, xunit/nunit/mstest via VSTest | 2 |
 | F# | not supported (C#-only mutators) | - | - |
-| Rust | cargo-mutants | cargo | stretch |
+| Rust | cargo-mutants (opt-in, experimental) | cargo, inline tests and `tests/` | 2 |
 
 Tier 1 blocks the release. Tier 2 must work on the fixture repos but may have known gaps documented in README.
 
@@ -151,8 +151,9 @@ mutagate/
   README.md
   LICENSE
   scripts/
-    mutagate.mjs                   # single-file CLI, ESM, zero deps, Node 22+
-    hook                           # POSIX shim: exec node "$(dirname "$0")/mutagate.mjs" hook "$@"
+    mutagate-hook.cjs              # single-file CLI, CommonJS, zero deps, Node 22+; generated from the repo's mutagate.mjs
+    mutagate                       # POSIX CLI shim: exec node "$(dirname "$0")/mutagate-hook.cjs" "$@"
+    hook                           # POSIX hook shim: exec node "$(dirname "$0")/mutagate-hook.cjs" hook "$@"
     hook.cmd                       # Windows shim
     hooks.json                     # shared Claude Code + Codex hook config
     adapters/
@@ -318,7 +319,7 @@ Session identity comes from `session_id` in the payload. If absent (bare CLI use
 
 Numbered for traceability. Priority P0 blocks release, P1 should ship in v1, P2 may slip.
 
-### 9.1 CLI (`scripts/mutagate.mjs`)
+### 9.1 CLI (`scripts/mutagate`, `scripts/mutagate.cmd`)
 
 | ID | Requirement | Pri |
 |---|---|---|
@@ -399,7 +400,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 | FR-3.24 | Preserve default budgets; recommend runBudgetSec=600 for .NET. Add doctor smokes and ubuntu CI fixtures. .NET Framework, F#/VB.NET and Windows qualification are outside v1; reject gremlins subdirectory/package mismatches rather than score its build failures as kills. | P1 |
 
 
-**cargo-mutants (Rust)**: stretch. Native `--file` and `--in-diff` scoping make it nearly free.
+**cargo-mutants (Rust)**: experimental and opt-in (ADR-0026). Native `--file` scoping makes the Runner simple. Registration is not: a file with inline tests is its own test, registered when a write changes its test code, and each mutant runs every test of the package.
 
 ### 9.4 Kotlin junk filter (`references/kotlin-junk.yaml`)
 
@@ -552,7 +553,7 @@ Pi has no permission system, so waiver protection is a hard block in `tool_call`
 | ID | Requirement |
 |---|---|
 | NFR-1 | Runtime: Node 22 LTS or later. Also runs under Bun (OpenCode) for the adapter path. No `package.json` dependencies. No build step. No Python for the core. |
-| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 350 KB excluding `test/`. The limit was 300 KB until 2026-11-10, when the harness profiles (ADR-0022) brought the package to that limit. |
+| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 300 KB excluding `test/`. The package ships the engine once, as `mutagate-hook.cjs`, without its source `mutagate.mjs` (#58: 266.7 KB, from 348.6 KB). The limit was 350 KB from 2026-11-10 until then. |
 | NFR-3 | Portability: macOS, Linux, Windows (Git Bash and PowerShell shims). CI runs Ubuntu and macOS, Windows smoke only. |
 | NFR-4 | Performance: sync hook paths under 80 ms p95. Scoped pitest on the Java fixture under 90 s cold, under 30 s warm (history) on a GitHub-hosted 4-core runner. Report generation under 50 ms. |
 | NFR-5 | Security: the CLI never executes strings taken from tool payloads. File paths from payloads are resolved and must stay inside the repo root or they are ignored. Jar downloads are pinned by SHA-256 and fetched only from `https://repo1.maven.org/maven2`. No other network access. `MUTAGATE_OFFLINE=1` disables downloads. Hook stdout never includes secrets or environment dumps. |

@@ -1,0 +1,8 @@
+{
+  "test": "rust/crates/shapes/tests/area.rs",
+  "weak": [0, 0.5],
+  "strong": [0.8, 1],
+  "must_report": ["rectangle", "is_square"],
+  "manifest": "rust/Cargo.toml",
+  "file": "rust/crates/shapes/src/area.rs"
+}

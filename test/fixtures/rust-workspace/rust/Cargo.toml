@@ -1,0 +1,10 @@
+[package]
+name = "geometry"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+shapes = { path = "crates/shapes" }
+
+[workspace]
+members = ["crates/shapes"]
