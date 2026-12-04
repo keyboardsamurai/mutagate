@@ -11,10 +11,11 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = 'ba5a872', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs'];
+const SYNC = '2b3314f', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/base.cjs'];
 const BOUNDS = process.env.BOUNDS || 'MaxEdits = 5 MaxStops = 5 MaxRounds = 2'; // MaxRounds 2 is DEFAULTS.maxRounds; BOUNDS='...' for another run
-const CONFIGS = { revert: 'Revert = TRUE', noRevert: 'Revert = FALSE' };
-// [config, invariant, expected]: holds, a finding id (expected broken), or goal (expected broken: the model reaches a clean stop).
+// lateBase: no Session base at SessionStart (the first Stop records it) or never one (no Git repo); the others: SessionStart wrote it.
+const CONFIGS = { revert: 'Revert = TRUE LateBase = FALSE', noRevert: 'Revert = FALSE LateBase = FALSE', lateBase: 'Revert = TRUE LateBase = TRUE' };
+// [config, invariant, expected]: holds, a finding id F<n> or a stated limit L<n> (expected broken), or goal (expected broken: the model reaches a clean stop).
 const CHECKS = [
   ['revert', 'SilentStopMeansPassOnTheseFiles', 'holds'],
   ['revert', 'UsableResultIsOfTheseFiles', 'holds'],
@@ -26,24 +27,33 @@ const CHECKS = [
   ['noRevert', 'BelowBlocksBeforeStop', 'holds'],
   ['noRevert', 'BlocksAreBounded', 'holds'],
   ['noRevert', 'GoalNeverStopsClean', 'goal'],
+  ['lateBase', 'SilentStopMeansPassOnTheseFiles', 'L1'],
+  ['lateBase', 'SilentStopMeansPassOrBaseLimit', 'holds'],
+  ['lateBase', 'BelowBlocksBeforeStop', 'holds'],
 ];
 // Broken variants of the code, written into the model: each must break the properties it names (--mutants).
 const MUTANTS = [
-  ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs:541 drops now === fp and unwritten)',
+  ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs:573 drops now === fp and unwritten)',
     'Fresh == target.generation = run.generation /\\ content = run.fp /\\ edits = run.stamp', 'Fresh == target.generation = run.generation',
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken']]], // P2 still holds: the stored fingerprint is the old one, and loadResult rejects it
-  ['loadResult ignores the fingerprint (mutagate.mjs:567-568)',
+  ['loadResult ignores the fingerprint (mutagate.mjs:599-600)',
     '          /\\ target.fingerprint = content\n', '',
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['noRevert', 'UsableResultIsOfTheseFiles', 'broken']]],
-  ['claimBlock ignores maxRounds (mutagate.mjs:606)',
+  ['claimBlock ignores maxRounds (mutagate.mjs:638)',
     '/\\ o = "below" => t.blocks < MaxRounds', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['claimBlock ignores the pending flag (mutagate.mjs:606)',
+  ['claimBlock ignores the pending flag (mutagate.mjs:638)',
     '/\\ o = "pending" => ~t.pendingBlocked', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs:607-608)',
+  ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs:639-640)',
     '!.blocks = @ + (IF o = "below" THEN 1 ELSE 0)', '!.blocks = @ + 1', [['noRevert', 'BelowBlocksBeforeStop', 'broken']]],
-  ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs:541 drops unwritten)',
+  ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs:573 drops unwritten)',
     'content = run.fp /\\ edits = run.stamp', 'content = run.fp',
     [['revert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['revert', 'UsableResultIsOfTheseFiles', 'broken']]],
+  ['the root Stop does not look for the tests that no hook saw (harness.cjs:33 calls gate, not rootGate)',
+    'found == ~rec /\\ ChangedInSession /\\ ~target.registered', 'found == FALSE',
+    [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['revert', 'SilentStopMeansPassOnTheseFiles', 'broken']]],
+  ['discover does not record a missing base (mutagate.mjs:300 without record), so no later Stop looks for the test',
+    'base\' = IF rec THEN [at |-> "stop", test |-> test] ELSE base', 'base\' = base',
+    [['lateBase', 'SilentStopMeansPassOrBaseLimit', 'broken']]],
 ];
 
 if (!fs.existsSync(JAR)) {
@@ -84,7 +94,7 @@ let bad = 0;
 console.log(results[0].version || 'TLC version unknown', `| bounds ${BOUNDS} | outputs ${OUT}`);
 for (const r of results) {
   const want = ['holds'].includes(r.expected) ? 'holds' : 'broken';
-  const verdict = r.got === 'error' ? 'MODEL ERROR: read the output' : r.got === want ? (r.mutant ? (want === 'holds' ? 'ok, holds on this variant' : 'ok, mutant caught') : r.expected === 'holds' ? 'ok' : r.expected === 'goal' ? 'ok, goal reached' : `ok, known finding ${r.expected}`)
+  const verdict = r.got === 'error' ? 'MODEL ERROR: read the output' : r.got === want ? (r.mutant ? (want === 'holds' ? 'ok, holds on this variant' : 'ok, mutant caught') : r.expected === 'holds' ? 'ok' : r.expected === 'goal' ? 'ok, goal reached' : r.expected.startsWith('L') ? `ok, stated limit ${r.expected}` : `ok, known finding ${r.expected}`)
     : r.got === 'broken' ? 'NEW COUNTEREXAMPLE: real bug or model error, see SKILL.md' : r.mutant ? 'MUTANT SURVIVED: the check no longer guards this code' : `NOT BROKEN: ${r.expected} looks fixed, update SKILL.md`;
   if (!verdict.startsWith('ok')) { bad++; console.log(`  output: ${r.file}`); }
   console.log(`${r.mutant ? `[mutant ${r.mutant}] ` : ''}${r.config.padEnd(8)} ${r.inv.padEnd(32)} ${r.got.padEnd(6)} ${String(r.states).padStart(7)} states  ${verdict}`);

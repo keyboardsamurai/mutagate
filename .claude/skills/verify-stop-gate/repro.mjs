@@ -1,7 +1,9 @@
 // Replays model paths on the real scripts/mutagate.mjs. Run: node --test repro.mjs (check.mjs runs it).
 // "holds" tests must pass. "finding" tests assert a bug as it is today: when one fails, the finding may be fixed (SKILL.md).
+// "limit" tests assert a stated limit (L1) as the design has it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +26,7 @@ const mutant = status => [{ file: 'Foo.java', class: 'acme.Foo', line: 1, method
 // The stand-in for PIT: it reads the test file and kills the mutant only when the test is the strong one.
 const pit = f => async () => ({ raw: mutant(fs.readFileSync(path.join(f.c.repo, f.test), 'utf8') === STRONG ? 'KILLED' : 'SURVIVED') });
 const write = (f, text, id) => { f.put(f.test, text); return m.handleHook(f.c, { tool_use_id: id, tool_input: { file_path: path.join(f.c.repo, f.test) } }, 'PostToolUse'); };
-const stop = (f, runner, wait) => m.gate(f.c, { hook: true, runner, wait }); // the Claude Stop hook (harness.cjs:32) with the runner seam
+const stop = (f, runner, wait) => m.gate(f.c, { hook: true, runner, wait }); // the Claude Stop hook (harness.cjs:33) with the runner seam
 
 test('holds: a Stop on the weak test blocks with the survivor', async t => {
   const f = fixture(t);
@@ -105,4 +107,35 @@ test('holds (P3, F2 fixed): a pending block and a failing-tests block use no rou
   assert.match(third.reason, /score 0\.00/);
   assert.doesNotMatch(third.reason, /round cap reached/);
   assert.equal(m.state(f.c).targets[f.key].blocks, 1);
+});
+
+// The fixture as a committed Git repo (the cache root .cache is ignored), for the Session base (ADR-0029). base: SessionStart writes it.
+async function committed(f, base) {
+  const git = (...a) => assert.equal(spawnSync('git', ['-C', f.c.repo, '-c', 'core.excludesFile=' + os.devNull, ...a]).status, 0);
+  f.put('.gitignore', '.cache/\n'); git('init', '-q'); git('add', '-A');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base');
+  if (base) await m.handleHook({ ...f.c, unknown: [] }, {}, 'SessionStart');
+}
+const rootStop = (f, runner) => m.rootGate(f.c, { hook: true, runner }); // the root Stop hook (harness.cjs:33): discover, then the gate
+
+test('holds (P1, shell write): a weak test written with no hook call gets its Registration at the root Stop, and the gate blocks', async t => {
+  const f = fixture(t);
+  await committed(f, true);                                    // SessionStart writes the Session base
+  f.put(f.test, WEAK);                                         // ShellWriteTest: a shell command writes the test, no hook call
+  const g = await rootStop(f, pit(f));                         // AskStop: discover registers it; the gate runs it in the hook
+  assert.equal(g.block, true);
+  assert.match(g.reason, /score 0\.00/);
+});
+
+test('limit (L1): with no Session base, the first Stop records it and lets the agent stop on the weak test; a later change counts', async t => {
+  const f = fixture(t);
+  await committed(f, false);                                   // no base: CLI-only use, hooks installed in the session
+  f.put(f.test, WEAK);                                         // ShellWriteTest
+  const first = await rootStop(f, pit(f));                     // AskStop: discover records the base and registers nothing
+  assert.equal(first.block, false); assert.equal(first.reason, '');
+  assert.equal((await rootStop(f, pit(f))).block, false, 'the test has the bytes the base saw');
+  f.put(f.test, WEAK2);                                        // ShellWriteTest: new bytes
+  const g = await rootStop(f, pit(f));
+  assert.equal(g.block, true);
+  assert.match(g.reason, /score 0\.00/);
 });

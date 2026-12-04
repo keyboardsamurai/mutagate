@@ -30,7 +30,7 @@ Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TO
 
 The configurations say what goes wrong besides the order of steps. `kill`: a signal ends up to two processes at any step (a hook timeout). `sleep`: the system sleeps once for over 60 s. `sleepKill`: one kill and one sleep. `freeze`: one process stops once for over 60 s while the others run (SIGSTOP, a paused VM). `mixed`: one kill, one sleep and one freeze. `kill4`: `kill` with four processes. A row that ends in `Short` (`sleepShort`, `sleepKillShort`, `freezeShort`, `mixedShort`) gives process 1 a short budget: the prune (0), a runner lock wait near the run deadline, or `runTarget` with little budget left.
 
-Baseline at the sync commit `ba5a872` (exit 0):
+Baseline at the sync commit `2b3314f` (exit 0):
 
 ```
 kill           OneHolder             holds   ok
@@ -80,11 +80,11 @@ Accepted, not fixed:
 
 `freeze OneHolder` is broken by design: the frozen holder loses its lock and does not know (ADR-0023, Consequences). It is listed as the ceiling, not as a finding.
 
-## Coverage at sync commit `ba5a872`
+## Coverage at sync commit `2b3314f`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `ba5a872`, scripts/mutagate.mjs | Model |
+| Code at `2b3314f`, scripts/mutagate.mjs | Model |
 | --- | --- |
 | `json` 25, `cacheJson` 27, `state` 115-117 | `ReadState`: one read of the state file |
 | `atomic` 33-38 | `WriteState`: the rename (37) is the step; its tries after a refusal on Windows are not in the model (a refused rename changes nothing) |
@@ -98,7 +98,7 @@ Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirm
 | release function 157-164 | `WriteState` (starts it), the level 1 call, `Mine`, `Drop`, `Unlink`; `Null` for another try and for the lock file that stays |
 | `owner`, `statSync`, `now` and `late` 171; `seen` 148, 172-173; decision and `breakLock(p)` 174: a live pid after 15 s of watched time, at most 1 s per poll, whatever the budget; after the budget no break, but at the first try | `ReadOwner`, `Stat` (`window`; `watch` and `Capped` for the wait before F4, `Short` and `FixedWindow` for the wait before F3); a mtime change sets `watch` to `"stale"` (`Moved`) |
 | read again 177; re-check and `rmSync` 178; `unbreak` 179; `continue` 180 | `Reread`, `Recheck`, `Remove`, `Unlink` |
-| budget end (`late`) and poll 182-184; the budgets of the callers: `updateState` 5 s (189), `runTarget` (456), prune.cjs:29 (0), `waitLock` runners.cjs:11 | `Null`: poll again or give up, a free choice; `Short`: a waiter whose budget can end before its wait of 15 s |
+| budget end (`late`) and poll 182-184; the budgets of the callers: `updateState` 5 s (189), `runTarget` (521), prune.cjs:29 (0), `waitLock` runners.cjs:11 | `Null`: poll again or give up, a free choice; `Short`: a waiter whose budget can end before its wait of 15 s |
 | `updateState` 188-199 | `ReadState`, `WriteState`, the release; "busy" for `session state busy` (190) |
 
 `check.mjs` prints each hunk of `scripts/mutagate.mjs` that changed in lines 23-38 and 113-199 since the sync commit; such a hunk needs a model review. The comments in `Lock.tla` cite these lines. `repro.mjs` names the syscall of each step: `link`, `owner`, `stat`, `rm`, `unlink` with the level (and `open`, `write` with no hard links); `mine`, `touch`, `unmine` for the private file of the lock call and `sweep` for the one of a dead holder; `read` and `put` for the state file; `alive` for `process.kill(pid, 0)`, only with `setup(t, { ALIVE: '1' })`. `start('D')` makes a fourth process.
@@ -123,7 +123,9 @@ Shown necessary by a variant that breaks a check: the exclusive create (1), the 
 
 Not shown able to fail: the second abandoned check under a break lock (`abandoned(p, n)` 178, `abandonedBreak(b, n)` 140), with three and with four processes. With hard links the same token is the same file, so it only keeps the lock of a frozen holder that touched it again; it is necessary with no hard links (variants 3 and 11).
 
-Not modeled: that a waiter gets the lock in the end (a break lock of a frozen holder stops every takeover and every release of that lock until it continues); torn state JSON (`cacheJson`); the prune check of prune.cjs:18 and `inFlight` (251), which read `abandoned` (the lock call of the prune, prune.cjs:29, is a waiter in `Short`); what the other holders do inside the lock (`runTarget` 456; tool install, JVM compile and .NET locks, runners.cjs:11), they share `lock`, so P1 is their exclusion too; more than two kills, two sleeps or two freezes in one configuration; Windows.
+Not modeled: that a waiter gets the lock in the end (a break lock of a frozen holder stops every takeover and every release of that lock until it continues); torn state JSON (`cacheJson`); the prune check of prune.cjs:18 and `inFlight` (256), which read `abandoned` (the lock call of the prune, prune.cjs:29, is a waiter in `Short`); what the other holders do inside the lock (`runTarget` 521; tool install, JVM compile and .NET locks, runners.cjs:11), they share `lock`, so P1 is their exclusion too; more than two kills, two sleeps or two freezes in one configuration; Windows.
+
+The Session base file `<data>/base/<session>.json` (ADR-0029, base.cjs:44-60) is not modeled: it is written once, through a hard link (EEXIST: another call won), and not under the state lock.
 
 ## Tell a real bug from a modeling error
 

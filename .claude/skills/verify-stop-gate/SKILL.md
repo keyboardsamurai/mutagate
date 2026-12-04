@@ -1,19 +1,21 @@
 ---
 name: verify-stop-gate
-description: Model-check the mutagate Stop gate and result freshness (runTarget, loadResult, verdict, gate, claimBlock, register and the PostToolUse --mutate handler in scripts/mutagate.mjs; the Claude stop in scripts/harness.cjs; inputFiles in scripts/inputs.cjs) with TLA+/TLC, and replay its findings on the real code. Use before you commit a change to any of these functions, when you review such a change, or when you ask whether edits, background runs and Stop hooks can interleave into a silent stop on a weak test.
+description: Model-check the mutagate Stop gate and result freshness (runTarget, loadResult, verdict, gate, claimBlock, register, rootGate, discover and the PostToolUse --mutate handler in scripts/mutagate.mjs; the Claude stop in scripts/harness.cjs; inputFiles in scripts/inputs.cjs; changed in scripts/base.cjs) with TLA+/TLC, and replay its findings on the real code. Use before you commit a change to any of these functions, when you review such a change, or when you ask whether edits, shell writes, background runs and Stop hooks can interleave into a silent stop on a weak test.
 ---
 
 # Verify the Stop gate
 
-Two promises, checked over every interleaving of edits, the background run and the Stop hook in a TLA+ model of one target:
+Two promises, checked over every interleaving of edits, shell writes, the background run and the Stop hook in a TLA+ model of one target:
 
-- **P1 `SilentStopMeansPassOnTheseFiles`.** The agent never stops without a message unless the target has a passing result measured on the tests and the code as they were when the gate answered. Harm: the agent stops on a weak test, and mutagate says nothing.
+- **P1 `SilentStopMeansPassOnTheseFiles`.** After the agent wrote a test, with an edit tool or with a shell command that no hook sees, it never stops without a message unless the target has a passing result measured on the tests and the code as they were when the gate answered. Harm: the agent stops on a weak test, and mutagate says nothing.
 - **P2 `UsableResultIsOfTheseFiles`.** A result that the gate can use (loadResult returns it) was measured on the tests and the code as they are now. Harm: `status`, `check` and the gate show a score that belongs to other file contents.
 
 Two more checks ride along:
 
 - **P3 `BelowBlocksBeforeStop`.** The agent never stops on a score below the threshold that the gate never blocked it for.
 - **P4 `BlocksAreBounded`.** The gate blocks at most `maxRounds` times for one target on a low score, and at most `maxRounds` + 2 times in all: the pending block and the failing-tests block happen once each and use no round (ghost counts `belowBlocks`, `allBlocks`).
+
+`SilentStopMeansPassOrBaseLimit` is P1 with the one exception of the stated limit L1 (below). It is checked where P1 breaks by design.
 
 `GoalNeverStopsClean` is a goal, not a property: it must break, which shows that the model can reach a clean silent stop, so P1 does not pass only because no stop ever happens.
 
@@ -24,14 +26,14 @@ Tool: TLA+ with the TLC model checker, because the question is about the order o
 From the repo root:
 
 ```sh
-node .claude/skills/verify-stop-gate/check.mjs             # about 6 s
-node .claude/skills/verify-stop-gate/check.mjs --mutants   # after you change Target.tla: each check must still catch its broken variant
+node .claude/skills/verify-stop-gate/check.mjs             # about 15 s
+node .claude/skills/verify-stop-gate/check.mjs --mutants   # about 16 s; after you change Target.tla: each check must still catch its broken variant
 BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop-gate/check.mjs   # other bounds
 ```
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-Baseline at the sync commit `ba5a872`, F1 and F2 fixed (exit 0):
+Baseline at the sync commit `2b3314f`, F1 and F2 fixed (exit 0):
 
 ```
 revert   SilentStopMeansPassOnTheseFiles  holds   ok
@@ -44,10 +46,13 @@ noRevert UsableResultIsOfTheseFiles       holds   ok
 noRevert BelowBlocksBeforeStop            holds   ok
 noRevert BlocksAreBounded                 holds   ok
 noRevert GoalNeverStopsClean              broken  ok, goal reached
-real-code replays: 5 "holds" tests pass
+lateBase SilentStopMeansPassOnTheseFiles  broken  ok, stated limit L1
+lateBase SilentStopMeansPassOrBaseLimit   holds   ok
+lateBase BelowBlocksBeforeStop            holds   ok
+real-code replays: 6 "holds" tests and 1 "limit" test pass
 ```
 
-`revert` lets an edit restore bytes that an earlier fingerprint saw; `noRevert` makes each edit new bytes. Before the F1 fix, P1 and P2 broke under `revert`; mutant 6 puts that code back and must break them.
+`revert` lets an edit restore bytes that an earlier fingerprint saw; `noRevert` makes each edit new bytes. Before the F1 fix, P1 and P2 broke under `revert`; mutant 6 puts that code back and must break them. In both, SessionStart wrote the Session base. `lateBase` is `revert` with no base at the start: the first Stop records it, or there is never one. Mutant 7 (the root Stop does not look) must break P1, and mutant 8 (a Stop does not record a missing base) must break `SilentStopMeansPassOrBaseLimit`.
 
 Read every TLC result with the pstack `/statechart` skill: it tells each violation as its shortest path in plain words and shows which violations a change fixes; on a pass it draws how the target moves between states. Its inputs are here: `Target.tla`, `Target.cfg` (the `revert` configuration, smaller bounds) and `Target.map.mjs` (the labels in this repo's words). Expected broken there: `GoalNeverStopsClean` only.
 
@@ -55,46 +60,54 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 
 None.
 
+## Stated limits
+
+- **L1** (ADR-0029). With no Session base there is no scan. The first Stop (also `check`) records the base and registers nothing (mutagate.mjs:300-301), so the agent can stop with no message on a test that no hook saw and that was there before that call. Such a test counts again when its bytes change. With no Git repo, or a Git error, there is never a base and no scan (fails open, traced). P1 breaks in `lateBase` only on this path; `SilentStopMeansPassOrBaseLimit` holds; repro "limit (L1)" shows it on the code. A base exists when SessionStart ran in a Git repo; it is missing after CLI-only use, hooks installed during the session, or an OpenCode resume.
+
 ## Fixed
 
-- **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs:500, 538; `stamp` inputs.cjs:24) and publishes only when they are the same (mutagate.mjs:541); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
-- **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs:606-608); repro "holds (P3, F2 fixed)".
+- **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs:532, 570; `stamp` inputs.cjs:24) and publishes only when they are the same (mutagate.mjs:573); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
+- **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs:638-640); repro "holds (P3, F2 fixed)".
 
-## Coverage at sync commit `ba5a872`
+## Coverage at sync commit `2b3314f`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `ba5a872` | Model |
+| Code at `2b3314f` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs:247-249, `inputFiles` inputs.cjs:102 | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs:251, inputs.cjs:24 (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
-| `register` mutagate.mjs:290-325 | `WriteTest` (same tests keep the generation); a new `--target` choice of a Target whose Runner reads it (`readsChoice`, 304, 316) raises the generation like new tests, a CLI step, not modeled; an explicit `--target` keeps the Registration of a file with inline tests with itself and removes it only when its own Target has other tests and a usable Result with no mutant (300, 305-308): it changes another target, not modeled; a choice of another file also registers a file with its own tests with itself when that Registration is new (`own` of `resolveTargets` 236-237, 309-313), and leaves one that exists as it is: another target, not modeled |
-| `handleHook` PostToolUse mutagate.mjs:691-773: generation bump 709-712, `--mutate` settle and loop 740-768 | `EditTarget`, `WriteTest`, `queued`, `HandlerStarts`, `HandlerSkips`, `HandlerGivesUp`, `HandlerPublishes` |
-| `runTarget` mutagate.mjs:488-560: lock 489, cached 492-494, attempts 495-501 (stat keys, then fingerprint 500-501), runner 515-518, clipped kill 524-525, attempts count 534, publish check 538-551 (fingerprint, then stat keys 538; generation, fingerprint and stat keys 541) | `StartRun`, `RunnerMeasures`, `Fresh`, `RunStartsOver`, `NewResult`, `Published`, `GateRunClipped` (`run.stamp`) |
-| `retryable` 562, `loadResult` 564-572, `verdict` 577-582 (an unscored Result with no mutant of a file that chose another Target passes, `elsewhere` 576, with a text that names the choice, 578, 581: unscored, not modeled) | `Retryable`, `Usable`, `Kind`, `Obligation` |
-| `claimBlock` mutagate.mjs:602-612: one-time flag or round guard 604, flag or round count 607-608 | `Claims`, `Decide`'s `blocks` |
-| `gate` mutagate.mjs:616-668: wait loop 628-635, retry loop 638-646, decision 650-661 | `AskStop`, `GateWaitEnds`, `GateSeesResult`, `GateStartsRun`, `GateOutOfTime`, `GateStopsTrying`, `GateFindsBusy`, `GateRunPublishes`, `GateRunGivesUp`, `Decide` |
-| Claude `stop` and `write`, harness.cjs:32-35 | `Decide`'s `stop`: block, warning, or nothing |
+| `register` mutagate.mjs:322-357 | `WriteTest` and `AskStop`'s Registration (same tests keep the generation); a new `--target` choice of a Target whose Runner reads it (`readsChoice`, 336, 348) raises the generation like new tests, a CLI step, not modeled; an explicit `--target` keeps the Registration of a file with inline tests with itself and removes it only when its own Target has other tests and a usable Result with no mutant (332, 337-340): it changes another target, not modeled; a choice of another file also registers a file with its own tests with itself when that Registration is new (`own` of `resolveTargets` 236-237, 341-345), and leaves one that exists as it is: another target, not modeled |
+| `handleHook` PostToolUse mutagate.mjs:724-806: generation bump 742-745, `--mutate` settle and loop 773-801 | `EditTarget`, `WriteTest`, `queued`, `HandlerStarts`, `HandlerSkips`, `HandlerGivesUp`, `HandlerPublishes` |
+| `runTarget` mutagate.mjs:520-592: lock 521, cached 524-526, attempts 527-533 (stat keys, then fingerprint 532-533), runner 547-550, clipped kill 556-557, attempts count 566, publish check 570-583 (fingerprint, then stat keys 570; generation, fingerprint and stat keys 573) | `StartRun`, `RunnerMeasures`, `Fresh`, `RunStartsOver`, `NewResult`, `Published`, `GateRunClipped` (`run.stamp`) |
+| `retryable` 594, `loadResult` 596-604, `verdict` 609-614 (an unscored Result with no mutant of a file that chose another Target passes, `elsewhere` 608, with a text that names the choice, 610, 613: unscored, not modeled) | `Retryable`, `Usable`, `Kind`, `Obligation` |
+| `claimBlock` mutagate.mjs:634-644: one-time flag or round guard 636, flag or round count 639-640 | `Claims`, `Decide`'s `blocks` |
+| `gate` mutagate.mjs:648-700: wait loop 660-667, retry loop 670-678, decision 682-693 | `AskStop`, `GateWaitEnds`, `GateSeesResult`, `GateStartsRun`, `GateOutOfTime`, `GateStopsTrying`, `GateFindsBusy`, `GateRunPublishes`, `GateRunGivesUp`, `Decide` |
+| Claude `stop` and `write`, harness.cjs:33-36: only the root Stop calls `rootGate` (33) | `AskStop`, `Decide`'s `stop`: block, warning, or nothing |
+| `rootGate` mutagate.mjs:317-321, `discover` 299-315: a missing base is recorded and nothing registered 300-301, tests changed in the session with no Registration 303-307, `register` 308; `sessionBase` 294-296 (SessionStart 717); `record` base.cjs:44-60, `changed` base.cjs:75-84 (SHA-1 compare 80) | `ShellWriteTest`, `AskStop` (`base`, `test`, `ChangedInSession`), `BaseLimit` |
 | `DEFAULTS.maxRounds` mutagate.mjs:18 | `MaxRounds = 2` |
 
-`check.mjs` prints each hunk of `scripts/mutagate.mjs`, `scripts/harness.cjs` and `scripts/inputs.cjs` that changed since the sync commit. A hunk inside a row above needs a model review; a hunk elsewhere does not. The comments in `Target.tla` cite these lines.
+`check.mjs` prints each hunk of `scripts/mutagate.mjs`, `scripts/harness.cjs`, `scripts/inputs.cjs` and `scripts/base.cjs` that changed since the sync commit. A hunk inside a row above needs a model review; a hunk elsewhere does not. The comments in `Target.tla` cite these lines.
 
 ## Scope
 
-Verified: every interleaving of the actions in `Target.tla` with at most 5 file edits and 5 Stop calls, `maxRounds` 2, one primary target, mode `gate`, a Claude Code session. About 670,000 distinct states under `noRevert` and 500,000 under `revert`. A wait may end at any time and the gate deadline may kill any run, so time is free choice.
+Verified: every interleaving of the actions in `Target.tla` with at most 5 file writes (edit tool or shell) and 5 Stop calls, `maxRounds` 2, one primary target, mode `gate`, a Claude Code session. About 670,000 distinct states under `noRevert`, 500,000 under `revert` and 1,000,000 under `lateBase`. A wait may end at any time and the gate deadline may kill any run, so time is free choice.
 
 Assumptions; the result says nothing when one is false:
 
 - The fingerprint covers every byte the runner reads (`inputFiles`). A runner that reads a file outside it is not modeled.
 - Every write to a fingerprinted file changes its stat key (size, mtime, ctime, inode). Ceiling: a filesystem whose timestamps are too coarse to see an edit and its undo, and a tool that restores the timestamps; there an edit and its undo during a run can again publish the result of the other bytes (F1).
 - No runner writes a fingerprinted file during a normal run; one that does would never publish (the target stays pending).
-- A file with inline tests that is its own test (Rust): the write that registers it is `WriteTest`; each later write to it is one `EditTarget` and registers nothing (mutagate.mjs:719-724).
+- A file with inline tests that is its own test (Rust): the write that registers it is `WriteTest`; each later write to it is one `EditTarget` and registers nothing (mutagate.mjs:752-757).
+- The scan sees what Git shows against R (base.cjs:64-84). It does not see a test that Git ignores, or a test committed before a rebase or a branch switch in the session (R is then HEAD).
+- `discover` and the gate's first look are one step (`AskStop`): a write between the Registration and the gate's fingerprint is the same as a write during the gate's wait.
+- One test file. The cap of 20 Registrations a call is not modeled: the tests over it give a hint line, so that Stop is not silent, and the next Stop registers them.
 - The newest `--mutate` handler is the only one that matters (`queued` is one flag; older handlers yield in `settle`).
-- These code spans are one step each: the gate's final verdict and its answer (mutagate.mjs:637 to 656; an edit in between counts as after the answer); the second fingerprint, the stat keys and the state write (538 to 551); the lock, the stat keys and the first fingerprint (489 to 501). The runner reads all files at one instant (`RunnerMeasures`); a split read changes nothing, because any write between the two stat keys stops the publish.
-- When the gate waits in `lock()` for a background run and then takes its cached result (492-494), the model shows it as the gate staying in its wait until `HandlerPublishes`, then `GateSeesResult`.
+- These code spans are one step each: the gate's final verdict and its answer (mutagate.mjs:669 to 688; an edit in between counts as after the answer); the second fingerprint, the stat keys and the state write (570 to 583); the lock, the stat keys and the first fingerprint (521 to 533). The runner reads all files at one instant (`RunnerMeasures`); a split read changes nothing, because any write between the two stat keys stops the publish.
+- When the gate waits in `lock()` for a background run and then takes its cached result (524-526), the model shows it as the gate staying in its wait until `HandlerPublishes`, then `GateSeesResult`.
 - After the gate's second run, the code decides on the verdict of the returned result; the model re-reads it. Only the one-time flag of a non-pass block can differ; a silent stop cannot.
 
-Not modeled: `unscored` results (a final "no mutants to test" lets the agent stop with no message by design, README exit codes), deleted tests, waivers, secondary targets (the gate skips them by design), a target whose file is gone (the gate removes it), a target whose language has no Language profile (a target of a newer mutagate in the same session state: the gate skips it with no message and keeps it for the gate of that mutagate), `advise` mode, the Copilot `agentStop` streak and outbox, the Codex, OpenCode and Pi profiles, and more than one target or session.
+Not modeled: `unscored` results (a final "no mutants to test" lets the agent stop with no message by design, README exit codes), deleted tests, waivers, secondary targets (the gate skips them by design), a target whose file is gone (the gate removes it), a target whose language has no Language profile (a target of a newer mutagate in the same session state: the gate skips it with no message and keeps it for the gate of that mutagate), `advise` mode, a test that resolves to no Target or to more than one (a hint, ADR-0010), a base over the cap of 1,000 dirty files (the scan registers no file that the base cannot compare; fails open, traced), SubagentStop and TaskCompleted (no scan, by design), `check` and the Copilot `agentStop` (the same `rootGate`), the Copilot `agentStop` streak and outbox, the Codex, OpenCode and Pi profiles, and more than one target or session.
 
 ## Tell a real bug from a modeling error
 
