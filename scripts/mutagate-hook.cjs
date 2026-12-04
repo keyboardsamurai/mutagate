@@ -220,14 +220,14 @@ function moduleRoot(repo, file) {
   }
   return repo;
 }
-function resolveTargets(c, test, explicit) {
+function resolveTargets(c, test, explicit, all) { // all: the Repo file list, when the caller has it
   const abs = safePath(c.repo, test);
   if (!abs || !fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) throw usageError('test file is missing, not a file or outside repository');
   test = slash(path.relative(c.repo, abs));
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   const src = read(abs); // a file with inline tests (profile hook inline) is its own test
   if (!isTest(test, c.config) && !languages.ownTests(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const chosen = explicit || state(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
+  const chosen = explicit || state(c).choices[test], opts = { test, files: all ?? files(c.repo, c.config), config: c.config,
     read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
@@ -289,7 +289,7 @@ function status(c, json) {
 const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)) atomic(f, c.repo); };
 
 const baseFile = c => path.join(c.data, 'base', c.session + '.json'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
-const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch { return 'HEAD'; } };
+const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { trace(c, 'base', { decision: 'error', error: clean(e.message) }); return 'HEAD'; } };
 
 function sessionBase(c) {
   try { const r = runtimeRequire('./base.cjs').record(c.repo, baseFile(c), carries(c)); if (r?.created) markRepo(c); return r; } catch (e) { trace(c, 'base', { decision: 'error', error: clean(e.message) }); return null; }
@@ -300,15 +300,17 @@ async function discover(c) {
   const r = sessionBase(c), out = [];
   if (!r || r.created) { if (r) trace(c, 'base', { decision: 'recorded' }); return out; }
   try {
-    const { ref, files, unsure } = runtimeRequire('./base.cjs').changed(c.repo, r.base, carries(c)), s = state(c), on = f => c.config.languages.includes(language(f)),
-      known = new Set([...Object.values(s.targets).flatMap(t => t.tests), ...s.warnings.map(unresolved)]), text = f => readOrEmpty(path.join(c.repo, f)),
-      found = files.filter(f => !known.has(f) && on(f) && exists(path.join(c.repo, f)) && (isTest(f, c.config) ? !languages.matches(f, 'support') :
-        !!languages.profile(f).inline && languages.ownTests(f, text(f)).length > 0 && testsChanged(c, f, languages.inline(f, text(f)), ref))), doubt = unsure.filter(f => on(f) && carries(c)(f));
+
+    const { ref, files: changed, unsure } = runtimeRequire('./base.cjs').changed(c.repo, r.base, carries(c)), s = state(c), on = f => c.config.languages.includes(language(f)),
+      known = new Set([...Object.values(s.targets).flatMap(t => t.tests), ...s.warnings.map(unresolved)]), text = f => readOrEmpty(path.join(c.repo, f));
+    let all, set; const inList = f => (set ??= new Set(all = files(c.repo, c.config))).has(f);
+    const found = changed.filter(f => !known.has(f) && on(f) && (isTest(f, c.config) ? !languages.matches(f, 'support') :
+        !!languages.profile(f).inline && languages.ownTests(f, text(f)).length > 0 && testsChanged(c, f, languages.inline(f, text(f)), ref)) && inList(f)), doubt = unsure.filter(f => on(f) && carries(c)(f) && inList(f));
     if (doubt.length) trace(c, 'base', { decision: 'unsure', file: doubt.slice(0, 20), count: doubt.length }); // dirty at the base, not kept (scope): no Registration
-    for (const f of found.slice(0, 20)) try { const x = await register(c, f); trace(c, 'base', { decision: x.ambiguous ? 'unresolved' : 'registered', file: f }); if (x.ambiguous) out.push(x.message); }
+    for (const f of found.slice(0, 20)) try { const x = await register(c, f, undefined, all); trace(c, 'base', { decision: x.ambiguous ? 'unresolved' : 'registered', file: f }); if (x.ambiguous) out.push(x.message); }
     catch (e) { trace(c, 'base', { decision: 'error', file: f, error: clean(e.message) }); }
     const rest = found.slice(20);
-    if (rest.length) out.push(`mutagate: ${rest.length} more test files changed in this session have no Registration yet: ${rest.slice(0, 8).join(', ')}${rest.length > 8 ? ', ...' : ''}. The next Stop registers them, or run ${cliName(c)} run <test>.`);
+    if (rest.length) out.push(`mutagate: ${rest.length} more test files changed in this session have no Registration yet: ${rest.slice(0, 8).join(', ')}${rest.length > 8 ? ', ...' : ''}. The next Stop or check registers them, or run ${cliName(c)} run <test>.`);
   } catch (e) { trace(c, 'base', { decision: 'error', error: clean(e.message) }); }
   return out;
 }
@@ -319,8 +321,8 @@ async function rootGate(c, o = {}) {
     add = text => [text, ...more.filter(l => !text.includes(l))].filter(Boolean);
   return more.length ? { ...g, reason: joinReports(add(g.reason), 1800), report: add(g.report).join('\n'), warnings: [...g.warnings, ...more.filter(l => !g.warnings.includes(l))] } : g;
 }
-async function register(c, test, explicit) {
-  const r = resolveTargets(c, test, explicit);
+async function register(c, test, explicit, all) {
+  const r = resolveTargets(c, test, explicit, all);
   const id = language(test);
   if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
 

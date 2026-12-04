@@ -70,6 +70,24 @@ test('after a branch switch or a rebase (the base commit is not an ancestor of H
   assert.equal(base.reference(f.repo, b), c3);
 });
 
+test('after git reset --soft or --mixed of the base commit, or a checkout of an older commit, a file counts only when it also differs from the base commit', t => {
+  const f = fixture(t);
+  f.put('a.test.js', 'a'); const c1 = f.commit();
+  f.put('user.test.js', 'u'); f.put('src/u.js', 'u'); const c2 = f.commit('the user commits a test before the session');
+  f.record();
+  f.git('checkout', '-q', c1); f.git('checkout', '-q', c2, '--', 'user.test.js');
+  assert.deepEqual(f.changed(), {ref: c1, files: [], unsure: []}, 'a checkout of an older commit that keeps a file of the base commit');
+  f.git('checkout', '-q', c2);
+  f.git('reset', '-q', '--soft', 'HEAD~1');
+  assert.deepEqual(f.changed(), {ref: c1, files: [], unsure: []}, 'reset --soft: the user test is staged, with the bytes of the base commit');
+  f.git('reset', '-q');
+  assert.deepEqual(f.changed(), {ref: c1, files: [], unsure: []}, 'reset --mixed: the user test is untracked, with the bytes of the base commit');
+  f.put('user.test.js', 'agent'); f.put('new.test.js');
+  assert.deepEqual(f.changed().files, ['new.test.js', 'user.test.js'], 'a change after the reset and a new file count');
+  f.git('add', '-A');
+  assert.deepEqual(f.changed().files, ['new.test.js', 'user.test.js'], 'also when staged');
+});
+
 test('a repo with no commit: R is the empty tree, also after a commit in the session, and the base keeps only the test files', t => {
   const f = fixture(t);
   f.put('pre.test.js', 'p'); f.put('same.test.js', 's'); f.put('src/a.js');
@@ -226,6 +244,15 @@ test('tests the user changed before the session do not count; the agent changing
   assert.deepEqual(f.tests(), ['src/test/java/acme/BazTest.java', 'src/test/java/acme/FooTest.java'], 'a test the agent committed in the session');
 });
 
+test('git reset --soft or --mixed of a commit of the user in the session gives no block on the test of that commit', async t => {
+  for (const mode of ['--soft', '--mixed']) {
+    const f = engine(t);
+    f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}'); f.commit('the user');
+    await f.hook('SessionStart'); f.git('reset', '-q', mode, 'HEAD~1');
+    assert.deepEqual(await f.hook('Stop'), {}, mode); assert.deepEqual(f.tests(), [], mode);
+  }
+});
+
 test('the first Stop with no base records it and registers nothing; a later change counts', async t => {
   const f = engine(t);
   f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
@@ -251,7 +278,7 @@ test('one call registers at most 20 tests; one hint line names the others, and t
   for (let i = 0; i < 23; i++) f.put(`src/test/java/acme/${n(i)}Test.java`, `package acme; class ${n(i)}Test {}`);
   const stop = await f.hook('Stop');
   assert.equal(f.tests().length, 20);
-  assert.match(stop.block, /mutagate: 3 more test files changed in this session have no Registration yet: src\/test\/java\/acme\/T20Test\.java, src\/test\/java\/acme\/T21Test\.java, src\/test\/java\/acme\/T22Test\.java\. The next Stop registers them, or run mutagate run <test>\.$/);
+  assert.match(stop.block, /mutagate: 3 more test files changed in this session have no Registration yet: src\/test\/java\/acme\/T20Test\.java, src\/test\/java\/acme\/T21Test\.java, src\/test\/java\/acme\/T22Test\.java\. The next Stop or check registers them, or run mutagate run <test>\.$/);
   await f.hook('Stop');
   assert.equal(f.tests().length, 23);
 });
@@ -292,4 +319,65 @@ test('the cache prune removes an idle base whose session state is gone', t => {
   const r = spawnSync(process.execPath, [ENGINE, 'prune'], {env: {...scrubEnv(), CLAUDE_PLUGIN_DATA: dir}, encoding: 'utf8'});
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(fs.readdirSync(path.join(d, 'base')).sort(), ['live.json', 'new.json']);
+});
+
+// A git on PATH that runs the real one, except for a call whose arguments contain match: it waits sec seconds first, or never answers (hang).
+function slowGit(t, dir, match, sec = 'hang') {
+  const bin = path.join(dir, 'slow-bin'), real = spawnSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).stdout.trim(), old = process.env.PATH;
+  fs.mkdirSync(bin, {recursive: true}); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase " $* " in *"${match}"*) ${sec === 'hang' ? 'exec sleep 30' : `sleep ${sec}`};; esac\nexec "${real}" "$@"\n`, {mode: 0o755});
+  process.env.PATH = `${bin}${path.delimiter}${old}`; t.after(() => { process.env.PATH = old; });
+}
+
+test('each Git call of the base has 3 s: a hung git ends there, SessionStart and Stop fail open and trace it', {skip: process.platform === 'win32'}, async t => {
+  const f = engine(t), events = traced(t, f.c);
+  slowGit(t, f.dir, 'status --porcelain=v2');
+  let t0 = Date.now();
+  assert.match((await f.hook('SessionStart')).notice, /active/);
+  assert.ok(Date.now() - t0 < 5000, `SessionStart took ${Date.now() - t0} ms`); assert.equal(fs.existsSync(f.baseFile), false);
+  assert.deepEqual(events().map(e => [e.decision, e.error]), [['error', 'git status failed: no answer in 3 s']]);
+  process.env.PATH = process.env.PATH.split(path.delimiter).slice(1).join(path.delimiter); await f.hook('SessionStart');
+  slowGit(t, path.join(f.dir, 'b'), 'merge-base');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}'); t0 = Date.now();
+  assert.deepEqual(await f.hook('Stop'), {}, 'no empty tree as R'); assert.ok(Date.now() - t0 < 5000, `Stop took ${Date.now() - t0} ms`);
+  assert.deepEqual(events().slice(1).map(e => [e.decision, e.error]), [['error', 'git merge-base failed: no answer in 3 s']]);
+});
+
+test('the gate of the root Stop gets the hook gate budget less the time of the look-up (ADR-0029 D7)', {skip: process.platform === 'win32'}, async t => {
+  const f = engine(t, {gateBudgetSec: 60});
+  await f.hook('SessionStart');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  slowGit(t, f.dir, 'ls-files -z -o --exclude-standard', 1.2); // the look-up takes more than 1 s
+  let budget;
+  await m.rootGate(f.c, {hook: true, runner: async c => { budget = c.budgetSec; return {raw: []}; }});
+  assert.ok(budget >= 50 && budget <= 58, `the run gets the whole seconds left, 60 less the look-up (rounded down): ${budget}`);
+});
+
+test('the look-up does not send a test of a disabled language or a support file to register; it traces each Registration and a recorded base', async t => {
+  const f = engine(t, {languages: ['java', 'python']}), events = traced(t, f.c);
+  assert.deepEqual(await f.hook('Stop'), {}); assert.deepEqual(events().map(e => e.decision), ['recorded']);
+  f.put('tests/conftest.py', 'import pytest'); f.put('calc_test.go', 'package calc'); f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  assert.match((await f.hook('Stop')).block, /acme\.Bar results pending/);
+  assert.deepEqual(events().slice(1).map(e => [e.decision, e.file]), [['registered', 'src/test/java/acme/BarTest.java']]);
+});
+
+test('SessionStart marks the repo path of the data dir for the prune when it writes the base', async t => {
+  const f = engine(t);
+  await f.hook('SessionStart');
+  assert.equal(fs.readFileSync(path.join(f.c.data, 'repo-path'), 'utf8'), f.repo);
+});
+
+test('the look-up skips the files that the repo file list drops: noise and hidden folders, and the config key exclude', async t => {
+  const f = engine(t, {exclude: ['fixtures/**']}), events = traced(t, f.c);
+  await f.hook('SessionStart');
+  for (const d of ['node_modules/x/', 'build/', '.hidden/', 'fixtures/', 'venv/lib/']) f.put(`${d}src/test/java/acme/BarTest.java`, 'package acme; class BarTest {}');
+  assert.deepEqual(await f.hook('Stop'), {}); assert.deepEqual(f.tests(), []); assert.deepEqual(events(), []);
+});
+
+test('the Copilot agentStop looks for tests that no hook saw: it registers one and starts its worker', async t => {
+  const f = engine(t), spawned = [];
+  await f.hook('SessionStart');
+  f.put('src/test/java/acme/BarTest.java', 'package acme; class BarTest {}');
+  const c = {...f.c, harness: 'copilot', spawn: (cmd, args) => { spawned.push(args); return {on() { return this; }, unref() {}}; }};
+  assert.match((await m.copilot().agentStop(c, {})).block, /acme\.Bar results pending/);
+  assert.deepEqual(f.tests(), ['src/test/java/acme/BarTest.java']); assert.equal(spawned.length, 1); assert.ok(spawned[0].includes('worker'));
 });

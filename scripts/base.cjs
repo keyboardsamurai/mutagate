@@ -4,9 +4,13 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), { spawnSync } = require('node:child_process');
 
 const CAP = 1000; // dirty files that a base keeps
-const git = (repo, args, input) => spawnSync('git', ['--no-optional-locks', ...args], { cwd: repo, encoding: 'utf8', maxBuffer: 2 ** 28, timeout: 10000, input });
-const out = (repo, args) => { const r = git(repo, args);
-  if (r.error || r.status !== 0) throw new Error(`git ${args[0]} failed: ${r.error?.message || String(r.stderr).trim().split('\n')[0] || `exit ${r.status}`}`);
+// Each Git call has 3 s: a hung Git (a lock, a slow disk) costs SessionStart and Stop at most that much. A call that Git did not finish (a
+// timeout, no git) throws, so the caller fails open and traces it (ADR-0029 D3); an exit status other than 0 is an answer.
+const git = (repo, args, input) => { const r = spawnSync('git', ['--no-optional-locks', ...args], { cwd: repo, encoding: 'utf8', maxBuffer: 2 ** 28, timeout: 3000, input });
+  if (r.error) throw new Error(`git ${args[0]} failed: ${r.error.code === 'ETIMEDOUT' ? 'no answer in 3 s' : r.error.message}`);
+  return r; };
+const out = (repo, args, input) => { const r = git(repo, args, input);
+  if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${String(r.stderr).trim().split('\n')[0] || `exit ${r.status}`}`);
   return r.stdout; };
 const list = text => text.split('\0').filter(f => f && !f.endsWith('/')); // a nested repo is listed as 'dir/'
 const sha1 = file => { try { return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
@@ -15,7 +19,7 @@ const sha1 = file => { try { return crypto.createHash('sha1').update(fs.readFile
 // Git. Porcelain paths are relative to the Git top; the pathspec '.' keeps those below repo and the prefix is cut off.
 function snapshot(repo) {
   const pre = git(repo, ['rev-parse', '--show-prefix']);
-  if (pre.error || pre.status !== 0) return null;
+  if (pre.status !== 0) return null;
   const prefix = pre.stdout.trim(), entries = out(repo, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all', '--no-renames', '--ignore-submodules=all', '--', '.']).split('\0');
   let head = null; const files = [];
   for (let i = 0; i < entries.length; i++) {
@@ -59,24 +63,39 @@ function record(repo, file, keep = () => true) {
   return { base, created: true };
 }
 
-// The reference R: the base commit when it is an ancestor of HEAD, else HEAD (a rebase or a branch switch). The empty tree when the base
-// has no commit (every file is new in the session, also one committed since) or HEAD has none.
-function reference(repo, base) {
-  if (base.head && git(repo, ['merge-base', '--is-ancestor', base.head, 'HEAD']).status === 0) return base.head;
+// The reference R: the base commit when it is an ancestor of HEAD, else HEAD (a rebase, a reset, a switch back). The empty tree when the
+// base has no commit (every file is new in the session, also one committed since) or HEAD has none. moved: the base commit when it is not
+// R and Git still has it.
+function refs(repo, base) {
+  if (base.head && git(repo, ['merge-base', '--is-ancestor', base.head, 'HEAD']).status === 0) return { ref: base.head, moved: null };
+  const moved = base.head && git(repo, ['rev-parse', '--verify', '-q', `${base.head}^{commit}`]).status === 0 ? base.head : null;
   const head = base.head && git(repo, ['rev-parse', '--verify', '-q', 'HEAD^{commit}']);
-  if (head?.status === 0 && head.stdout.trim()) return head.stdout.trim();
-  const r = git(repo, ['hash-object', '-t', 'tree', '--stdin'], '');
-  if (r.status !== 0) throw new Error('git hash-object failed');
-  return r.stdout.trim();
+  return { ref: head?.status === 0 && head.stdout.trim() || out(repo, ['hash-object', '-t', 'tree', '--stdin'], '').trim(), moved };
+}
+const reference = (repo, base) => refs(repo, base).ref;
+
+// The files that differ from commit, of those in files (the tracked ones changed against R and the untracked ones). A file that the
+// commit has and that Git does not track now (git reset --mixed) counts only when its blob changed.
+function differ(repo, commit, files, untracked) {
+  const e = out(repo, ['diff', '--name-status', '-z', '--no-renames', '--no-ext-diff', '--ignore-submodules=all', '--relative', commit, '--']).split('\0'), status = new Map();
+  for (let i = 0; i + 1 < e.length; i += 2) status.set(e[i + 1], e[i]);
+  const keep = new Set(files.filter(f => status.has(f) ? status.get(f) !== 'D' : untracked.has(f))), was = files.filter(f => status.get(f) === 'D' && untracked.has(f));
+  if (was.length) {
+    const blob = new Map(out(repo, ['ls-tree', '-r', '-z', commit, '--', '.']).split('\0').filter(Boolean).map(l => [l.slice(l.indexOf('\t') + 1), l.split(' ')[2].split('\t')[0]]));
+    const now = out(repo, ['hash-object', '--stdin-paths'], was.join('\n') + '\n').trim().split('\n');
+    was.forEach((f, i) => { if (blob.get(f) !== now[i]) keep.add(f); });
+  }
+  return keep;
 }
 
-// The files changed in the session that exist now: the files that differ from R and the untracked files. A file that was dirty at the
-// base counts only when its SHA-1 changed. unsure: changed files that the base cannot compare (a file that it did not keep, as scope says).
+// The files changed in the session that exist now: the files that differ from R and the untracked files; when R is not the base commit
+// (moved), only those that also differ from it. A file that was dirty at the base counts only when its SHA-1 changed. unsure: changed files
+// that the base cannot compare (a file that it did not keep, as scope says).
 function changed(repo, base, keep = () => true) {
-  const ref = reference(repo, base), files = [], unsure = [];
-  const all = new Set([...list(out(repo, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--ignore-submodules=all', '--diff-filter=d', '--relative', ref, '--'])),
-    ...list(out(repo, ['ls-files', '-z', '-o', '--exclude-standard']))]);
-  for (const f of [...all].sort()) {
+  const { ref, moved } = refs(repo, base), files = [], unsure = [], untracked = new Set(list(out(repo, ['ls-files', '-z', '-o', '--exclude-standard'])));
+  let all = [...new Set([...list(out(repo, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--ignore-submodules=all', '--diff-filter=d', '--relative', ref, '--'])), ...untracked])].sort();
+  if (moved && all.length) { const d = differ(repo, moved, all, untracked); all = all.filter(f => d.has(f)); }
+  for (const f of all) {
     if (Object.hasOwn(base.dirty, f)) { if (sha1(path.join(repo, f)) !== base.dirty[f]) files.push(f); }
     else if (base.scope === 'all' || base.scope === 'tests' && keep(f)) files.push(f);
     else unsure.push(f);
