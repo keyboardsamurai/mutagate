@@ -243,7 +243,9 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
 test('cargoRunner reads the whole --list output: 10,000 mutants (7.7 MB, more than the 4 MB tail of command) give no mutants to test; a list that is no JSON array is an infrastructure error', { skip: !posix }, async t => {
   const tested = { ...inline, tests: ['tests/lib.rs'], testNames: ['tests/lib.rs'] }, filler = 'x'.repeat(700);
   const list = Array.from({ length: 10000 }, (_, i) => ({ file: 'src/other.rs', name: `src/other.rs:${i}:1: replace other -> i32 with 0 ${filler}` }));
-  assert.deepEqual((await fakeCargo(t, { run: 'file-no-match', list }).go(tested)).result, { raw: [] });
+  const big = await fakeCargo(t, { run: 'file-no-match', list }).go(tested);
+  assert.deepEqual(big.result, { raw: [] });
+  assert.ok(fs.statSync(big.log).size < 100000, `the runner log keeps the head of each list: ${fs.statSync(big.log).size} B`);
   const bad = await fakeCargo(t, { run: 'file-no-match', list: 'no list' }).go(tested).catch(e => e);
   assert.deepEqual([bad.message, bad.infra], ['cargo-mutants mutants --list --json printed no JSON list; see the runner log', true]);
 });

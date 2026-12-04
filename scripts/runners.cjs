@@ -42,7 +42,8 @@ async function command(exe, args, opts = {}) {
     });
     child.on('close', (code, signal) => {
       clearTimeout(timer); trees.delete(child.pid);
-      try { if (opts.log) fs.appendFileSync(opts.log, JSON.stringify({ exe, args, code, signal, output, error }) + '\n'); } catch {} // logging must never mask the result
+      // A whole output (a parsed list, megabytes) logs its head only: it is never a cause.
+      try { if (opts.log) fs.appendFileSync(opts.log, JSON.stringify({ exe, args, code, signal, output: opts.whole ? output.slice(0, 4000) : output, error }) + '\n'); } catch {} // logging must never mask the result
       if (cut) signal = 'SIGKILL';
       if (ending) return;
       if (code === 0 || opts.allowFailure) return resolve({ output, error, code, signal });
