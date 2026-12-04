@@ -121,7 +121,7 @@ test('commands: the dispatched commands, their --help lines, the flags the engin
  assert.deepEqual(src.match(/\bcmd =[^=].*/g),["cmd = args._[0] || 'help',"],'the command is the first word, with no alias');
  assert.deepEqual([...new Set([...src.matchAll(/\bcmd === '(\w+)'/g)].map(x=>x[1]))].sort(),[...Object.keys(USAGE),...INTERNAL].sort(),'a new or removed command');
  const code=['scripts/mutagate.mjs',...fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')).map(f=>'scripts/'+f)];
- const read_=code.flatMap(f=>[...read(f).matchAll(/\bargs\??\.([a-z]\w*)/g)].map(x=>x[1])).filter(x=>!(x in Array.prototype)); // Array.prototype: an array named args (runners.cjs: a tool command)
+ const read_=code.flatMap(f=>[...read(f).matchAll(/\bargs\??\.([a-z]\w*)/g)].map(x=>x[1])).filter(x=>!['length','map','push'].includes(x)); // an array named args (the argv length; runners.cjs: a tool command). A literal list: a flag named as another array method stays visible
  for(const f of code)assert.doesNotMatch(read(f),/\]\.includes\(cmd\)|switch ?\(cmd\)|\} ?= ?args\b|\bargs\??\.?\[['"`]/,`${f}: a command other than cmd === 'x' or a flag other than args.x`);
  assert.deepEqual([...new Set(read_)].sort(),[...FLAGS,...INTERNAL_FLAGS].sort(),'a new or removed flag');
  const scripts=['hook','mutagate',...fs.readdirSync(path.join(root,'scripts')).filter(f=>/\.[mc]js$/.test(f)),...fs.readdirSync(path.join(root,'scripts/adapters')).map(f=>'adapters/'+f)];
@@ -178,6 +178,7 @@ test('environment: ARCMUTATE_LICENCE or arcmutate-licence.txt in the repo root m
  put(path.join(repo,'build.gradle.kts'),'');put(path.join(repo,'src/main/kotlin/Foo.kt'),'class Foo\n');
  assert.deepEqual([tier(none),tier({ARCMUTATE_LICENCE:'key'})],['B','A']);
  put(path.join(repo,'arcmutate-licence.txt'),'key');assert.equal(tier(none),'A');
+ assert.match(read('scripts/runners.cjs'),/'arcmutate-licence\.txt'\)\) \|\| process\.env\.ARCMUTATE_LICENCE\b/,'the runner decides Tier A by the same two names');
 });
 test('result format: schema 1 with the pinned required fields and enums',()=>{
  const s=JSON.parse(read('references/result-schema.json')),p=s.properties;
