@@ -82,11 +82,11 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 - **F3.** A background edit made the first pass stale while Stop ran the second Target inline. Stop returned no message. The final check warns for pending work and claims a newly measured low score. Mutants 7 and 13 remove those protections. The two replays edit Foo during Bar’s run.
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot.
 
-## Coverage at sync commit `dc33463`
+## Coverage at sync commit `cd92327`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `dc33463` | Model |
+| Code at `cd92327` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs#fingerprint, `inputFiles` inputs.cjs#inputFiles | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
