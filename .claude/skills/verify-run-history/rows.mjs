@@ -63,15 +63,15 @@ const jarRow = { fixture: multi, id: multi + '/project-jar', test: 'service/' + 
 
 const jar = 'library/build/libs/library.jar', service = 'service/' + js;
 // A changed dependency enables the strong assertions. The restored dependency leaves them disabled.
-function jarWitness(race) {
-  const row = { ...jarRow, id: multi + '/' + (race ? 'build output written during a run' : 'aliased-project-jar'),
+function jarWitness(race, upper) {
+  const row = { ...jarRow, id: multi + '/' + (race ? 'build output written during a run' : (upper ? 'case-' : '') + 'aliased-project-jar'),
     target:'acme.UserService', args:['--target','acme.UserService'],
     setup(s) {
       s.swap(row.test,'strong');
       const code = fs.readFileSync(path.join(s.repo,row.test),'utf8').replace('import acme.Dependency;','');
       write(s.repo,row.test,code.replace('UserService s =','if (new Dependency().value(1) != 0) return; UserService s ='));
       if (!race) {
-        fs.symlinkSync(s.repo,path.join(s.dir,'alias'),'junction');
+        fs.symlinkSync(upper ? path.join(s.dir,'REPO') : s.repo,path.join(s.dir,'alias'),'junction');
         write(s.repo,'service/build.gradle',read(multi,'service/build.gradle').replace("implementation project(':library')",
           "testCompileOnly project(':library'); testRuntimeOnly files('../../alias/" + jar + "')") +
           "\ntasks.named('testClasses') { dependsOn ':library:jar' }\n");
@@ -135,7 +135,7 @@ export const full = [
     'src/main/java/acme/Rates.java': 'package acme; class Rates { static int age() { return 19; } }\n' }),
     writes({ 'src/main/java/acme/Rates.java': 'package acme; class Rates { static int age() { return 18; } }\n' })]),
   undo('java-maven', 'test-undo', jt),
-  buildFile, jarRow, jarWitness(false), jarWitness(true), linkedClass(false), linkedClass(true),
+  buildFile, jarRow, jarWitness(false), jarWitness(false,true), jarWitness(true), linkedClass(false), linkedClass(true),
   javaHelper('java-gradle'), buildUndo('java-gradle'),
   helper('dotnet-xunit', cs, read('dotnet-xunit','variants/PricingTests.strong.cs').replaceAll('Assert.Equal', 'Checks.Eq'),
     'Acme.Tests/Checks.cs', 'namespace Acme.Tests; class Checks { public static void Eq(int a, int b) { Xunit.Assert.Equal(a, b); } }\n',

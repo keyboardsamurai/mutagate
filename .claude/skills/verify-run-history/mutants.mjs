@@ -31,6 +31,9 @@ export const mutants = [
   ] },
   { id: 'M7 reuse incomplete stamps', rows: ['java-maven/linked-directory'], edits: [
     ['outputsPresent && cached.cpStamp &&', 'outputsPresent &&']
+  ] },
+  { id: 'M8 realpath keeps the given case', rows: ['java-gradle-multimodule/case-aliased-project-jar'], edits: [
+    ['fs.realpathSync.native(file)', 'fs.realpathSync(file)'], ['fs.realpathSync.native(repo)', 'fs.realpathSync(repo)']
   ] }
 ];
 

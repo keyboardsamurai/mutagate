@@ -31,6 +31,7 @@ function gradleBin(src) {
   }
 }
 export function missing(row, skill) {
+  if (row.id?.endsWith('/case-aliased-project-jar') && !fs.existsSync(os.tmpdir().toUpperCase())) return 'case-sensitive filesystem';
   const src = path.join(fixtures, row.fixture);
   if (row.fixture.startsWith('ts-')) {
     const runner = row.fixture === 'ts-jest' ? 'jest' : 'vitest';

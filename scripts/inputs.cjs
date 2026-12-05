@@ -110,7 +110,7 @@ function inputFiles(c, t) {
   const rust = t.language === 'rust', names = rust ? cargoManifests : manifests;
   const ts = t.language === 'typescript', goModule = t.language === 'go';
   const real = file => {
-    try { const p = !file.includes('\0') && inside(c.repo, file) && fs.realpathSync(file); return p && inside(c.repo, p) && !path.relative(c.repo, p).split(path.sep).includes('node_modules') && p; }
+    try { const p = !file.includes('\0') && inside(c.repo, file) && fs.realpathSync(file); return p && inside(c.repo, p) && p; }
     catch (e) { if (!unreadable.has(e.code)) throw e; }
   };
   const manifestPath = file => fs.existsSync(file) && real(file);
@@ -130,9 +130,10 @@ function inputFiles(c, t) {
     const directory = path.resolve(c.repo, root);
     if (inside(c.repo, directory)) selected.add(directory);
   }
+  // Only dependency discovery skips node_modules (installed packages); a mainRoots entry there stays selected.
   const select = (dir, rel, manifest) => {
     const p = real(path.resolve(dir, rel));
-    if (p && manifestPath(path.join(p, manifest))) selected.add(p);
+    if (p && !path.relative(c.repo, p).split(path.sep).includes('node_modules') && manifestPath(path.join(p, manifest))) selected.add(p);
   };
   // An undecodable local path can name any module in the repo. Follow the normal directory exclusions.
   let scannedGo = false;
@@ -143,15 +144,18 @@ function inputFiles(c, t) {
       if (child !== c.root && !c.config.exclude.some(pattern => glob(pattern).test(path.relative(c.repo,child).split(path.sep).join('/')))) selectGoModules(child);
     }
   }
+  const parsed = new Set();
   function goDirs(dir, name) {
+    const file = path.join(dir, name);
+    if (parsed.has(file)) return; parsed.add(file);
     let block;
-    for (const line of manifestText(path.join(dir, name)).split('\n')) {
-      const tokens = line.match(/"(?:\\[^\n]|[^"\\])*(?:"|\\?$)|`[^`]*(?:`|$)|\/\/.*|[()]|(?:[^\s()"/`]|\/(?!\/))+/gu) || [];
+    for (const line of manifestText(file).split('\n')) {
+      const tokens = line.match(/"(?:\\[^\n]|[^"\\])*(?:"|\\?$)|`[^`]*(?:`|$)|\/\/[^\n]*|[()]|(?:[^\s()"/`]|\/(?!\/))+/gu) || [];
       if (tokens.at(-1)?.startsWith('//')) tokens.pop();
       if (!tokens.length) continue;
       if (tokens[0] === ')') { block = undefined; continue; }
       const directive = block || tokens.shift();
-      if (tokens[0] === '(') { block = directive; continue; }
+      if (tokens[0] === '(') { block = tokens[1] === ')' ? undefined : directive; continue; }
       const value = directive === 'use' ? tokens[0] : directive === 'replace' && tokens.at(-2) === '=>' && tokens.at(-1);
       if (value) {
         const rel = goPath(value);

@@ -81,7 +81,16 @@ test('classpath stamp hashes a project JAR reached through a directory alias', t
   assert.ok(first); assert.notEqual(stamp('def'),first);
 });
 
-test('Go selects compact directives, quoted paths and modules reachable through undecodable paths', t => {
+test('classpath stamp hashes a project JAR reached through a case alias of the repo (skipped on a case-sensitive filesystem)', t => {
+  const { c, put } = fixture(t), upper = path.join(path.dirname(c.repo),path.basename(c.repo).toUpperCase()), time = new Date(1700000000000);
+  if (!fs.existsSync(upper)) return t.skip('case-sensitive filesystem');
+  const file = path.join(upper,'build/lib.jar');
+  const stamp = text => { put('build/lib.jar',text); fs.utimesSync(file,time,time); return m.runners().classpathStamp(c.repo,[file]); };
+  const first = stamp('abc');
+  assert.ok(first); assert.notEqual(stamp('def'),first);
+});
+
+test('Go selects compact directives, directives after an empty block, quoted paths and modules reachable through undecodable paths', t => {
   const { c, put } = fixture(t);
   put('app/x.go',''); put('a space/go.mod','module dep'); put('a space/dep.go','');
   for (const [file,line] of [
@@ -94,6 +103,8 @@ test('Go selects compact directives, quoted paths and modules reachable through 
     ['go.work',String.raw`use "./a\U00000020space"`],
     ['go.work',String.raw`use "./bad\qescape"`],
     ['go.work','use "unterminated\\'],
+    ['go.work','use ()\nuse "./a space"'],
+    ['app/go.mod','replace ()\nreplace a => "../a space"'],
   ]) {
     put('go.work','use ./app\n'); put('app/go.mod','module app\n');
     fs.appendFileSync(path.join(c.repo,file),line.replaceAll('\n','\r\n')+'\r\n');
@@ -145,7 +156,7 @@ test('the manifest selector and Fingerprint read no manifest linked outside the 
 
 test('Go manifest comments select no module and long runs of blank lines take bounded time', t => {
   const { c, put } = fixture(t);
-  put('app/x.go',''); put('app/go.mod','module app\n// replace old => ../other\n');
+  put('app/x.go',''); put('app/go.mod','module app\n// replace old => ../other\nreplace (\n // legacy\u2028old => ../other\n)\n');
   put('other/go.mod','module other'); put('other/x.go','');
   put('go.work','go 1.26\n'+'\n'.repeat(32000)+'// comment\nuse ./app // replace old => ./other\n');
   const start = performance.now(), inputs = inputFiles(c,{ language:'go', file:'app/x.go' });
@@ -193,6 +204,23 @@ test('TypeScript inputs follow local package links, parent runner config and rel
   const files = inputFiles(c,{ language:'typescript', file:'app/x.ts' });
   for (const f of ['rates/index.ts','jest.config.cjs','vitest.config.ts','vite.config.js','configs/build.json','configs/root.json','configs/test.json'])
     assert.ok(files.includes(f),f);
+});
+
+test('a mainRoots directory inside node_modules stays in the Fingerprint inputs', t => {
+  const { c, put } = fixture(t);
+  put('node_modules/rates/android/acme/Rates.java','');
+  const files = inputFiles({ ...c, config:{ ...c.config, mainRoots:['node_modules/rates/android'] } },{ language:'java', file:'src/test/java/acme/FooTest.java' });
+  assert.ok(files.includes('node_modules/rates/android/acme/Rates.java'));
+});
+
+test('a Go selection reads each workspace file once', t => {
+  const { c, put } = fixture(t), mods = ['m0','m1','m2','m3'], work = path.join(c.repo,'go.work'), read = fs.readFileSync;
+  for (const mod of mods) put(mod+'/go.mod','module '+mod);
+  put('m0/x.go',''); put('go.work','use (\n'+mods.map(mod => ' ./'+mod).join('\n')+'\n)\n');
+  let reads = 0;
+  t.mock.method(fs,'readFileSync',function(file,...args) { if (file === work) reads++; return read.call(this,file,...args); });
+  assert.ok(inputFiles(c,{ language:'go', file:'m0/x.go' }).includes('m3/go.mod'));
+  assert.equal(reads,1);
 });
 
 test('Cargo includes unused local workspace dependency paths in the Fingerprint', t => {

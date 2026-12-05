@@ -34,9 +34,9 @@ Measured on macOS with the fixture dependencies installed.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 5 | 5 hold | 46.5 s |
-| Full | 20 | 18 hold, 2 known gaps | 191.6 s |
-| Mutants | 9 | 9 reproducible mismatches across 7 mutants | 77.6 s |
+| Default | 5 | 5 hold | 40.7 s |
+| Full | 21 | 19 hold, 2 known gaps (18 hold, 1 skipped on a case-sensitive filesystem) | 178.5 s |
+| Mutants | 10 | 10 reproducible mismatches across 8 mutants (M8 skipped on a case-sensitive filesystem) | 76.6 s |
 | Anchors | 7 citations | All resolve | <1 s |
 
 ## Rows
@@ -54,6 +54,7 @@ It receives the same final file edits and deletions. The comparison selects the 
 | build-file | Maven | Add a local JAR dependency to the POM. Its marker disables the assertions and the clean score must drop. |
 | project-jar | Gradle multi-module | Rebuild a dependency JAR with another method, equal size and equal mtime. Restore the source and rerun. |
 | aliased-project-jar | Gradle multi-module | Load the rebuilt JAR through a directory alias outside the repo. Its contents determine whether the test runs its assertions. |
+| case-aliased-project-jar | Gradle multi-module | Repeat aliased-project-jar with an alias to the repo path in other letter case. A case-sensitive filesystem gives SKIPPED. |
 | build output written during a run | Gradle multi-module | Replace the JAR after validation. Compare the racing run and a forced rerun with clean builds. |
 | linked-class, linked-directory | Maven | Run build-undo with the class file or its enclosing directory linked to the agent build output. |
 | undo-keep-mtime | Maven | Repeat build-undo with the original source mtime. |
@@ -78,6 +79,7 @@ A missing or duplicated edit marker fails with STALE MUTANT.
 | M5 | Stamp project JARs by mtime and size. | Gradle/project-jar reports the removed method. The aliased JAR gives a false pass. |
 | M6 | Ignore the build-file hash. | Maven/build-file keeps the old classpath and its kills. |
 | M7 | Reuse two incomplete classpath stamps. | Maven/linked-directory reports survivors in the deleted method. |
+| M8 | Resolve the JAR and repo paths with the realpath that keeps the given letter case. | Gradle/case-aliased-project-jar gives a false pass. |
 
 ## Known gaps
 

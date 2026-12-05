@@ -58,9 +58,9 @@ Default controls use go-module and ts-vitest. Full mode adds java-maven, java-gr
 - The Fingerprint hashes the selected files in mutagate.mjs#fingerprint. The matrix checks omission of file contents.
 - The Go rows exercise runners.cjs#goRunner with gomutants. They cover compact workspace and module blocks and a workspace replacement with an escaped path. The Cargo rows exercise runners.cjs#cargoRunner with a path dependency inside the workspace.
 - The TypeScript rows exercise runners.cjs#stryker with Vitest or Jest. The linked package resolves through node_modules to a source directory inside the repo.
-- The checker preserves manifests and settings scripts, .mutagate, symlinks, installed dependencies and build directories. Blanking preserves directory entries.
+- The checker keeps go.mod, Cargo.toml, package.json, pom.xml, pyproject.toml, build.gradle, build.gradle.kts, settings.gradle, settings.gradle.kts, *.csproj and *.fsproj, also when they are not inputs. It also keeps .mutagate, symlinks, installed dependencies and build directories. Blanking preserves directory entries.
 - The selector includes unused Cargo workspace dependency paths and all supported root Jest, Vitest and Vite configs. An edit there can cause an extra run.
-- The matrix cannot detect manifest-only gaps, over-inclusion, edits outside the repo, or changes to environment variables and toolchains.
+- The matrix cannot detect the omission of a kept file, over-inclusion, edits outside the repo, or changes to environment variables and toolchains. go.work is not kept, so the matrix detects its omission (M1).
 - Yarn PnP, arbitrary config imports, package-based tsconfig inheritance, other manifest syntax and unused workspace members are outside the matrix.
 - Gradle type-safe project accessors and included builds, Maven parent relativePath and nested aggregators, and relative imports across project boundaries remain unverified.
 

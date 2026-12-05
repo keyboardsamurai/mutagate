@@ -102,19 +102,20 @@ const pitTargets = (c, t) => [t.target, t.language === 'kotlin' && t.file.endsWi
   readOrEmpty(path.join(c.repo, t.file)))].filter(Boolean).flatMap(x => [x, x + '$*']).join(',');
 const pitRaw = (out, xml) => /Created 0 mutation test units/.test(out) ? [] : parsePitXML(read(xml));
 // A missing optional classpath root is normal for Gradle. A partial directory walk cannot authorize reuse.
+// The native realpath gives the on-disk case, so a JAR reached through a case alias of the repo is a project JAR.
 function classpathStamp(repo, paths) {
   function entry(file, root) {
     const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
     if (!stat) return [file, null];
     const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
     if (target.isFile()) {
-      const resolved = root && fs.realpathSync(file);
+      const resolved = root && fs.realpathSync.native(file);
       return resolved && !resolved.startsWith(repo) ? [file, resolved, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
     }
     if (!stat.isDirectory()) throw Error('incomplete classpath');
     return [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false))];
   }
-  try { repo = path.join(fs.realpathSync(repo), path.sep); return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
+  try { repo = path.join(fs.realpathSync.native(repo), path.sep); return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
   catch { return undefined; }
 }
 async function pit(c, t, dir, opts) {
