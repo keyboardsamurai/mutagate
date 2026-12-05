@@ -30,7 +30,7 @@ Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TO
 
 The configurations say what goes wrong besides the order of steps. `kill`: a signal ends up to two processes at any step (a hook timeout). `sleep`: the system sleeps once for over 60 s. `sleepKill`: one kill and one sleep. `freeze`: one process stops once for over 60 s while the others run (SIGSTOP, a paused VM). `mixed`: one kill, one sleep and one freeze. `kill4`: `kill` with four processes. A row that ends in `Short` (`sleepShort`, `sleepKillShort`, `freezeShort`, `mixedShort`) gives process 1 a short budget: the prune (0), a runner lock wait near the run deadline, or `runTarget` with little budget left.
 
-Baseline at the sync commit `25e9a95` (exit 0):
+Baseline at the sync commit `4145bef` (exit 0):
 
 ```
 kill           OneHolder             holds   ok
@@ -80,11 +80,11 @@ Accepted, not fixed:
 
 `freeze OneHolder` is broken by design: the frozen holder loses its lock and does not know (ADR-0023, Consequences). It is listed as the ceiling, not as a finding.
 
-## Coverage at sync commit `25e9a95`
+## Coverage at sync commit `4145bef`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `25e9a95`, scripts/mutagate.mjs | Model |
+| Code at `4145bef`, scripts/mutagate.mjs | Model |
 | --- | --- |
 | `json` mutagate.mjs#json, `cacheJson` mutagate.mjs#cacheJson, `state` mutagate.mjs#state | `ReadState`: one read of the state file |
 | `atomic` mutagate.mjs#atomic | `WriteState`: the rename (mutagate.mjs#atomic:"fs.renameSync(tmp, p)") is the step |
