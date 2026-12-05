@@ -244,7 +244,7 @@ export function extractPaths(p) {
     for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
-const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
+const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'outcome.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
 export function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs');
   return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, c.config, files.map(f => [f, fileDigest(path.join(c.repo,f))])])); }
 // The stat keys of every file that fingerprint hashes (inputs.cjs stamp); only runTarget takes them, never a plain hook call.
@@ -323,45 +323,6 @@ export async function register(c, test, explicit) {
   });
   return r;
 }
-export function junkRule(m, rules, source = '') {
-  const { dataClassRule, continuationRule } = runtimeRequire('./kotlin-source.cjs');
-  const generated = dataClassRule(m, source) || continuationRule(m, source);
-  if (generated) return generated;
-  return m.file.endsWith('.kt') ? rules.find(r => Object.entries(r.match).length && Object.entries(r.match).every(([k, v]) =>
-    new RegExp(v).test(m[k] || ''))) : undefined;
-}
-const MUTATORS = [
-  // cargo-mutants: parseCargo names a mutator by its genre and the original operator, cargo-mutants:BinaryOperator(>=)
-  [/ConditionalsBoundary|CONDITIONALS_BOUNDARY|EqualityOperator|Equality mutation|cargo-mutants:BinaryOperator\([<>]=?\)/, 'boundary', 'comparison boundary changed and no test noticed'],
-  [/NegateConditionals|RemoveConditional|NEGATE_CONDITIONALS|ConditionalExpression|BooleanLiteral|CONDITIONALS_NEGATION|INVERT_LOGICAL|REMOVE_LOGICAL_NOT|INVERT_LOOP_?CTRL|LOOP_CONDITION|RANGE_BREAK|EXPRESSION_REMOVE|Boolean mutation|Logical mutation|Negate expression|LogicalNotExpression|Conditional \(|cargo-mutants:(?:BinaryOperator\((?:==|!=|&&|\|\|)\)|UnaryOperator\(!\)|MatchArm)/, 'conditional', 'condition changed and no test noticed'],
-  [/Return|RETURNS|RETURN_VALS|RETURN_|cargo-mutants:FnValue/, 'return', 'return value replaced and no test noticed'],
-  [/Math|MATH|ArithmeticOperator|ARITHMETIC_BASE|INVERT_BITWISE|INVERT_BW|INVERT_ASSIGNMENTS|REMOVE_SELF_ASSIGNMENTS|Arithmetic mutation|Bitwise mutation|AssignmentExpression to|cargo-mutants:BinaryOperator/, 'math', 'arithmetic changed and no test noticed'],
-  [/Increments|INCREMENTS|UpdateOperator|INCREMENT_DECREMENT|INTEGER_(?:IN|DE)CREMENT|FLOAT_(?:IN|DE)CREMENT|IncrementExpression|DecrementExpression/, 'increment', 'increment changed and no test noticed'],
-  [/ERRORF_WRAP/, 'error-wrap', 'error wrapping (%w) dropped and no test noticed'],
-  [/VoidMethodCall|VOID_METHOD_CALLS|BlockStatement|STATEMENT_REMOVE|BRANCH_|Statement mutation|Block removal/, 'void-call', 'call or block removed and no test noticed'],
-  [/InvertNeg|INVERT_NEGS|UnaryOperator|INVERT_NEGATIVES|UnaryMinusExpression|UnaryPlusExpression/, 'negation', 'numeric sign changed and no test noticed']
-];
-export function plainMutation(m, c) {
-  if (m.status === 'NO_COVERAGE') return 'line was not covered by the scoped tests';
-  const source = safePath(c.repo, m.file),
-    line = source ? readOrEmpty(source).split('\n')[m.line - 1] || '' : '';
-  if (/ConditionalsBoundary|CONDITIONALS_BOUNDARY/.test(m.mutator)) {
-    const operators = line.match(/>=|<=|(?<![=>])>(?![=>])|(?<![=<])<(?![=<])/g) || [];
-    if (operators.length === 1) return `${operators[0]} became ${{'>=':'>','<=':'<','>':'>=','<':'<='}[operators[0]]} and no test noticed`;
-  }
-  // cargo-mutants names the change: "replace >= with < in f", "replace f -> u32 with 0", "delete ! in f", "delete match arm 0 in f".
-  if (m.mutator.startsWith('cargo-mutants:')) { const [, fn, value] = m.description.match(/^replace (.+?) -> .* with (.+)$/s) || [], [, old, next] = m.description.match(/^replace (.+?) with (.+?) in .+$/s) || [], gone = m.description.match(/^delete (.+?)(?: in .+)?$/s)?.[1];
-    if (fn) return `${fn} returned ${value} and no test noticed`; if (old) return `${old} became ${next} and no test noticed`; if (gone) return `${gone} deleted and no test noticed`; }
-  if (m.mutator.startsWith('mutmut:')) { const edits = m.description.split('; '),
-      old = edits.find(x => x.startsWith('-')),
-      next = edits.find(x => x.startsWith('+')); if (old && next) return `${old.slice(1).trim()} became ${next.slice(1).trim()} and no test noticed`; }
-  // Mutation-testing-elements columns are 1-based and end-exclusive; gomutants counts bytes, Stryker UTF-16 units, so ASCII lines only.
-  // Padded replacements such as gomutants RANGE_BREAK " break;" are insertions, not substitutions.
-  try { const [loc, next] = JSON.parse(m.mutation_key), old = line.slice(loc.start.column - 1, loc.end.column - 1).trim();
-    if (loc.start.line === m.line && loc.end.line === m.line && typeof next === 'string' && !/^\s|\s$|[\n\r]/.test(next) && !/[^\x00-\x7f]/.test(line) && old && old.length <= 60 && next.length <= 60) return `${old} became ${next} and no test noticed`; } catch {}
-  const mapped = MUTATORS.find(x => x[0].test(m.mutator));
-  return mapped?.[2] || m.description || `${m.mutator} changed and no test noticed`;
-}
 const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 // [start, count] of each hunk of a --unified=0 diff, on the new side; count 0: lines were removed after line start (0: at the top).
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
@@ -372,15 +333,10 @@ const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.s
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
-// Rust: the fn line of the function has pub, not pub(crate) (its span starts at its doc comments and attributes); a trait impl method is as
-// public as its trait; a mutant outside a function (a const) reads its own line.
-export const rustPublic = (m, lines) => m.method.startsWith('<impl ') && m.method.includes(' for ') ||
-  /\bpub\b(?!\s*\()/.test(m.fn_line ? lines.slice(m.fn_line - 1, m.line).find(l => /\bfn\b/.test(l) && !/^\s*(?:\/\/|#)/.test(l)) || '' : lines[m.line - 1] || '');
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
 export function normalize(raw, c, t, meta = {}) {
-  const rules = JSON.parse(read(path.join(ROOT, 'references/kotlin-junk.yaml')));
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
   if (invalid) waivers = []; // an invalid file adds no waivers; it must not turn the gate off
@@ -396,12 +352,12 @@ export function normalize(raw, c, t, meta = {}) {
   for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
   const survivors = [],
     ids = new Set();
-  for (const m of mutants) {
+  // classify (outcome.cjs, ADR-0029) set short, severity, plain, public and the junk rule at run time; a mutant without them gets defaults.
+  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, ...m } of mutants) {
     if (m.ignored) continue;
     const id = hash(`${m.file}:${m.line}:${m.mutator}:${m.method}:${m.mutation_key||''}`);
     ids.add(id);
-    const rule = meta.kotlinTier === 'A' ? null : junkRule(m, rules, readOrEmpty(safePath(c.repo, m.file) || ''));
-    if (rule) { filtered.push({ ...m, id, rule: rule.id }); continue; }
+    if (rule) { filtered.push({ ...m, id, rule }); continue; }
     if (!['KILLED', 'TIMED_OUT', 'SURVIVED', 'NO_COVERAGE'].includes(m.status)) { error_mutants++; continue; }
     const isWaived = waivers.some(w => w.id === id && w.target === t.target && w.reason?.trim());
     if (isWaived) { waived++; continue; }
@@ -410,14 +366,7 @@ export function normalize(raw, c, t, meta = {}) {
     if (['KILLED', 'TIMED_OUT'].includes(m.status)) { killed++; continue; }
     if (m.status === 'NO_COVERAGE' && !c.config.countNoCoverage) continue;
     survived++;
-    const rank = MUTATORS.findIndex(x => x[0].test(m.mutator)),
-      mapped = MUTATORS[rank];
-    survivors.push({
-      ...m, id, plain: clean(plainMutation(m, c)),
-      public: m.public ?? (t.language === 'rust' ? rustPublic(m, readOrEmpty(path.join(c.repo, t.file)).split('\n')) : t.language === 'python' ? !m.method.startsWith('_') : /\bpublic\b|\bexport\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[ m.line - 1] || '') || t.language === 'kotlin' && !/\bprivate\b|\bprotected\b|\binternal\b/.test(readOrEmpty(path.join(c.repo, t.file)).split('\n')[m .line - 1] || '')),
-      severity: rank < 0 ? 99 : rank, short: m.status === 'NO_COVERAGE' ? 'no coverage' : mapped?.[1] || 'mutation', in_diff: lines.has(m .line),
-      waived: false
-    });
+    survivors.push({ ...m, id, plain: clean(plain ?? (m.description || `${m.mutator} changed and no test noticed`)), public: open, severity, short, in_diff: lines.has(m.line), waived: false });
   }
   survivors.sort((a, b) => Number(b.in_diff) - Number(a.in_diff) || Number(b.public || false) - Number(a.public || false) || a.severity - b.severity || a.line -
     b.line);
@@ -514,17 +463,16 @@ export async function runTarget(c, key, runner) {
         if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
         const run = runner ||
           runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
-        const produced =
-          await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts); // Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
+        const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0029); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
         result = normalize(produced.raw, c, t, {
           started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
         });
         result.raw = produced.raw;
       } catch (e) {
-        const killed = /SIGKILL|budget exceeded/.test(e.message), clipped = (c.budgetSec ?? c.config.runBudgetSec) < c.config.runBudgetSec || c.deadline - start < c.config.runBudgetSec * 1000;
+        const killed = e.kind === 'budget', clipped = (c.budgetSec ?? c.config.runBudgetSec) < c.config.runBudgetSec || c.deadline - start < c.config.runBudgetSec * 1000;
         if (killed && clipped) { await updateState(c, s => { const t = s.targets[key]; if (t) { t.resultGeneration = null; t.lastRunMs = Math.max(Date.now() - start, t.lastRunMs || 0); } }); trace(c, 'Result', { target: t.target, decision: 'killed', error: e.message }); if (process.env.MUTAGATE_DEBUG !== '1') fs.rmSync(dir, { recursive: true, force: true }); return null; }
         if (killed) e.message = `mutation run exceeded runBudgetSec (${c.config.runBudgetSec}s); raise runBudgetSec or split the test`;
-        const kind = e.unscored || e.deleted || killed ? 'unscored' : 'error', cause = kind === 'error' && !e.scopedCopy && !e.infra && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(state(c).edited || []))], log, f => isTest(f, c.config), { languages: c.config.languages, located: e.located });
+        const kind = e.kind === 'unscored' || e.deleted || killed ? 'unscored' : 'error', cause = kind === 'error' && e.kind !== 'infra' && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(state(c).edited || []))], log, f => isTest(f, c.config), { languages: c.config.languages, located: e.located, quoted: e.quoted });
         result = {
           schema: 1, target: t.target, language: t.language,
           runner: e.runner || languages.byId(t.language)?.resultRunner, tests: t.testNames,

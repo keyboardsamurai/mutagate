@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
+const norm = (raw, c, t, meta = {}) => m.normalize(outcome.classify({ raw, kotlinTier: meta.kotlinTier }, t, c.repo).raw, c, t, meta);
 import { inputFiles } from '../scripts/inputs.cjs';
 
 function fixture(t) {
@@ -57,7 +59,7 @@ test('Go build and test outputs are not fingerprint inputs', t => {
 test('ignored MTE mutants do not count as infrastructure errors or alter scores', t => {
   const { c, put } = fixture(t); put('Foo.cs', 'class Foo {}');
   const raw = m.runners().parseMutationTestingElements({ files: { 'Foo.cs': { mutants: ['Killed', 'Ignored', 'CompileError'].map((status, i) => ({ status, mutatorName: 'String mutation', location: { start: { line: i + 1, column: 1 } } })) } } }, c.repo);
-  const result = m.normalize(raw, c, { file: 'Foo.cs', target: 'Foo.cs', language: 'csharp' });
+  const result = norm(raw, c, { file: 'Foo.cs', target: 'Foo.cs', language: 'csharp' });
   assert.equal(result.error_mutants, 1); assert.equal(result.score, 1); assert.equal(result.killed, 1);
 });
 

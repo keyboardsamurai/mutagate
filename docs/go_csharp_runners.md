@@ -140,7 +140,7 @@ async function tool(c, name, install) {
 ```
 Install specs: gomutants `{ exe: 'go', args: ['install', TOOLS.gomutants], env: { GOBIN: <tools dir> }, hint: 'go install ' + TOOLS.gomutants }`; gremlins same shape; dotnet-stryker `{ exe: 'dotnet', args: ['tool', 'install', 'dotnet-stryker', '--tool-path', <tools dir>, '--version', TOOLS['dotnet-stryker']], env: { DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' } }`. Add `'tools'` to the `owned` list in `inputs.cjs` so a cache root inside the repo is never fingerprinted.
 
-4.9 **MUTATORS** (L328): extend the regexes so new tool names get a `short` label and playbook mapping. Order matters (first match wins), keep `Negate expression` in the conditional row.
+4.9 **MUTATORS** (`scripts/outcome.cjs`, ADR-0029): extend the regexes so new tool names get a `short` label and playbook mapping. Order matters (first match wins), keep `Negate expression` in the conditional row.
 ```js
 [/ConditionalsBoundary|CONDITIONALS_BOUNDARY|EqualityOperator|Equality mutation/, 'boundary', ...],
 [/NegateConditionals|RemoveConditional|NEGATE_CONDITIONALS|ConditionalExpression|BooleanLiteral|CONDITIONALS_NEGATION|INVERT_LOGICAL|REMOVE_LOGICAL_NOT|BRANCH_|LOOP_CONDITION|RANGE_BREAK|Boolean mutation|Logical mutation|Negate expression|Conditional \(/, 'conditional', ...],

@@ -78,12 +78,12 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     for the Target it covers; `fingerprint` invalidates stale results.
     `language` gives a file its Language profile id, or `undefined` (ADR-0025).
   - Each language has a runner in `scripts/runners.cjs`: `pit` (Java and
-    Kotlin), `stryker`, `python`, `goRunner`, `dotnetRunner` and `cargoRunner`; the profile
-    `runner` field names it for `runTarget`. The `runners()` accessor loads it
-    lazily and injects the engine helpers it needs; tests reach runner symbols
+    Kotlin), `stryker`, `python`, `goRunner`, `dotnetRunner`, `cargoRunner`; the profile
+    `runner` field names it. The `runners()` accessor loads it
+    lazily and injects the engine helpers; tests reach runner symbols
     through `m.runners().x`.
-  - `normalize` converts runner output into the shared result shape, and
-    `report` turns that result into survivor text.
+  - `runTarget` passes each Runner outcome through `classify` (ADR-0029);
+    `normalize` turns it into the Result, and `report` into survivor text.
   - `verdict` gives the Target verdict (pending, retry or the final Result
     status, its obligation and exit code) to `gate`, `run --sync`, `status`,
     the worker and the async hook; `exitCode` folds the codes for `gate` and
@@ -130,7 +130,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   profile except Copilot; `copilot.cjs` exports the Copilot `profile`. Method
   and field names: the ADR.
 - `mutagate.mjs` loads its CommonJS helpers lazily through `runtimeRequire` to
-  keep hook latency low. One line per helper: what it owns, its symbols, its ADR.
+  keep hook latency low. Per helper: what it owns, its symbols, its ADR.
   `languages.cjs`, loaded on every call (no I/O, no `require` at load): one
   Language profile per language and the disk-free Target resolution (`PROFILES`,
   `language`, `watched`, `profile`, `byId`, `matches`, `inline`, `isTest`, `resolve`,
@@ -141,7 +141,8 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   filter, rules in `references/kotlin-junk.yaml`. `glob.cjs`: globs, compiled
   once per process. `mutmut-bridge.cjs`: the mutmut config and result bridge per
   mutmut version (2, 3.0 to 3.5, 3.6+). `errors.cjs`: `agentCause` and
-  `gateAdvice` (ADR-0002, ADR-0005, ADR-0012). `dotnet.cjs`: the `.csproj` of a
+  `gateAdvice` (ADR-0002, ADR-0005, ADR-0012). `outcome.cjs`: `fail`, `classify`,
+  `MUTATORS`, `plainMutation`, `isPublic`, `rustPublic`, `junkRule` (ADR-0029). `dotnet.cjs`: the `.csproj` of a
   file, the Stryker.NET test filter, the per-project lock list, the test-project
   check and the scoped scratch copy (ADR-0001). `runners.cjs`: the mutation tools
   (the runners, `command`, `tool`, `TOOLS`, `jars`, `parseCargo`); `command` runs
@@ -165,13 +166,12 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   - `survivor-playbook.md` is written for agents.
 - Each runner fixture `test/fixtures/<name>/` has an `expected.json` with the
   test path, weak and strong score ranges, and required survivor methods. Its
-  `variants/<Stem>.weak|strong.<ext>` files are swapped in over the test. The
+  `variants/<Stem>.weak|strong.<ext>` files replace the test. The
   integration test copies the fixture to a scratch repo and asserts that build
   files are unchanged.
 - `test/scratch.mjs` makes the scratch repo for the integration, driver,
   clipped and performance scripts: `copyRepo` (the live eval copy), the variant
-  swap, a temp cache root whose `jars/` and `tools/` link to the real cache
-  root, one CLI call, and `scrubEnv`, which removes the inherited harness,
+  swap, a temp cache root linked to the real `jars/` and `tools/`, one CLI call, and `scrubEnv`, which removes the inherited harness,
   `MUTAGATE_*` and token vars. `test/installer.mjs` and the eval `agentEnv` use
   `scrubEnv` too; `test/corpus/generate.mjs` uses `copyRepo`.
 - `test/eval/` is the live eval suite, not part of the skill package. Spec:

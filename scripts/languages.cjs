@@ -11,6 +11,7 @@
 //   runner         the Runner: the name of its function in runners.cjs
 //   resultRunner   the `runner` value of its Results (references/result-schema.json)
 //   baselineRed    Runner output lines that report a red baseline (errors.cjs)
+//   warnings       optional: Runner output lines that are warnings, never a cause (errors.cjs)
 //   module         optional: the exact file names that mark a module root (moduleRoot)
 //   moduleSuffix   optional: a file name suffix that marks a module root
 //   support        optional: matches test support files, never registered as runnable tests
@@ -74,7 +75,7 @@ const jvm = {
 
 const PROFILES = {
   java: { ...jvm, extensions: ['.java'] },
-  kotlin: { ...jvm, extensions: ['.kt'] },
+  kotlin: { ...jvm, extensions: ['.kt'], warnings: [/^w: /i] }, // warnings: kotlinc
   python: {
     extensions: ['.py'],
     tests: ['**/test_*.py', '**/*_test.py', '**/tests/**/*.py'],

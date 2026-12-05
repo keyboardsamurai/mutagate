@@ -10,6 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
+const norm = (raw, c, t, meta = {}) => m.normalize(outcome.classify({ raw, kotlinTier: meta.kotlinTier }, t, c.repo).raw, c, t, meta);
 import doctor from '../scripts/doctor.cjs';
 import {scrubEnv} from './scratch.mjs';
 const root=path.resolve(import.meta.dirname,'..'),posix=process.platform!=='win32',read=f=>fs.readFileSync(path.join(root,f),'utf8');
@@ -186,10 +188,10 @@ test('result format: schema 1 with the pinned required fields and enums',()=>{
  assert.equal(crypto.createHash('sha256').update(read('references/result-schema.json').replaceAll('\r\n','\n')).digest('hex'),RESULT_SHA256,'a change of the result schema');
 });
 test('result format: normalize gives schema 1, the pinned fields and Survivor ids; a waiver applies only with its id, its target and a reason',t=>{
- const {repo,c}=java(t),target=m.resolveTargets(c,TEST).targets[0],r=m.normalize(RAW,c,target);
+ const {repo,c}=java(t),target=m.resolveTargets(c,TEST).targets[0],r=norm(RAW,c,target);
  assert.deepEqual([r.schema,RESULT.required.filter(k=>!(k in r)),RESULT.survivor.filter(k=>!(k in r.survivors[0])),RESULT.status.includes(r.status),RESULT.language.includes(r.language),RESULT.runner.includes(r.runner)],[1,[],[],true,true,true]);
- assert.deepEqual([r.survivors[0].id,m.normalize([{...RAW[0],mutation_key:'k'}],c,target).survivors[0].id],[ID,ID_KEY],'a Survivor id: file, line, mutator, method and mutation key');
- const waived=w=>{put(path.join(repo,'.mutagate/waivers.json'),JSON.stringify({schema:1,waivers:[{id:ID,target:'acme.Foo',reason:'equivalent',by:'me',at:'2026-12-04T00:00:00.000Z',...w}]}));return m.normalize(RAW,c,target).waived;};
+ assert.deepEqual([r.survivors[0].id,norm([{...RAW[0],mutation_key:'k'}],c,target).survivors[0].id],[ID,ID_KEY],'a Survivor id: file, line, mutator, method and mutation key');
+ const waived=w=>{put(path.join(repo,'.mutagate/waivers.json'),JSON.stringify({schema:1,waivers:[{id:ID,target:'acme.Foo',reason:'equivalent',by:'me',at:'2026-12-04T00:00:00.000Z',...w}]}));return norm(RAW,c,target).waived;};
  assert.deepEqual([waived({}),waived({target:'one.Foo'}),waived({reason:' '}),waived({id:ID_KEY})],[1,0,0,0]);
 });
 test('install writes the pinned file for each harness and scope, and nothing else in the repo or the home dir',t=>{

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
 import {scrubEnv,recordedPayload} from './scratch.mjs';
 const root=path.resolve(import.meta.dirname,'..'),CLOUD=path.join(root,'test/payloads/copilot/cloud'),CLOUD_ENV=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(CLOUD,'env.json'),'utf8')).names.filter(k=>k.startsWith('COPILOT_AGENT_')).map(k=>[k,'1']));// the cloud hook env names of spike S16
 for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])for(const harness of ['claude','codex','opencode','pi'])test(executable+' '+harness+' golden hook corpus',async t=>{
@@ -73,7 +74,7 @@ test('size limits and Kotlin labeled-corpus precision',()=>{
  const arch=fs.readFileSync(path.join(root,'AGENTS.md'),'utf8').split('\n## Architecture\n')[1].split('\n## ')[0];assert.ok(arch.split(/\s+/).filter(Boolean).length<1100,'AGENTS.md Architecture is a code map; ADR text lives in docs/adr/');
  const base=path.join(root,'test/fixtures/kotlin-gradle');
  const rules=JSON.parse(fs.readFileSync(path.join(root,'references/kotlin-junk.yaml'))),data=JSON.parse(fs.readFileSync(path.join(base,'labeled-mutants.json'))),corpus=data.mutants;
- const classify=x=>m.junkRule(x,rules,fs.readFileSync(path.join(base,'src/main/kotlin/acme',x.file),'utf8'));
+ const classify=x=>outcome.junkRule(x,rules,fs.readFileSync(path.join(base,'src/main/kotlin/acme',x.file),'utf8'));
  const flagged=corpus.filter(classify),real=corpus.filter(x=>x.label==='real');
  assert.ok(corpus.length>=100);assert.ok(flagged.length>=30);assert.ok(real.length>=25);
  for(const pattern of ['data-class','default-argument','when-mapping','coroutine','inline','lateinit','source-logic'])assert.ok(corpus.some(x=>x.pattern===pattern),pattern);

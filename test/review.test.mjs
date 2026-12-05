@@ -6,6 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
+const norm = (raw, c, t, meta = {}) => m.normalize(outcome.classify({ raw, kotlinTier: meta.kotlinTier }, t, c.repo).raw, c, t, meta);
 import { dataClassRule } from '../scripts/kotlin-source.cjs';
 import { inputFiles } from '../scripts/inputs.cjs';
 const cli = path.resolve(import.meta.dirname, '../scripts/mutagate.mjs');
@@ -93,7 +95,7 @@ test('waived timeouts and uncovered mutants do not inflate eligible counters', t
   put('.mutagate/waivers.json', JSON.stringify({ schema: 1, waivers: raw.map(x => ({
     id: m.hash(`${target.file}:${x.line}:${x.mutator}:${x.method}:`), target: target.target, reason: 'reviewed equivalent'
   })) }));
-  const result = m.normalize(raw, c, target);
+  const result = norm(raw, c, target);
   assert.equal(result.waived, 2);
   assert.equal(result.no_coverage, 0);
   assert.equal(result.timed_out, 0);

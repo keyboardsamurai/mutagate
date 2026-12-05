@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
 import languages from '../scripts/languages.cjs';
 import errors from '../scripts/errors.cjs';
 import {glob} from '../scripts/glob.cjs';
@@ -133,7 +134,7 @@ test('the engine and errors.cjs read file extensions from the Language profiles'
       written.push(f);
       // A failing Runner line that names a test path with this extension is agent-caused.
       const line = `x failed (1): /tmp/r/test/zz${e}:3: error`;
-      assert.equal(errors.agentCause(line, [], undefined, f => f === '/tmp/r/test/zz' + e, all), line, e);
+      assert.equal(errors.agentCause(line, [], undefined, f => f === '/tmp/r/test/zz' + e, {...all, quoted: true}), line, e);
     }
     const one = fixture(t, all);
     one.put('src/zz' + p.extensions[0], 'x');
@@ -517,7 +518,7 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     'testOnly, all lines': s => languages.testOnly(s, [[1, s.split('\n').length]]), ownTests: s => languages.ownTests('src/a.rs', s),
     strip: s => { const st = {d: 0}; for (const l of s.split('\n')) languages.strip(l, st); return languages.strip(s, {d: 0}); }, mods: s => languages.mods('src/a.rs', s),
     'stem of src/tests.rs': s => rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => s), named: s => languages.named('tests/' + s + '.rs', 'src/' + s + '.rs'),
-    rustPublic: s => { const l = s.split('\n'); return m.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
+    rustPublic: s => { const l = s.split('\n'); return outcome.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
     cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage,
     // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
     pkg: languages.pkg, importsOf: languages.importsOf, goTests
@@ -729,7 +730,7 @@ test('G6: an explicit Target for a file with inline tests removes its Registrati
   const {c: d, put: p2} = rustRepo(t);
   p2('src/lib.rs', LIB); p2('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n');
   await m.register(d, 'src/lib.rs');
-  const empty = async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); }, codes = (x, k) => (({code, obligation}) => [code, obligation])(m.verdict(x, k, m.state(x).targets[k]));
+  const empty = async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {kind: 'unscored', noMutants: true}); }, codes = (x, k) => (({code, obligation}) => [code, obligation])(m.verdict(x, k, m.state(x).targets[k]));
   await own(d, empty);
   const key = Object.keys(m.state(d).targets).find(k => m.state(d).targets[k].file === 'src/lib.rs');
   assert.deepEqual(codes(d, key), [1, 'warn'], 'no choice yet: unscored');
@@ -763,7 +764,7 @@ test('G6: after an explicit Target, an edit that gives the file with inline test
     put('src/lib.rs', flow === 'hollow' ? 'pub const X: u32 = 1;\n' + tests : 'mod calc;\npub use calc::*;\n' + tests); put('src/calc.rs', 'pub const Y: u32 = 2;\n');
     await m.register(c, 'src/lib.rs');
     const key = Object.keys(m.state(c).targets)[0];
-    await m.runTarget(c, key, async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); });
+    await m.runTarget(c, key, async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {kind: 'unscored', noMutants: true}); });
     await m.register(c, 'src/lib.rs', 'src/calc.rs');
     put('src/lib.rs', LIB.replace('\n\n#', '\npub fn four(x: u32) -> u32 {\n    x + 4\n}\n\n#'));
     await write(c, 'src/lib.rs');
@@ -801,7 +802,7 @@ test('G6: an explicit or stored choice of another Target keeps a file with tests
 
 test('G6: an explicit Target keeps the Registration of a file with itself when its own Target has mutants, no Result yet, a stale Result or another unscored Result', async t => {
   const survivor = {file: 'src/lib.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
-  const runners = {mutants: async () => ({raw: [survivor]}), 'no Result': null, stale: async () => ({raw: []}), 'budget': async () => { throw Object.assign(Error('mutation run budget exceeded'), {unscored: true}); }};
+  const runners = {mutants: async () => ({raw: [survivor]}), 'no Result': null, stale: async () => ({raw: []}), 'budget': async () => { throw Object.assign(Error('mutation run budget exceeded'), {kind: 'budget'}); }};
   for (const [name, runner] of Object.entries(runners)) {
     const {c, put} = rustRepo(t);
     put('src/lib.rs', LIB); put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n');

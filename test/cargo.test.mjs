@@ -9,6 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
+const norm = (raw, c, t, meta = {}) => m.normalize(outcome.classify({ raw, kotlinTier: meta.kotlinTier }, t, c.repo).raw, c, t, meta);
 import { inputFiles } from '../scripts/inputs.cjs';
 import { agentCause } from '../scripts/errors.cjs';
 
@@ -86,11 +88,11 @@ test('parseCargo maps workspace-relative files to repo-relative ones: a workspac
 test('normalize scores cargo-mutants raw mutants: unviable is an error mutant, timeout counts as killed, survivors read plainly', t => {
   const { c, put } = fixture(t);
   put('src/lib.rs', 'pub fn discount(count: u32) -> u32 {\n    if count >= 10 { 20 } else { 0 }\n}\n');
-  const r = m.normalize(m.runners().parseCargo(recorded('rust-inline-weak', 'outcomes'), recorded('rust-inline-weak', 'mutants'), c.repo, c.repo), c, inline);
+  const r = norm(m.runners().parseCargo(recorded('rust-inline-weak', 'outcomes'), recorded('rust-inline-weak', 'mutants'), c.repo, c.repo), c, inline);
   assert.equal(r.runner, 'cargo-mutants'); assert.equal(r.killed, 4); assert.equal(r.survived, 13); assert.equal(r.status, 'below');
   assert.deepEqual([r.survivors[0].short, r.survivors[0].plain], ['boundary', '>= became < and no test noticed']);
   assert.ok(r.survivors.some(s => s.short === 'conditional' && s.plain === 'match arm 1 deleted and no test noticed'));
-  const o = m.normalize(m.runners().parseCargo(recorded('outcomes-unviable-timeout', 'outcomes'), [], c.repo, c.repo), c, inline);
+  const o = norm(m.runners().parseCargo(recorded('outcomes-unviable-timeout', 'outcomes'), [], c.repo, c.repo), c, inline);
   assert.deepEqual([o.score, o.killed, o.timed_out, o.error_mutants], [1, 9, 1, 1]);
 });
 
@@ -108,7 +110,7 @@ test('cargo-mutants mutator names sort into the shared categories and plain text
     ['BinaryOperator(+=)', 'replace += with *= in f', 'math', '+= became *= and no test noticed'],
     ['UnaryOperator(-)', 'delete - in f', 'negation', '- deleted and no test noticed'],
     ['StructField', 'delete field x from struct P expression', 'mutation', 'field x from struct P expression deleted and no test noticed']];
-  const r = m.normalize(cases.map(([mutator, description], line) => ({ file: 'src/lib.rs', line: line + 1, method: 'f', mutator: 'cargo-mutants:' + mutator, description, mutation_key: String(line), status: 'SURVIVED' })), c, inline);
+  const r = norm(cases.map(([mutator, description], line) => ({ file: 'src/lib.rs', line: line + 1, method: 'f', mutator: 'cargo-mutants:' + mutator, description, mutation_key: String(line), status: 'SURVIVED' })), c, inline);
   for (const [mutator, , short, plain] of cases) { const s = r.survivors.find(x => x.mutator === 'cargo-mutants:' + mutator && x.plain === plain); assert.ok(s, `${mutator}: ${plain}`); assert.equal(s.short, short, mutator); }
 });
 
@@ -117,7 +119,7 @@ test('a Rust survivor is public when its fn line has pub (not pub(crate)), in a 
   put('src/lib.rs', ['/// A doc line that says fn.', '#[inline]', 'pub fn a(x: u32) -> bool {', '    x > 3', '}', 'pub(crate) fn b(x: u32) -> u32 { x + 1 }', 'fn p(x: u32) -> u32 {', '    x - 2', '}',
     'impl T {', '    /// doc', '    pub fn m(&self, x: u32) -> u32 { x * 2 }', '}', 'impl Ord for T { fn cmp(&self, o: &T) -> Ordering { self.0.cmp(&o.0) } }', 'pub const X: u32 = 3 + 4;', 'const Y: u32 = 3 + 4;'].join('\n'));
   const mu = (line, fn_line, method) => ({ file: 'src/lib.rs', line, method, mutator: 'cargo-mutants:FnValue', description: 'x', mutation_key: `${line}:${method}`, status: 'SURVIVED', ...fn_line ? { fn_line } : {} });
-  const r = m.normalize([mu(4, 1, 'a'), mu(6, 6, 'b'), mu(8, 7, 'p'), mu(12, 11, 'T::m'), mu(14, 14, '<impl Ord for T>::cmp'), mu(15, 0, ''), mu(16, 0, '')], c, inline);
+  const r = norm([mu(4, 1, 'a'), mu(6, 6, 'b'), mu(8, 7, 'p'), mu(12, 11, 'T::m'), mu(14, 14, '<impl Ord for T>::cmp'), mu(15, 0, ''), mu(16, 0, '')], c, inline);
   assert.deepEqual(Object.fromEntries(r.survivors.map(s => [`${s.line}`, s.public])), { 4: true, 6: false, 8: false, 12: true, 14: true, 15: true, 16: false });
 });
 
@@ -248,19 +250,19 @@ test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mu
   assert.deepEqual(calls.map(x => x.argv.filter(y => y.startsWith('--') && !['--output', '--jobs'].includes(y)).join(' ')), ['--file=src/lib.rs --colors', '--list --json --colors', '--list-files --json --colors'], 'the run, then --list, then --list-files');
   assert.deepEqual(calls.map(x => [x.argv[0], x.cwd]), calls.map(() => ['mutants', first.c.repo]), 'each in the module root');
   const plain = await fakeCargo(t, { run: 'file-no-match', list: recorded('rust-inline-weak', 'mutants') }).go(tested).catch(e => e);
-  assert.deepEqual([plain.message, plain.unscored, plain.noMutants, plain.infra], ['cargo-mutants tested no mutant for --file src/lib.rs but lists 17 in src/lib.rs', undefined, undefined, undefined], 'a plain error: no flag');
+  assert.deepEqual([plain.message, plain.kind, plain.noMutants], ['cargo-mutants tested no mutant for --file src/lib.rs but lists 17 in src/lib.rs', undefined, undefined], 'a plain error: no flag');
   // A file that is its own test and has no mutant: its tests check other files, so the weak test is no pass but unscored.
   const own = await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(inline).catch(e => e);
-  assert.deepEqual([own.message, own.unscored, own.noMutants], ['cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>', true, true], 'noMutants: after --target, verdict passes it');
+  assert.deepEqual([own.message, own.kind, own.noMutants], ['cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>', 'unscored', true], 'noMutants: after --target, verdict passes it');
   // A stored Target whose file now holds only test code: no pass for the tests of another file either.
   const only = fakeCargo(t, { run: 'file-no-match' }); only.put('src/checks.rs', 'use crate::a;\n\n#[test]\nfn t() {\n    a();\n}\n');
   const checks = await only.go({ ...tested, file: 'src/checks.rs', target: 'src/checks.rs', tests: ['tests/checks.rs'] }).catch(e => e);
-  assert.deepEqual([checks.message, checks.unscored], ['src/checks.rs holds only test code, so it is no Target; name one with mutagate run tests/checks.rs --target <file>', true]);
+  assert.deepEqual([checks.message, checks.kind], ['src/checks.rs holds only test code, so it is no Target; name one with mutagate run tests/checks.rs --target <file>', 'unscored']);
   // A Target in another package than the run (an explicit --target across crates): --file and --list see nothing of it, so no pass.
   const ws = fakeCargo(t, { run: 'file-no-match' });
   for (const f of ['crates/core/Cargo.toml', 'crates/itests/Cargo.toml', 'crates/core/src/calc.rs', 'crates/itests/src/a/b.rs']) ws.put(f, '[package]\n');
   const other = await ws.go({ ...tested, file: 'crates/core/src/calc.rs', target: 'crates/core/src/calc.rs', module: 'crates/itests', tests: ['crates/itests/tests/calc.rs'] }).catch(e => e);
-  assert.deepEqual([other.message, other.unscored], ['cargo-mutants tests the package in crates/itests, and crates/core/src/calc.rs is in another package; put the test in the package of its Target', true], 'unscored: no pass, and no build advice');
+  assert.deepEqual([other.message, other.kind], ['cargo-mutants tests the package in crates/itests, and crates/core/src/calc.rs is in another package; put the test in the package of its Target', 'unscored'], 'unscored: no pass, and no build advice');
   assert.ok(!fs.existsSync(path.join(ws.c.repo, 'calls.jsonl')), 'checked before the run');
   const below = fakeCargo(t, { run: 'file-no-match', files: ['crates/itests/src/a/b.rs'] });
   for (const f of ['crates/itests/Cargo.toml', 'crates/itests/src/a/b.rs']) below.put(f, '[package]\n');
@@ -276,7 +278,7 @@ test('cargoRunner reads the whole --list output: 10,000 mutants (7.7 MB, more th
   assert.deepEqual(big.result, { raw: [] });
   assert.ok(fs.statSync(big.log).size < 100000, `the runner log keeps the head of each list: ${fs.statSync(big.log).size} B`);
   const bad = await fakeCargo(t, { run: 'file-no-match', list: 'no list' }).go(tested).catch(e => e);
-  assert.deepEqual([bad.message, bad.infra], ['cargo-mutants mutants --list --json printed no JSON list; see the runner log', true]);
+  assert.deepEqual([bad.message, bad.kind], ['cargo-mutants mutants --list --json printed no JSON list; see the runner log', 'infra']);
 });
 
 test('cargoRunner on 0 mutants: a --no-config list comes third, after --list and --list-files, and the choices of the Target reach cargoNoMutants', { skip: !posix }, async t => {
@@ -287,7 +289,7 @@ test('cargoRunner on 0 mutants: a --no-config list comes third, after --list and
   const lib = { ...inline, tests: ['tests/calc.rs'], testNames: ['tests/calc.rs'] }, re = fakeCargo(t, { run: 'file-no-match', listAll: [{ file: 'src/lib.rs' }] });
   re.put('src/lib.rs', 'pub fn f() -> u32 {\n    1\n}\n');
   const e = await re.go(lib).catch(e => e);
-  assert.deepEqual([e.message, e.unscored, e.noMutants], ['src/lib.rs has no mutant that .cargo/mutants.toml leaves to test, and tests/calc.rs matches it only as the one source file of its crate; name the file that the tests check with mutagate run tests/calc.rs --target <file>', true, true]);
+  assert.deepEqual([e.message, e.kind, e.noMutants], ['src/lib.rs has no mutant that .cargo/mutants.toml leaves to test, and tests/calc.rs matches it only as the one source file of its crate; name the file that the tests check with mutagate run tests/calc.rs --target <file>', 'unscored', true]);
   assert.deepEqual(lists(re), [['mutants', '--list', '--json', '--colors', 'never'], ['mutants', '--list-files', '--json', '--colors', 'never'], ['mutants', '--list', '--no-config', '--json', '--colors', 'never']]);
   assert.deepEqual((await re.go({ ...lib, choices: { 'tests/calc.rs': 'src/lib.rs' } })).result, { raw: [] }, 'the choice on the Target reaches the decision');
 });
@@ -406,10 +408,10 @@ test('G2: a module root whose Cargo.toml has no [package] is unscored before the
   const f = fakeCargo(t, { ws: 'ws', run: 'q6-ws-from-member', code: 0 });
   for (const [p, s] of [['ws/a/Cargo.toml', '[package]\nname = "a"\n'], ['ws/a/src/lib.rs', 'pub fn a() {}\n'], ['ws/tests/calc.rs', '#[test]\nfn t() { assert!(false); }\n']]) f.put(p, s);
   const e = await f.go({ ...inline, file: 'ws/a/src/lib.rs', target: 'ws/a/src/lib.rs', module: 'ws', tests: ['ws/tests/calc.rs'] }).catch(e => e);
-  assert.deepEqual([e.message, e.unscored], ['cargo-mutants tests the package in ws, and ws/a/src/lib.rs is in another package; put the test in the package of its Target', true]);
+  assert.deepEqual([e.message, e.kind], ['cargo-mutants tests the package in ws, and ws/a/src/lib.rs is in another package; put the test in the package of its Target', 'unscored']);
   f.put('ws/src/x.rs', 'pub fn x() {}\n');
   const v = await f.go({ ...inline, file: 'ws/src/x.rs', target: 'ws/src/x.rs', module: 'ws', tests: ['ws/tests/calc.rs'] }).catch(e => e);
-  assert.deepEqual([v.message, v.unscored], ['ws/Cargo.toml has no [package], so cargo builds no test there; put the test in the package of its Target', true]);
+  assert.deepEqual([v.message, v.kind], ['ws/Cargo.toml has no [package], so cargo builds no test there; put the test in the package of its Target', 'unscored']);
   assert.ok(!fs.existsSync(path.join(f.c.repo, 'calls.jsonl')), 'no run');
   const {cargoPackage} = m.runners(), yes = ['[package]', '\n\n  [ package ]\t\n', '\uFEFF[package]', '[workspace]\r\n\r\n[package]\r\n'], no = ['[workspace]\n', '# [package]\n', '[package.metadata]\n', 'x = 1 [package]\n', '\n\n'];
   assert.deepEqual([yes.map(cargoPackage), no.map(cargoPackage)], [yes.map(() => true), no.map(() => false)]);

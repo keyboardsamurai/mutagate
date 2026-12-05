@@ -65,8 +65,12 @@ _Avoid_: target state, decision
 ### Runs
 
 **Runner**:
-The per-language adapter that drives a mutation engine (PIT, Stryker, mutmut, gomutants, Stryker.NET, cargo-mutants) and returns raw mutants.
+The per-language adapter that drives a mutation engine (PIT, Stryker, mutmut, gomutants, Stryker.NET, cargo-mutants) and gives a Runner outcome.
 _Avoid_: engine, backend, driver
+
+**Runner outcome**:
+What a Runner gives `runTarget`: the mutants in the words of its tool, which `classify` gives a category, a plain text, `public` and a junk rule one time before the result stores them; or, with no score, an error with a kind (unscored, budget, infra) or no kind (the agent-caused check decides).
+_Avoid_: runner result, raw result
 
 **Language profile**:
 What mutagate knows about one language: the file extensions it owns, its default test globs, its Runner, its file rules and its Target resolution rules. A profile can be opt-in (Rust): the default of `languages` leaves it out, so a project names it. A profile can have the hook `inline`, which finds inline tests in the file text. A file whose extension no profile owns has no language: hooks ignore it, and `run` refuses it with a usage error.
