@@ -628,7 +628,10 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     // a Java /* in a comment, a keyword before a comment, ::class
     '/* in /** lines': '/**' + rep(' /* a\n'), 'class /* lines': rep('class /*\n'), '::class lines': rep('A::class\n'),
     // patch headers with no path after the colon (#81)
-    'patch headers and spaces': rep('*** Add File:' + ' '.repeat(100) + '\n'), 'a patch header, then spaces': '*** Update File:' + ' '.repeat(N), 'patch header runs': rep('*** Move to:'), 'patch headers and tabs': rep('*** Delete File:\t\n')
+    'patch headers and spaces': rep('*** Add File:' + ' '.repeat(100) + '\n'), 'a patch header, then spaces': '*** Update File:' + ' '.repeat(N), 'patch header runs': rep('*** Move to:'), 'patch headers and tabs': rep('*** Delete File:\t\n'),
+    // blanks and U+0085 before "***", and U+0085 at the end of the path, which the waiver guard reads (#96)
+    'blanks before ***': rep(' '.repeat(100) + '*** Add\n'), 'blank and U+0085 runs': rep(' \t\u0085'), 'blanks, then ***': ' '.repeat(N - 3) + '***', 'U+0085 lines': rep('\u0085\u0085\u0085\n'),
+    'a patch header, then U+0085': '*** Add File: a' + rep('\u0085'), 'patch headers and U+0085 lines': rep('  *** Update File: a' + '\u0085 '.repeat(50) + 'b\n')
   };
   // A JS regex also ends a line at a bare CR, U+2028 and U+2029 (^ with the m flag, .), the scans split at \n only: each input with line ends again with those.
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
@@ -648,7 +651,7 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     facadeClass: s => kotlin.facadeClass('A.kt', s), dataClassRule: s => kotlin.dataClassRule({file: 'A.kt', method: 'equals', class: 'a.B'}, s),
     continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s),
     // the file headers of a patch (PATCH_HEADER, #81): extractPaths on each hook call with a patch, and the Copilot rewrite against cwd
-    extractPaths: s => m.extractPaths({tool_name: 'apply_patch', tool_input: {command: s, patchText: s}}), 'Copilot patch rewrite': s => m.copilot().normalize({toolName: 'apply_patch', toolArgs: s, cwd: '/r'})
+    extractPaths: s => m.extractPaths({tool_name: 'apply_patch', tool_input: {command: s, patchText: s}}), 'extractPaths of the waiver guard': s => m.extractPaths({tool_name: 'apply_patch', tool_input: {command: s}}, true), 'Copilot patch rewrite': s => m.copilot().normalize({toolName: 'apply_patch', toolArgs: s, cwd: '/r'})
   };
   const slow = [];
   for (const [fn, f] of Object.entries(fns)) for (const [name, s] of Object.entries(inputs)) {

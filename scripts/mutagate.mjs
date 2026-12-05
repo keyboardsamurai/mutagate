@@ -238,13 +238,17 @@ export function resolveTargets(c, test, explicit, all) { // all: the Repo file l
   return { test, targets: r.targets, own };
 }
 // apply_patch file headers; copilot.cjs resolves them against cwd. OpenCode needs no space after the colon and trims the path (#81): group 1 takes the
-// blanks, so the path starts with a non-blank; it ends at \n, and trim drops a CR. No nested quantifier: linear (H10).
-export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*)(\S[^\n]*)/gm;
-export function extractPaths(p) {
+// blanks, so the path starts with a non-blank; it ends at \n, and trim drops a CR. Codex and Copilot also take blanks before "***" (Codex: also U+0085),
+// group 1 too; only the waiver guard (loose) reads such a header, as for Registration it is a context line of a hunk (#96). The blanks before "***" stop
+// at a line end, and no quantifier is nested: linear (H10).
+export const PATCH_HEADER = /^((?:[^\S\n\r\u2028\u2029]|\u0085)*\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*)(\S[^\n]*)/gm;
+// Guard trim covers Rust White_Space (Codex) and JS whitespace (OpenCode/Copilot): JS trim plus U+0085. A loop, not a regex with $: linear.
+const trimRust = s => { let e = s.length; while (e && /[\s\u0085]/.test(s[e - 1])) e--; return s.slice(0, e).trim(); };
+export function extractPaths(p, loose = false) {
   const input = p.tool_input || {},
     out = [input.file_path, input.filePath, input.path].filter(x => typeof x === 'string');
   if (p.tool_name === 'apply_patch' || p.tool_name === 'patch') // OpenCode sends the patch of apply_patch and patch in patchText (#81); both, as the adapter forwards all keys
-    for (const m of [input.command, input.patchText].filter(x => typeof x === 'string').join('\n').matchAll(PATCH_HEADER)) out.push(m[2].trim());
+    for (const m of [input.command, input.patchText].filter(x => typeof x === 'string').join('\n').matchAll(PATCH_HEADER)) if (loose) out.push(trimRust(m[2])); else if (m[1][0] === '*') out.push(m[2].trim());
   return [...new Set(out)];
 }
 const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'outcome.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
@@ -792,7 +796,10 @@ export async function handleHook(c, p, event, raw = p) {
   const pf = c.profile, admitted = pf.admit(c, p, event); // inherited calls stay inert (ADR-0015); Node < 22; the Copilot sessionId and subagent chain
   if (admitted) return admitted;
   if (event === 'PreToolUse') {
-    const waiver = extractPaths(p).some(f => safePath(c.repo, f) === path.join(c.repo, '.mutagate/waivers.json'));
+    // The real path of each written file against the real path of the waiver file (a symlinked .mutagate, also outside the repo), without case on macOS and
+    // Windows; upper case first, as APFS takes ſ for s (#96).
+    const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = fold(realPath(path.join(c.repo, '.mutagate/waivers.json')) || '\0');
+    const waiver = extractPaths(p, true).some(f => { const r = typeof f === 'string' && f && !f.includes('\0') && realPath(path.resolve(c.repo, f)); return !!r && fold(r) === file; });
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
     const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.patchText || p.tool_input?.newText || 'waiver edit').slice(0, 1000);

@@ -300,7 +300,7 @@ An equivalent mutant can never be killed, so it would hold the score down foreve
 
 - The agent proposes: `mutagate waive <id> --reason "<why no test can see this>"`. `status` lists the ids.
 - A person approves: run the same command with `--apply`, or edit `.mutagate/waivers.json`.
-- Agents cannot approve their own waivers. `--apply` is refused in an agent session, and a hook stops the agent from editing `waivers.json` (Claude Code asks you; the other harnesses deny it). `allowAgentWaivers: true` turns this off. This guards the workflow; it is not a security sandbox.
+- Agents cannot approve their own waivers. `--apply` is refused in an agent session, and a hook stops the agent from editing `waivers.json` (Claude Code asks you; the other harnesses deny it). The hook compares real paths, so it also stops a write through a symlink, and on macOS and Windows it ignores case. `allowAgentWaivers: true` turns this off. This guards the workflow; it is not a security sandbox.
 - A waiver is tied to the file, line, method and kind of change. If the code moves, the waiver no longer applies, and the report says so.
 - If `waivers.json` is invalid, no waivers apply and the report warns about it.
 

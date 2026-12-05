@@ -61,6 +61,11 @@ test('OpenCode apply_patch and patch (the patch in patchText, as OpenCode 1.18.3
    assert.equal(JSON.parse((await m.runHook(['hook','PreToolUse'],JSON.stringify(d),process.env)).stdout||'{}').hookSpecificOutput?.permissionDecision,'deny',tool+JSON.stringify(gap));
    assert.equal((await m.runHook(['hook','PostToolUse'],JSON.stringify(r),process.env)).code,0);assert.deepEqual(Object.values(m.state(m.context({},r)).targets).map(x=>x.target),['acme.Foo'],tool+JSON.stringify(gap));
   }
+  // the waiver guard also takes blanks or U+0085 before "***", a U+0085 at the end of the path, and the path in another case on macOS and Windows (#96)
+  for(const [h,deny] of [['  *** Add File: .mutagate/waivers.json',true],['\u0085*** Update File: .mutagate/waivers.json',true],['*** Add File: .mutagate/waivers.json\u0085',true],['*** Add File: .MUTAGATE/WAIVERS.JSON',/^(darwin|win32)$/.test(process.platform)]]){
+   const d=JSON.parse(sent('PreToolUse',sessionID));d.tool_input.patchText=`*** Begin Patch\n${h}\n+{}\n*** End Patch`;
+   assert.equal(JSON.parse((await m.runHook(['hook','PreToolUse'],JSON.stringify(d),process.env)).stdout||'{}').hookSpecificOutput?.permissionDecision,deny?'deny':undefined,tool+JSON.stringify(h));
+  }
  }
 });
 test('Pi maps session and tool inputs, blocks waivers, injects reports; an async report with wake starts a turn when idle, not while the Stop gate runs (#34)',async t=>{
