@@ -18,12 +18,13 @@ __pycache__/
 /graft/
 /.agents/
 /.codex/
-# Local agent and editor config. Tracked: the model checks of the Stop gate and the cache lock (project skills).
+# Local agent and editor config. Track the project verification skills.
 /.claude/*
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/verify-stop-gate/
 !/.claude/skills/verify-cache-lock/
+!/.claude/skills/verify-run-history/
 /.mcp.json
 /.ignore
 

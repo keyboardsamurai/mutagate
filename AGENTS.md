@@ -45,6 +45,7 @@ node test/package.mjs /tmp/new-dir                # build skill package (fails a
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
 node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0030), gate or the --mutate handler; `--anchors` checks only the anchors
 node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState; `--anchors` checks only the anchors
+node .claude/skills/verify-run-history/check.mjs  # compare cached and clean runs after runner history or build reuse changes (--full, --mutants, --anchors)
 ```
 
 The repo has no linter or formatter. Other scripts: `test:opencode-discovery`

@@ -1,0 +1,81 @@
+// Each stage writes its files and then runs the CLI, unless it asks for an agent build.
+import fs from 'node:fs';
+import path from 'node:path';
+import { root } from '../../../test/scratch.mjs';
+
+export const fixtures = path.join(root, 'test/fixtures');
+const read = (fixture, file) => fs.readFileSync(path.join(fixtures, fixture, file), 'utf8');
+const jt = 'src/test/java/acme/UserServiceTest.java', js = 'src/main/java/acme/UserService.java';
+const ts = 'pricing.test.ts', go = 'mod/pricing/pricing_test.go', cs = 'Acme.Tests/PricingTests.cs';
+const targets = { [jt]: 'acme.UserService', [ts]: 'pricing.ts', [go]: 'mod/pricing/pricing.go', [cs]: 'Acme/Pricing.cs' };
+const row = (fixture, name, test, stages) => ({ id: fixture + '/' + name, fixture, test, target: targets[test], stages });
+const writes = files => ({ files });
+function helper(fixture, test, testCode, file, strong, weak, extra = {}) {
+  return row(fixture, test === go ? 'helper-pkg' : 'helper', test, [
+    writes({ [test]: testCode, [file]: strong, ...extra }), writes({ [file]: weak })]);
+}
+function tsHelper(fixture) {
+  const vitest = fixture === 'ts-vitest';
+  return helper(fixture, ts, "import { discount } from './pricing';\nimport { eq } from './helper';\n" +
+    (vitest ? "import { test } from 'vitest';\n" : '') +
+    "test('discount', () => { eq(discount(9), 0); eq(discount(10), 20); eq(discount(11), 20); });\n",
+    'helper.ts', (vitest ? "import { expect } from 'vitest';\n" : '') + 'export function eq(a: number, b: number) { expect(a).toBe(b); }\n',
+    'export function eq(a: number, b: number) {}\n');
+}
+function javaHelper(fixture) {
+  return helper(fixture, jt, `package acme;
+import org.junit.jupiter.api.Test;
+public class UserServiceTest {
+  @Test public void all() {
+    UserService s = new UserService();
+    Checks.eq(true, s.isEligible(18)); Checks.eq(false, s.isEligible(17));
+    Checks.eq(20, s.discountFor(11)); Checks.eq(0, s.discountFor(10));
+  }
+}
+`, 'src/test/java/acme/Checks.java',
+  'package acme; class Checks { static void eq(Object a, Object b) { if (!a.equals(b)) throw new AssertionError(); } }\n',
+  'package acme; class Checks { static void eq(Object a, Object b) {} }\n');
+}
+function buildUndo(fixture, keep = false) {
+  const original = read(fixture, js);
+  return row(fixture, keep ? 'undo-keep-mtime' : 'build-undo', jt, [
+    writes({}), { files: { [js]: original.replace(/}\s*$/, '  public int extra(int a) { return a > 5 ? a + 1 : a - 1; }\n}\n') },
+      build: fixture === 'java-maven' ? ['mvn', '-q', '-o', 'test-compile'] : ['./gradlew', '-q', '--offline', 'testClasses'] },
+    { files: { [js]: original }, notify: js, keepMtime: keep ? js : null }]);
+}
+function undo(fixture, name, test) {
+  const variant = kind => read(fixture, 'variants/' + path.basename(test).replace(/(\.\w+)$/, '.' + kind + '$1'));
+  return row(fixture, name, test, ['strong', 'weak', 'strong'].map(kind => writes({ [test]: variant(kind) })));
+}
+const goHelper = helper('go-module', go, `package pricing
+import ("testing"; "acme/pricing/check")
+func TestDiscount(t *testing.T) {
+  check.Eq(t, Discount(9), 0)
+  check.Eq(t, Discount(10), 20)
+  check.Eq(t, Discount(11), 20)
+}
+`, 'mod/check/check.go', 'package check\nimport "testing"\nfunc Eq(t *testing.T, a, b int) { if a != b { t.Fatal(a, b) } }\n',
+'package check\nimport "testing"\nfunc Eq(t *testing.T, a, b int) {}\n', { 'mod/pricing/other_test.go': null });
+const goCallee = row('go-module', 'callee-pkg', go, [writes({
+  [go]: 'package pricing\nimport "testing"\nfunc TestDiscount(t *testing.T) { if Discount(10) != 20 || Discount(0) != 0 { t.Fatal("discount") } }\n',
+  'mod/pricing/pricing.go': 'package pricing\nimport "acme/pricing/rates"\nfunc Discount(count int) int { if count >= rates.Threshold() { return 20 }; return 0 }\n',
+  'mod/pricing/other_test.go': null, 'mod/rates/rates.go': 'package rates\nfunc Threshold() int { return 10 }\n'
+}), writes({ 'mod/rates/rates.go': 'package rates\nfunc Threshold() int { return 5 }\n' })]);
+export const defaults = [tsHelper('ts-vitest'), javaHelper('java-maven'), buildUndo('java-maven'), goHelper, goCallee];
+export const full = [
+  tsHelper('ts-jest'),
+  row('ts-vitest', 'callee', ts, [writes({ [ts]: "import { discount } from './pricing';\nimport { test, expect } from 'vitest';\ntest('discount', () => { expect(discount(0)).toBe(0); expect(discount(10)).toBe(20); });\n",
+    'pricing.ts': "import { threshold } from './rates';\n" + read('ts-vitest','pricing.ts').replace('>= 10', '>= threshold()'),
+    'rates.ts': 'export const threshold = () => 10;\n' }), writes({ 'rates.ts': 'export const threshold = () => 5;\n' })]),
+  row('java-maven', 'callee', jt, [writes({ [jt]: read('java-maven','variants/UserServiceTest.strong.java').replace('assertTrue(s.isEligible(18));', ''),
+    [js]: read('java-maven',js).replace('>= 18', '>= Rates.age()'),
+    'src/main/java/acme/Rates.java': 'package acme; class Rates { static int age() { return 19; } }\n' }),
+    writes({ 'src/main/java/acme/Rates.java': 'package acme; class Rates { static int age() { return 18; } }\n' })]),
+  undo('java-maven', 'test-undo', jt),
+  row('java-maven', 'build-file', jt, [writes({}), writes({ 'pom.xml': read('java-maven','pom.xml') + '\n<!-- edit -->\n' })]),
+  javaHelper('java-gradle'), buildUndo('java-gradle'),
+  helper('dotnet-xunit', cs, read('dotnet-xunit','variants/PricingTests.strong.cs').replaceAll('Assert.Equal', 'Checks.Eq'),
+    'Acme.Tests/Checks.cs', 'namespace Acme.Tests; class Checks { public static void Eq(int a, int b) { Xunit.Assert.Equal(a, b); } }\n',
+    'namespace Acme.Tests; class Checks { public static void Eq(int a, int b) {} }\n'),
+  undo('dotnet-xunit', 'edit-undo', cs), buildUndo('java-maven', true)
+];
