@@ -16,7 +16,6 @@
   },
   "pitest": "1.30.2",
   "pitest-junit5-plugin": "1.2.3",
-  "pitest-history-plugin": "0.0.1",
   "mutmut": [
     "2.5.1",
     "3.8.1"

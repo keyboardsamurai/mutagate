@@ -22,6 +22,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Removed
 
 - The config key `javaRunner`. Nothing read it, and `"standalone"` was its only valid value. A config that sets it now gets the unknown config key report; before, another value made the config invalid, so mutagate used only the defaults.
+- The download of `pitest-history-plugin` with the PIT jars: PIT keeps no history (ADR-0031). mutagate does not read or remove old `history/` dirs in the data dir.
 
 ### Fixed
 
@@ -33,6 +34,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Pi: a survivor report from the async PostToolUse hook that arrives while the agent is idle now starts a turn. Before, Pi only added it to the session. When the run took longer than the gate deadline and the in-flight wait, the agent did not see the survivors, and the session ended on the weak test (#34). As in Claude Code, only a score below the threshold or an error that the agent caused starts a turn. A report that arrives while the Stop gate waits for the same result starts no turn, because the gate block gives the same survivors. A gate block that comes while a turn runs waits for the end of that turn, as Pi refuses a new prompt during a turn.
 - A TypeScript or JavaScript test no longer gets files such as `.json`, `.html`, `.scss` or `.md` as target candidates. For example, an Angular component spec next to its `.html` template now resolves to the component. Before, the target was ambiguous.
 - `install` and `uninstall` with an unknown `--agent` or `--scope` value exit 2, as a usage error. Before, they exited 3, the code of an infrastructure error (ADR-0028).
+- A test that asserts through a helper no longer passes on the kills of an earlier run. PIT and Stryker kept a history for each Target, and it did not see a change of a helper. The gomutants cache did not see a change in another package. Before, when the helper became a no-op, the next run used the old kills: pass, score 1.00. Now each run tests all mutants: below, score 0.00. A run after a test edit takes longer, 0.2 to 0.4 s on the Gradle fixtures. Cached Results run again one time, because the Fingerprint hashes `scripts/runners.cjs` (ADR-0031).
+- Java and Kotlin: a run no longer mutates classes from a build of other bytes. The compile cache compared only the stat of each class directory, and a build that rewrote a class kept that stat. Before, after the agent built another version of the source and then restored it, the run showed survivors in methods that the source did not have. Now mutagate compiles again unless each class file has the bytes of its last compile. This check reads 10,000 class files of 4 KB in about 0.3 s, in the Worker only (ADR-0031).
 
 ## [0.9.5] - 2026-11-15
 

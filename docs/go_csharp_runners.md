@@ -188,11 +188,10 @@ async function goRunner(c, t, dir, opts) {
   if (runner !== 'gremlins') { try { exe = await tool(c, 'gomutants', { exe: 'go', args: ['install', TOOLS.gomutants], env: { GOBIN: tools }, hint: 'go install ' + TOOLS.gomutants }); runner = 'gomutants'; } catch (e) { if (runner === 'gomutants') throw e; } }
   if (!exe) { exe = await tool(c, 'gremlins', { exe: 'go', args: ['install', TOOLS.gremlins], env: { GOBIN: tools }, hint: 'go install ' + TOOLS.gremlins }); runner = 'gremlins'; }
   const workers = String(Math.min(4, os.availableParallelism())), tags = c.config.goTags ? [`--tags=${c.config.goTags}`] : [];
-  mkdir(path.join(c.data, 'history'));
   if (runner === 'gomutants') {
     const rel = modRel(pkgDir);
     await command(exe, [`--output=${path.join(dir, 'gomutants.json')}`, `--stryker-output=${path.join(dir, 'mutation.json')}`,
-      `--cache=${path.join(c.data, 'history', targetKey(t) + '.gomutants.json')}`, `--workers=${workers}`, ...tags,
+      `--workers=${workers}`, ...tags,
       ...(siblings.length ? [`--exclude-files=${siblings.join(',')}`] : []),
       ...(others.length ? [`--test-flags=-skip=^(${others.join('|')})$`] : []),   // ponytail: drop if Phase 0 shows -skip is rejected
       rel ? './' + rel : '.'], { ...opts, cwd: mod });
@@ -324,7 +323,7 @@ and extend `MUTAGATE_FIXTURES` with `go-module,dotnet-xunit`. The runner finds b
 7.5 **README**:
 - Supported languages line: add **Go** (gomutants, gremlins fallback) and **C#** (Stryker.NET).
 - Requirements: "Go 1.26+ (gomutants is fetched with `go install` into mutagate's cache), or .NET SDK 10 (dotnet-stryker is installed into mutagate's cache with `--tool-path`; nothing is written to your project)".
-- Runners section, two bullets: Go: scope = target file (`--exclude-files`) and the scoped test file's functions (`-skip`), incremental cache under the data dir, `goRunner`/`goTags` keys, gremlins fallback has file scoping only, generated files (`*.pb.go` etc.) are never targets, projects below Go 1.26 need gremlins (if Phase 0 confirms). C#: test project = nearest `.csproj` above the test file, `test-case-filter` routes to the test class, `String` mutator off and `Standard` level, `*.Designer.cs`/`*.g.cs`/`Migrations` never targets, cold runs 2 to 5 minutes so set `runBudgetSec: 600`, VB.NET and F# unsupported, .NET Framework unsupported in v1, Windows unqualified for both.
+- Runners section, two bullets: Go: scope = target file (`--exclude-files`) and the scoped test file's functions (`-skip`), `goRunner`/`goTags` keys, gremlins fallback has file scoping only, generated files (`*.pb.go` etc.) are never targets, projects below Go 1.26 need gremlins (if Phase 0 confirms). C#: test project = nearest `.csproj` above the test file, `test-case-filter` routes to the test class, `String` mutator off and `Standard` level, `*.Designer.cs`/`*.g.cs`/`Migrations` never targets, cold runs 2 to 5 minutes so set `runBudgetSec: 600`, VB.NET and F# unsupported, .NET Framework unsupported in v1, Windows unqualified for both.
 - Prior art sentence: gomutants ships a Claude Code plugin that proposes test cases for survivors in Go; mutagate is the cross-language, cross-harness gate on top of the same engine.
 - Validation status: fixture count 9 → 11; list the new pins.
 

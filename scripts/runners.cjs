@@ -16,7 +16,7 @@ let ending = false, reaper = () => { reaper = () => {}; process.on('exit', () =>
     soft.forEach(([pid]) => termTree(pid));
     const done = () => soft.every(([pid]) => !trees.has(pid)) || Date.now() >= end ? process.exit(code) : setTimeout(done, 20);
     done(); }); };
-module.exports = ({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint, targetKey }) => {
+module.exports = ({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint }) => {
 // Waits for a lock until the run deadline; a timeout is a budget error (a killed run).
 const waitLock = async (p, opts, what) => { const release = await lock(p, Math.max(0, opts.deadline - Date.now())); if (!release) throw fail('budget', 'budget exceeded waiting ' + what); return release; };
 async function command(exe, args, opts = {}) {
@@ -114,9 +114,11 @@ async function pit(c, t, dir, opts) {
     cached = cacheJson(cacheFile),
     cacheValid = cached?.hash === buildHash && cached.cp.filter(p=>p.endsWith('.jar')).every(exists);
   const compiledFingerprint = hash(fingerprint(c, { ...t, tests: [], testNames: [] }) + java + version.output + version.error);
+  // A build rewrites a class in place and leaves the stat of its directory alone: a directory counts by the bytes of each file below it.
   const stamp = paths => hash(JSON.stringify(paths.filter(exists).map(p => {
-    const stat = fs.statSync(p);
-    return [p, stat.mtimeMs, stat.size];
+    const stat = fs.statSync(p), { fileDigest } = require('./inputs.cjs');
+    return stat.isDirectory() ? [p, fs.readdirSync(p, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.join(e.parentPath, e.name)).sort()
+      .map(f => [path.relative(p, f), fileDigest(f)])] : [p, stat.mtimeMs, stat.size];
   })));
   // Maven and Gradle builds of different targets write the same outputs (Gradle builds dependency modules from the root): one compile per repo.
   const compile = async (exe, args, o) => { const release = await waitLock(path.join(c.data, 'locks', 'jvm-compile.lock'), opts, 'for another Maven or Gradle compile in this repo'); try { return await command(exe, args, o); } finally { release(); } };
@@ -160,15 +162,12 @@ async function pit(c, t, dir, opts) {
   const junit5 = cp.some(p => p.includes('junit-jupiter')),
     toolJars = await jars(c, junit5, tierA),
     tier = tierA ? 'A' : 'B';
-  const history = path.join(c.data, 'history', targetKey(t) + '.hist');
-  mkdir(path.dirname(history));
   const args = ['-cp', toolJars.join(path.delimiter), 'org.pitest.mutationtest.commandline.MutationCoverageReport', '--classPath', cp.filter(Boolean).join(
       ','), '--sourceDirs', source.join(','), '--mutableCodePaths', main.join(','), '--reportDir', dir, '--targetClasses', pitTargets(c, t),
     '--targetTests', t.testNames.join(','), '--outputFormats', 'XML,CSV', '--mutators', 'DEFAULTS', '--timestampedReports', 'false',
-    '--historyOutputLocation', history, '--threads', String(Math.min(4, os.availableParallelism())), '--timeoutConst', '4000', '--failWhenNoMutations',
+    '--threads', String(Math.min(4, os.availableParallelism())), '--timeoutConst', '4000', '--failWhenNoMutations',
     'false'
   ];
-  if (exists(history)) args.push('--historyInputLocation', history);
   if (process.env.MUTAGATE_DEBUG === '1') args.push('--verbosity', 'VERBOSE_NO_SPINNER');
   if (t.language === 'kotlin' && tier === 'A') args.push('--features', '+KOTLIN');
   const run = await command(java, args, { ...opts, cwd: c.repo });
@@ -188,8 +187,7 @@ async function stryker(c, t, dir, opts) {
   const deps = { ...json(path.join(c.repo, 'package.json')).dependencies, ...json(path.join(c.repo, 'package.json')).devDependencies },
     runner = deps.vitest ? 'vitest' : 'jest';
   const cfg = {
-    mutate: [t.file], testRunner: runner, reporters: ['json'], jsonReporter: { fileName: path.join(dir, 'mutation.json') }, incremental: true,
-    incrementalFile: path.join(c.data, 'history', targetKey(t) + '.json'), tempDirName: path.join(dir, 'sandbox'),
+    mutate: [t.file], testRunner: runner, reporters: ['json'], jsonReporter: { fileName: path.join(dir, 'mutation.json') }, tempDirName: path.join(dir, 'sandbox'),
     concurrency: Math.min(4, os .availableParallelism()), thresholds: { high: 100, low: 0, break: 0 }, cleanTempDir: true
   };
   if (runner === 'jest') {
@@ -206,7 +204,6 @@ async function stryker(c, t, dir, opts) {
     );
     cfg.vitest = { related: true, configFile: vc };
   }
-  mkdir(path.join(c.data, 'history'));
   const config = path.join(dir, 'stryker.config.json');
   atomic(config, cfg);
   await command(process.execPath, [bin, 'run', config], { ...opts, cwd: c.repo });
@@ -311,10 +308,9 @@ async function goRunner(c, t, dir, opts) {
     atomic(cfg, '{}\n');
     const tags = c.config.goTags ? [`--tags=${c.config.goTags}`] : [];
     if (runner === 'gomutants') {
-      mkdir(path.join(c.data, 'history'));
       const rel = slash(path.relative(mod, pkgDir));
-      await command(exe, [`--config=${cfg}`, `--output=${path.join(dir, 'gomutants.json')}`, `--stryker-output=${path.join(dir, 'mutation.json')}`,
-        `--cache=${path.join(c.data, 'history', targetKey(t) + '.gomutants.json')}`, workers, ...tags,
+      // Without --cache=off, gomutants reuses kills from .gomutants-cache.json in the module when the package and the tests that cover it are unchanged (ADR-0031).
+      await command(exe, [`--config=${cfg}`, `--output=${path.join(dir, 'gomutants.json')}`, `--stryker-output=${path.join(dir, 'mutation.json')}`, '--cache=off', workers, ...tags,
         ...(siblings.length ? [`--exclude-files=${siblings.join(',')}`] : []), ...(others.length ? [`--test-flags=-skip=^(${[...new Set(others)].join('|')})$`] : []),
         rel ? './' + rel : '.'], { ...opts, cwd: mod });
       // gomutants 0.6 and 0.7 keys are package-relative, despite module projectRoot.

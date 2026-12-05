@@ -18,12 +18,6 @@
     "sha256": "775ccf7d2d99f5fa99baecd3fa9fd84fecf14132d63cfef22ff81e409d73a34c"
   },
   {
-    "artifact": "pitest-history-plugin",
-    "version": "0.0.1",
-    "path": "org/pitest/pitest-history-plugin/0.0.1/pitest-history-plugin-0.0.1.jar",
-    "sha256": "be71de9dd10951d45f7555d4068373db86388a956041ca99c98c56722c53625e"
-  },
-  {
     "artifact": "pitest-junit5-plugin",
     "version": "1.2.3",
     "path": "org/pitest/pitest-junit5-plugin/1.2.3/pitest-junit5-plugin-1.2.3.jar",
