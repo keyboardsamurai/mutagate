@@ -92,3 +92,12 @@ test('README harness table names the project config of each installable harness'
 test('ADR-0022 lists exactly the harness profiles, the profile methods and the data fields of the code',()=>{const adr=fs.readFileSync(path.join(root,'docs/adr/0022-harness-profiles.md'),'utf8'),ps=m.harness().profiles;
  const list=re=>{const s=adr.match(re)?.[1];assert.ok(s,`ADR-0022 has no sentence ${re}`);return [...s.matchAll(/`(\w+)`/g)].map(x=>x[1]).sort();},keys=fn=>[...new Set(Object.values(ps).flatMap(p=>Object.keys(p).filter(k=>(typeof p[k]==='function')===fn)))].sort();
  assert.deepEqual(list(/uses one harness profile: (.*?)\. /),Object.keys(ps).sort());assert.deepEqual([...list(/the methods that differ: (.*?)\. /),...list(/The small hooks are (.*?)\. /)].sort(),keys(true));assert.deepEqual(list(/The data fields are (.*?)\. /),keys(false));});
+test('only the Target lifecycle section writes the session state and reads its lifecycle fields, apart from the Copilot outbox and stopStreak (ADR-0030)',()=>{
+ const src=fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').split('\n'),a=src.findIndex(l=>l.startsWith('// Target lifecycle (ADR-0030)')),b=src.findIndex(l=>l.startsWith('// End of the Target lifecycle (ADR-0030).'));
+ assert.ok(a>=0&&b>a,'both markers, in order');
+ const rules=[/\bupdateState\(/,/\.(generation|resultGeneration|pendingBlocked|errorBlocked|reported|configWarned|fingerprint|rerun_[r]equested)\b/,/\bstate\(c\)(?!\.(targets|warnings)\b|;)/,/(?<!\bv|\.)\.(lastRunMs|blocks|changedAt)\b/,/(?<!sessionFacts\(c\))\.(edited|editedAt|choices)\b/,/\bs\.(targets|choices|edited|config|events|notified)\b/],bad=[];
+ src.forEach((l,i)=>{if(i>=a&&i<=b||/^\s*\/\//.test(l)||/^export (async )?function (state|updateState)\b/.test(l))return;for(const r of rules)if(r.test(l))bad.push(`${i+1}: ${r}: ${l.trim().slice(0,100)}`);});
+ assert.deepEqual(bad,[]);
+ const h=fs.readFileSync(path.join(root,'scripts/harness.cjs'),'utf8'),cp=fs.readFileSync(path.join(root,'scripts/copilot.cjs'),'utf8'),own=/\.(generation|resultGeneration|changedAt|pendingBlocked|errorBlocked|lastRunMs|blocks|fingerprint|edited|choices)\b/;
+ assert.ok(!/updateState/.test(h));assert.equal(cp.match(/updateState\(/g).length,3);assert.ok(!own.test(h));assert.ok(!own.test(cp));
+});

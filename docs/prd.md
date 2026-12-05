@@ -344,7 +344,7 @@ Numbered for traceability. Priority P0 blocks release, P1 should ship in v1, P2 
 | FR-2.4 | TS/JS resolution: `foo.test.ts`, `foo.spec.ts`, `__tests__/foo.ts` to `foo.ts` alongside or in the mirrored `src/` path, plus relative imports. | P1 |
 | FR-2.5 | When resolution finds zero or more than one primary candidate, the CLI does not guess. It returns `additionalContext` stating the candidates and asking the agent to name the target with `mutagate run <test> --target <fqn>`. The answer is cached for the session. | P0 |
 | FR-2.6 | Survivors on lines present in `git diff HEAD` (unified, zero context) are marked `in_diff: true`. If the repo is not git, the field is false for all. | P1 |
-| FR-2.7 | Writes are debounced per target for 3 seconds. A write during an in-flight run marks `rerun_requested`, and the runner re-queues once on completion. | P0 |
+| FR-2.7 | Writes are debounced per target for 3 seconds. A write during an in-flight run raises the generation of its target: the run publishes nothing and runs once more. | P0 |
 
 ### 9.3 Runners
 
@@ -649,7 +649,7 @@ A Node script that plays a harness: it invokes `mutagate hook` in the exact orde
 8. **Fail open:** `nojdk` fixture. Expect allow with `systemMessage` naming the missing JDK.
 9. **Advise mode:** scenario 1 with `mode=advise`. Expect zero blocks and the report as `additionalContext`.
 10. **Codex apply_patch:** payloads with multi-file patches. Expect correct test and production classification per file.
-11. **Debounce and rerun:** two writes 500 ms apart. Expect one run, and `rerun_requested` honored once.
+11. **Debounce and rerun:** two writes 500 ms apart. Expect one run, and one more run after a write during the run.
 
 This layer is where most gate bugs will be caught. It runs in under three minutes with a warm jar cache.
 

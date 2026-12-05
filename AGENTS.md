@@ -43,8 +43,8 @@ npm run generate:runtime                          # regenerate scripts/mutagate-
 npm run generate:hooks                            # regenerate scripts/hooks.json
 node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 300 KB)
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
-node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to runTarget, loadResult, verdict, gate, claimBlock, register or the --mutate handler
-node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState
+node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0030), gate or the --mutate handler; `--anchors` checks only the anchors
+node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState; `--anchors` checks only the anchors
 ```
 
 The repo has no linter or formatter. Other scripts: `test:opencode-discovery`
@@ -79,21 +79,22 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     `language` gives a file its Language profile id, or `undefined` (ADR-0025).
   - Each language has a runner in `scripts/runners.cjs`: `pit` (Java and
     Kotlin), `stryker`, `python`, `goRunner`, `dotnetRunner`, `cargoRunner`; the profile
-    `runner` field names it. The `runners()` accessor loads it
+    `runner` field names it for `execute`. The `runners()` accessor loads it
     lazily and injects the engine helpers; tests reach runner symbols
     through `m.runners().x`.
   - `runTarget` passes each Runner outcome through `classify` (ADR-0029);
     `normalize` turns it into the Result, and `report` into survivor text.
-  - `verdict` gives the Target verdict (pending, retry or the final Result
-    status, its obligation and exit code) to `gate`, `run --sync`, `status`,
-    the worker and the async hook; `exitCode` folds the codes for `gate` and
-    `run --sync`.
+  - Target lifecycle (ADR-0030): one section owns the session state;
+    `blankState` and `newTarget` declare it, its transitions alone write it (not
+    the Copilot outbox), `situation` gives `verdict` and run facts to `gate`,
+    the async hook, the worker and `status`; `exitCode` folds codes for `gate`
+    and `run --sync`.
   - `gate` implements the gate (options `wait`, `hook`, `budget`, `streak`,
     `schedulePending`, `blocksOnly`; ADR-0002, ADR-0003, ADR-0005, ADR-0018).
     `install` delegates to `install.cjs`; `doctor` assembles the checks and
     `doctor.cjs` renders them.
-  - State: `cacheRoot`, `atomic`, `cacheJson`, `lock`, `abandoned`, `inFlight`,
-    `updateState` (compute `fingerprint` before it), `loadResult`, `schedule` and
+  - State: `cacheRoot`, `atomic`, `cacheJson`, `lock`, `abandoned`,
+    `updateState` (compute `fingerprint` before it), `schedule` and
     `schedulePrune` (ADR-0023, ADR-0024). `handleHook` with `--mutate` is the
     async rerun branch (ADR-0005, ADR-0019).
 - Hook path: on POSIX the harness runs the `scripts/hook` wrapper, which picks
@@ -130,11 +131,11 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   profile except Copilot; `copilot.cjs` exports the Copilot `profile`. Method
   and field names: the ADR.
 - `mutagate.mjs` loads its CommonJS helpers lazily through `runtimeRequire` to
-  keep hook latency low. Per helper: what it owns, its symbols, its ADR.
+  keep hook latency low. Per helper: its scope, symbols, ADR.
   `languages.cjs`, loaded on every call (no I/O, no `require` at load): one
   Language profile per language and the disk-free Target resolution (`PROFILES`,
-  `language`, `watched`, `profile`, `byId`, `matches`, `inline`, `ownTarget`, `isTest`, `resolve`,
-  `pkg`, `RUNNER`, `DETECT`, `DEFAULT_LANGUAGES`, `isModule`; ADR-0025, ADR-0026). `inputs.cjs`: the repo file list
+  `language`, `resolve`, `inline`, `ownTarget`, `isTest` and the profile lookups;
+  ADR-0025, ADR-0026). `inputs.cjs`: the repo file list
   and project inputs for detect, resolution and fingerprints (`files`,
   `inputFiles`, `dirEntries`, `read`, `fileDigest`, `stamp`; ADR-0016).
   `kotlin-source.cjs`: the source-aware part of the Kotlin Tier B
@@ -150,9 +151,9 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   SIGTERM first) and exits 128+signo on a signal. `install.cjs`: `hookConfig`, `install`, `configFile`, `installStamp`,
   `agents` (ADR-0013, ADR-0017, ADR-0021). `harness.cjs`: `pick`, `shell`, `base`
   and the profiles except Copilot (ADR-0022). `doctor.cjs`: `render`, `progress`,
-  `harnessChecks`, `copilotChecks`, `rustChecks`. `copilot.cjs`: the Copilot profile; `origin`,
-  `normalize`, `link`, `session`, `top`, `agentStop`, `stop`, `clamp`,
-  `watchdog`, `queue`, `drain`, `probe` (ADR-0018 to ADR-0021); loaded only for
+  `harnessChecks`, `copilotChecks`, `rustChecks`. `copilot.cjs`: the Copilot profile; `agentStop`,
+  `queue`, `drain`, `probe` and the payload and session helpers (ADR-0018 to
+  ADR-0021); loaded only for
   `--harness copilot` hook calls, session commands in the Copilot root agent
   shell, an inherited SessionStart without a native hook file, `doctor` and
   `install`. `prune.cjs`: the cache prune that the internal `prune` command runs
@@ -199,6 +200,9 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
 - The stable surface (ADR-0028) is pinned in literal lists in `test/surface.test.mjs`:
   config keys and defaults, commands and flags, exit codes, the result schema and
   the install files. Edit a list only on purpose, with a CHANGELOG entry.
+- Only the Target lifecycle section of `mutagate.mjs` writes the session state
+  or reads its lifecycle fields, apart from the Copilot outbox and `stopStreak`
+  (`test/protocol.test.mjs`, ADR-0030).
 - `scripts/hooks.json` is generated from `hookConfig('codex')`. Regenerate it
   after changing hook wiring.
 - `scripts/mutagate.mjs` must stay under 1,400 lines

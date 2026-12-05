@@ -90,7 +90,7 @@ test('a written unwatched file is no Edited file, and detect does not count it',
   const {c, put} = fixture(t);
   put('src/foo.mjs', 'export const foo = 1;');
   assert.deepEqual(await m.handleHook(c, {tool_use_id: 'w', tool_name: 'Write', tool_input: {file_path: path.join(c.repo, 'src/foo.mjs')}}, 'PostToolUse'), {});
-  assert.deepEqual(m.state(c).edited ?? [], []);
+  assert.deepEqual(m.sessionFacts(c).edited, []);
   assert.equal(m.detect(c).language, null);
 });
 
@@ -118,7 +118,7 @@ test('PostToolUse ignores a written file with no language: no Edited file, no Re
   }
   const s = m.state(c);
   assert.deepEqual(Object.keys(s.targets), []);
-  assert.deepEqual(s.edited ?? [], []);
+  assert.deepEqual(m.sessionFacts(c).edited, []);
 });
 
 test('the engine and errors.cjs read file extensions from the Language profiles', async t => {
@@ -140,7 +140,7 @@ test('the engine and errors.cjs read file extensions from the Language profiles'
     one.put('src/zz' + p.extensions[0], 'x');
     assert.equal(m.detect(one.c).language, id);
   }
-  assert.deepEqual(m.state(c).edited, written);
+  assert.deepEqual(m.sessionFacts(c).edited, written);
 });
 
 async function javaTarget(t) {
@@ -569,7 +569,7 @@ test('G7: a bare mod or use declaration under #[cfg(test)] makes no own test, bu
   const {c, put} = rustRepo(t);
   put('src/lib.rs', lib); put('src/calc.rs', 'pub fn f() {}\n'); put('src/calc_test.rs', '#[test]\nfn t() {}\n');
   await write(c, 'src/lib.rs');
-  assert.deepEqual([Object.keys(m.state(c).targets), m.state(c).edited], [[], ['src/lib.rs']]);
+  assert.deepEqual([Object.keys(m.state(c).targets), m.sessionFacts(c).edited], [[], ['src/lib.rs']]);
   assert.throws(() => m.resolveTargets(c, 'src/lib.rs'), /src\/lib\.rs is not a test file/);
 });
 
@@ -629,7 +629,7 @@ test('D2: a write to a committed Rust file registers it as its own test only whe
   put('src/lib.rs', LIB.replace('a + b', 'b + a'));
   await write(c, 'src/lib.rs', 'w1');
   assert.deepEqual(Object.keys(m.state(c).targets), [], 'a change to production code only');
-  assert.deepEqual(m.state(c).edited, ['src/lib.rs'], 'it makes an Edited file');
+  assert.deepEqual(m.sessionFacts(c).edited, ['src/lib.rs'], 'it makes an Edited file');
   put('src/lib.rs', LIB.replace('a + b', 'b + a').replace('(1, 2), 3', '(2, 2), 4'));
   await write(c, 'src/lib.rs', 'w2');
   const [key] = Object.keys(m.state(c).targets), at = () => m.state(c).targets[key];
@@ -673,7 +673,7 @@ test('D2: with diff.interHunkContext, a production edit above and one below the 
   put('src/lib.rs', LIB.replace('a + b', 'b + a') + tail.replace('1', '2'));
   await write(c, 'src/lib.rs');
   assert.deepEqual(Object.keys(m.state(c).targets), []);
-  assert.deepEqual(m.state(c).edited, ['src/lib.rs']);
+  assert.deepEqual(m.sessionFacts(c).edited, ['src/lib.rs']);
 });
 
 test('D2: a test edit registers also when Git config sets diff.external or color.ui=always', {skip: process.platform === 'win32'}, async t => {
@@ -694,7 +694,7 @@ test('D2: outside Git each write to a Rust file with inline tests registers it; 
   await write(c, 'src/lib.rs');
   await write(c, 'src/plain.rs');
   assert.deepEqual(Object.values(m.state(c).targets).map(x => [x.file, x.tests, x.generation]), [['src/lib.rs', ['src/lib.rs'], 1]]);
-  assert.deepEqual(m.state(c).edited, ['src/lib.rs', 'src/plain.rs']);
+  assert.deepEqual(m.sessionFacts(c).edited, ['src/lib.rs', 'src/plain.rs']);
   assert.match(m.status(c), /not mutation-tested, no test targets them: src\/plain\.rs\./);
   assert.throws(() => m.resolveTargets(c, 'src/plain.rs'), e => e.usage && /is not a test file/.test(e.message));
 });
@@ -702,7 +702,7 @@ test('D2: outside Git each write to a Rust file with inline tests registers it; 
 test('D8: with the default config a write to a .rs file registers nothing; with languages naming rust it registers; an opt-in language is not foreign', async t => {
   const off = rustRepo(t, {});
   for (const [f, s] of [['src/lib.rs', LIB], ['src/calc.rs', ''], ['tests/calc.rs', '#[test]\nfn t() {}']]) { off.put(f, s); await write(off.c, f); }
-  assert.deepEqual([Object.keys(m.state(off.c).targets), m.state(off.c).edited ?? []], [[], []]);
+  assert.deepEqual([Object.keys(m.state(off.c).targets), m.sessionFacts(off.c).edited], [[], []]);
   assert.ok(!fs.existsSync(off.c.stateFile), 'a test of an opt-in language that the config does not name writes no state');
   assert.deepEqual(m.detect(off.c), {harness: 'claude', language: null, buildTool: null, runner: null, kotlinTier: null});
   const r = await m.register(off.c, 'src/lib.rs');
@@ -854,7 +854,7 @@ test('G5: an Edited file that is a test of a Target or holds only test code is n
   put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n'); put('src/calc_test.rs', '#[test]\nfn t() {}\n'); put('src/only_test.rs', '#![cfg(test)]\nfn h() {}\n'); put('src/plain.rs', 'pub fn p() {}\n');
   put('src/seed_test.rs', 'fn seed() -> u32 {\n    1\n}\n#[test]\nfn t() {}\n'); // a helper: not only test code
   await m.register(c, 'src/calc_test.rs'); await m.register(c, 'src/seed_test.rs', 'src/calc.rs');
-  await m.updateState(c, s => { s.edited = ['src/calc_test.rs', 'src/only_test.rs', 'src/seed_test.rs', 'src/plain.rs']; });
+  await m.noteEdited(c, ['src/calc_test.rs', 'src/only_test.rs', 'src/seed_test.rs', 'src/plain.rs']);
   assert.deepEqual(m.status(c).split('\n').filter(l => l.includes('not mutation-tested')), ['mutagate: not mutation-tested, no test targets them: src/plain.rs. Write tests for them to gate them.']);
 });
 

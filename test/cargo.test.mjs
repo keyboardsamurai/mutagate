@@ -426,7 +426,7 @@ test('G4: a failed install of cargo-mutants is an infrastructure error, also whe
   Object.assign(c, { session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [] });
   put('Cargo.toml', '[package]\nname = "x"\n'); put('src/main.rs', 'fn main() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n');
   const [target] = (await m.register(c, 'src/main.rs')).targets;
-  await m.updateState(c, s => { s.edited = ['src/main.rs']; });
+  await m.noteEdited(c, ['src/main.rs']);
   const r = await m.runTarget(c, m.targetKey(target), (cc, tt, dir, o) => m.runners().cargoRunner(cc, tt, dir, o));
   assert.deepEqual([r.status, r.agent_caused], ['error', false], r.error);
   assert.match(r.error, /^cargo failed \(101\)/);

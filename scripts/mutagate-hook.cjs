@@ -111,7 +111,6 @@ function context(args = {}, payload = {}, env = process.env) { // env: for pick 
   return { repo, root, data, session, sid, agentSession: !!agentId || !!e.COPILOT_CLI, config, errors, unknown, harness: profile.harness || name, profile, args,
     stateFile: path.join(data, 'state', session + '.json') };
 }
-const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], events: [], notified: [] });
 let noted; // one note per corrupt state file
 function state(c) {
   return cacheJson(c.stateFile, blankState(), () => { if (noted !== c.stateFile && !c.profile?.quiet) { noted = c.stateFile; process.stderr.write(`mutagate: session state ${c.stateFile} is not valid JSON; it starts blank, so earlier test registrations are lost\n`); } });
@@ -227,7 +226,7 @@ function resolveTargets(c, test, explicit) {
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   const src = read(abs); // a file with inline tests (profile hook inline) is its own test
   if (!isTestFile(c, test, src) || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const chosen = explicit || state(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
+  const chosen = explicit || sessionFacts(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
     read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
@@ -250,10 +249,6 @@ function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, 
 
 const stamp = (c, files) => runtimeRequire('./inputs.cjs').stamp([...implementation, ...references, ...files.map(f => path.join(c.repo, f))]);
 const targetKey = t => hash([t.module, t.target].filter(Boolean).join(':'));
-const resultFile = (c, key) => path.join(c.data, 'results', c.session, key + '.json');
-const targetLock = (c, key) => path.join(c.data, 'locks', key + '.lock');
-
-function inFlight(c, key) { const p = targetLock(c, key); return exists(p) && !abandoned(p); }
 
 
 function buildRunning(c) {
@@ -265,15 +260,15 @@ function buildRunning(c) {
 const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1]; return !f || exists(path.join(c.repo, f)); });
 
 
-const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f || t.tests.includes(f)) && exists(path.join(c.repo, f)) &&
+const untargeted = c => { const targets = Object.values(state(c).targets), l = sessionFacts(c).edited.filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !targets.some(t => t.file === f || t.tests.includes(f)) && exists(path.join(c.repo, f)) &&
     !onlyTestCode(c, f));
   return l.length ? `mutagate: not mutation-tested, no test targets them: ${l.slice(0, 8).join(', ')}${l.length > 8 ? ` (+${l.length - 8} more)` : ''}. Write tests for them to gate them.` : ''; };
 const foreign = t => !languages.byId(t.language), gone = (c, t) => foreign(t) || !exists(path.join(c.repo, t.file)); // foreign: a stored Target whose language has no Language profile, of a newer mutagate in the same session state (ADR-0025)
 function status(c, json) {
-  const s = state(c), targets = Object.entries(s.targets).filter(([, t]) => !gone(c, t)).map(([key, t]) => { const { result, running } = verdict(c, key, t); return {
-    target: t.target, file: t.file, tests: t.tests, secondary: t.secondary, blocks: t.blocks, stale: !result, in_flight: running,
+  const targets = Object.entries(state(c).targets).filter(([, t]) => !gone(c, t)).map(([key]) => situation(c, key)).filter(Boolean).map(({ t, result, running, blocks }) => ({
+    target: t.target, file: t.file, tests: t.tests, secondary: t.secondary, blocks, stale: !result, in_flight: running,
     result
-  }; });
+  }));
   if (json) return JSON.stringify(targets);
 
   return [...targets.flatMap(({ target, result: r, stale, in_flight }) => {
@@ -316,6 +311,24 @@ const ownWrite = (c, f) => { const x = inlineOf(c, f); return !!x?.own && testsC
 
 const alsoOwn = (c, test, src, chosen, targets) => !!chosen && !targets.some(t => t.file === test) && languages.ownTarget(test, () => src, c.config.testGlobs);
 
+
+
+
+
+
+const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], events: [], notified: [],
+  edited: undefined, editedAt: undefined, config: undefined, configWarned: undefined, stopStreak: undefined, outbox: undefined, updated_at: undefined });
+
+
+
+const newTarget = r => ({ target: r.target, file: r.file, language: r.language, module: r.module, tests: r.tests, testNames: r.testNames, secondary: r.secondary,
+  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined });
+
+const bump = t => { t.generation = (t.generation || 0) + 1; t.changedAt = Date.now(); };
+const resultFile = (c, key) => path.join(c.data, 'results', c.session, key + '.json');
+const targetLock = (c, key) => path.join(c.data, 'locks', key + '.lock');
+function inFlight(c, key) { const p = targetLock(c, key); return exists(p) && !abandoned(p); }
+
 const ownStays = (s, r) => r.own.filter(t => !s.targets[targetKey(t)] || s.targets[targetKey(t)].tests.includes(r.test));
 
 
@@ -324,7 +337,7 @@ const unregisterSelf = (c, r) => {
   const empty = new Map(Object.entries(state(c).targets).filter(([, o]) => o.file === r.test).map(([k, o]) => [k, (x => x?.status === 'unscored' && !x.tests_deleted && (x.no_mutants || x.error?.startsWith(NO_MUTANTS)))(loadResult(c, k, o)) && o.generation]));
   return s => { for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k) && o.tests.length > 1 && empty.get(k) === o.generation) {
     o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
-    if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
+    if (o.tests.length) bump(o); else delete s.targets[k];
   } };
 };
 
@@ -354,15 +367,121 @@ async function register(c, test, explicit) {
       const tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
 
         same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]) && !(rechosen && languages.byId(t.language)?.readsChoice);
-      s.targets[key] = {
-        ...old, ...t, tests, testNames,
-        secondary: old ? old.secondary && t.secondary : t.secondary, generation: (old?.generation || 0) + (same ? 0 : 1), changedAt: same ? old.changedAt : Date.now(),
-        blocks: old ?.blocks || 0, rerun_requested: inFlight(c, key)
-      };
+      const rec = s.targets[key] = { ...newTarget(t), ...old, ...t, tests, testNames, secondary: old ? old.secondary && t.secondary : t.secondary, blocks: old?.blocks || 0 };
+      if (!same) bump(rec);
     }
   });
   return { test: r.test, targets };
 }
+
+const noteEdited = (c, files) => files.length ? updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...files])].slice(-200); }) : undefined;
+
+
+const recordWrite = (c, token, paths) => updateState(c, s => {
+  const seen = s.events.includes(token), known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
+  if (!seen) { s.events = [...s.events.slice(-99), token]; s.editedAt = Date.now(); for (const t of Object.values(s.targets)) if (paths.includes(t.file)) bump(t); }
+  return { seen, known };
+});
+
+const announce = (c, message) => updateState(c, s => { s.notified ??= []; if (s.notified.includes(message)) return false; s.notified = [...s.notified.slice(-49), message]; return true; });
+
+const configDiagnostics = c => c.errors.length ? updateState(c, s => { if (s.configWarned) return []; s.configWarned = true; return c.errors; }) : [];
+
+const removeGone = (c, key) => updateState(c, s => { if (s.targets[key] && !foreign(s.targets[key]) && gone(c, s.targets[key])) delete s.targets[key]; });
+
+
+
+async function runTarget(c, key, runner) {
+  const release = await lock(targetLock(c, key), Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000));
+  if (!release) return null;
+  try {
+    const current = state(c).targets[key]; if (!current || gone(c, current)) return null;
+    const cached = loadResult(c, key, current);
+    if (cached && !runner && !retryable(cached)) return cached;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt && c.settle && !await c.settle()) return null; // retry after edits; async settle waits for edits/builds
+      const { targets, choices } = state(c), t = targets[key];
+      if (!t || gone(c, t)) return null;
+      const start = Date.now(), files = runtimeRequire('./inputs.cjs').inputFiles(c, t), seen = stamp(c, files), // the stat keys first, then the fingerprint
+        fp = fingerprint(c, t, files), attempts = cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1; // ADR-0003
+      const { result, killed } = await execute(c, key, t, choices, start, attempts, runner);
+      if (killed) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: killed.message }); return null; }
+      const published = await publish(c, key, t, result, fp, seen);
+      trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
+      if (published) return result;
+    }
+    return null;
+  } finally { release(); }
+}
+
+const invalidate = (c, key, start) => updateState(c, s => { const t = s.targets[key]; if (t) { t.resultGeneration = null; t.lastRunMs = Math.max(Date.now() - start, t.lastRunMs || 0); } });
+
+
+async function publish(c, key, t, result, fp, seen) {
+  const after = runtimeRequire('./inputs.cjs').inputFiles(c, t), now = fingerprint(c, t, after), unwritten = stamp(c, after) === seen;
+  return updateState(c, s => {
+    const latest = s.targets[key];
+    if (!(latest && latest.generation === t.generation && now === fp && unwritten)) return false;
+    atomic(resultFile(c, key), result);
+    latest.lastRunMs = Math.max(result.duration_ms, latest.lastRunMs || 0);
+    latest.fingerprint = fp;
+    latest.resultGeneration = t.generation;
+    if (result.status === 'pass') deliver(s, key, null); // a later regression goes out again (ADR-0019)
+    return true;
+  });
+}
+
+const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
+const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
+function loadResult(c, key, t, expectedFingerprint) {
+
+  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json'))].join('|'), r = cacheJson(file);
+  if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
+    (expectedFingerprint ?? fingerprint(c, t))) return null;
+  if (!r.raw) return r;
+  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }) });
+  return normalized.get(file).r;
+}
+
+
+function verdict(c, key, t, r = loadResult(c, key, t)) {
+  const away = elsewhere(c, t, r); // its text names the choice, with no advice
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
+    r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
+  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? { ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` } : r, code, obligation, once };
+}
+
+
+
+function situation(c, key, { r, fp } = {}) {
+  const t = state(c).targets[key]; if (!t) return null;
+  const v = verdict(c, key, t, r !== undefined ? r : loadResult(c, key, t, fp));
+  return { ...v, open: v.kind === 'pending' || v.kind === 'retry', t, lastRunMs: t.lastRunMs, changedAt: t.changedAt, blocks: t.blocks };
+}
+
+
+function sessionFacts(c) { const s = state(c); return { edited: s.edited || [], lastEvent: s.events.at(-1), editedAt: s.editedAt || 0, choices: s.choices, config: s.config }; }
+
+async function claimBlock(c, key, once, streak) {
+  if (c.config.mode !== 'gate') return false;
+  return updateState(c, s => {
+    const t = s.targets[key];
+    if (!t || (once ? t[once] : t.blocks >= c.config.maxRounds)) return false;
+    if (once) t[once] = true;
+    else t.blocks++;
+    if (streak !== undefined) s.stopStreak = streak + 1;
+    return true;
+  });
+}
+
+const deliver = (s, key, text) => { const t = s.targets[key], k = text ? reportKey(text) : null; if (!t || t.reported === k) return false; t.reported = k; return !!k; };
+
+const deliverReport = (c, key, text) => updateState(c, s => deliver(s, key, text));
+
+
+const reached = (c, key, r, text, printed) => { const s0 = state(c), pass = r.status === 'pass', mine = e => e.key === key && e.run === r.started_at, drop = (text || printed) && s0.outbox?.some(mine);
+  return (text || drop || pass && s0.targets[key]?.reported) && updateState(c, s => { if (!s.targets[key]) return; if (text || pass) deliver(s, key, text); if (drop) s.outbox &&= s.outbox.filter(e => !mine(e)); }); };
+
 const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
@@ -455,106 +574,49 @@ function report(r, cfg = DEFAULTS) {
 let loaded, copilotLoaded, harnessLoaded;
 const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
 const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
-const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, updateState, deliver }); // pick and the profiles (ADR-0022)
+const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
 
-const deliver = (s, key, text) => { const t = s.targets[key], k = text ? reportKey(text) : null; if (!t || t.reported === k) return false; t.reported = k; return !!k; };
 
 
-const reached = (c, key, r, text, printed) => { const s0 = state(c), pass = r.status === 'pass', mine = e => e.key === key && e.run === r.started_at, drop = (text || printed) && s0.outbox?.some(mine);
-  return (text || drop || pass && s0.targets[key]?.reported) && updateState(c, s => { if (!s.targets[key]) return; if (text || pass) deliver(s, key, text); if (drop) s.outbox &&= s.outbox.filter(e => !mine(e)); }); };
-async function runTarget(c, key, runner) {
-  const release = await lock(targetLock(c, key), Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000));
-  if (!release) return null;
+async function execute(c, key, t, choices, start, attempts, runner) {
+  const dir = path.join(c.data, 'reports', crypto.randomUUID()), log = path.join(c.data, 'logs', key + '.log');
+  mkdir(dir);
+  mkdir(path.dirname(log));
+  try { fs.renameSync(log, log.slice(0, -3) + 'prev.log'); } catch {}
+  fs.writeFileSync(log, ''); // runs are serialized by targetLock
   try {
-    const current = state(c).targets[key]; if (!current || gone(c, current)) return null;
-    const cached = loadResult(c, key, current);
-    if (cached && !runner && !retryable(cached)) return cached;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    let result;
+    try {
+      const timeout = Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000),
+        opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
 
-      if (attempt && c.settle && !await c.settle()) return null;
-      const { targets, choices } = state(c), t = targets[key];
-      if (!t || gone(c, t)) return null;
-      const start = Date.now(), files = runtimeRequire('./inputs.cjs').inputFiles(c, t), seen = stamp(c, files), // the stat keys first, then the fingerprint
-        fp = fingerprint(c, t, files),
-        dir = path.join(c.data, 'reports', crypto.randomUUID()),
-        log = path.join(c.data, 'logs', key + '.log');
-      mkdir(dir);
-      mkdir(path.dirname(log));
-      try { fs.renameSync(log, log.slice(0, -3) + 'prev.log'); } catch {}
-      fs.writeFileSync(log, ''); // last run kept as <key>.prev.log; runs are serialized by targetLock
-      let result;
-      try {
-        const timeout = Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000),
-          opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
-
-        const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && !testsGone(c, f));
-        if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
-        const run = runner ||
-          runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
-        const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0029); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
-        result = normalize(produced.raw, c, t, {
-          started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
-        });
-        result.raw = produced.raw;
-      } catch (e) {
-        const killed = e.kind === 'budget', clipped = (c.budgetSec ?? c.config.runBudgetSec) < c.config.runBudgetSec || c.deadline - start < c.config.runBudgetSec * 1000;
-        if (killed && clipped) { await updateState(c, s => { const t = s.targets[key]; if (t) { t.resultGeneration = null; t.lastRunMs = Math.max(Date.now() - start, t.lastRunMs || 0); } }); trace(c, 'Result', { target: t.target, decision: 'killed', error: e.message }); if (process.env.MUTAGATE_DEBUG !== '1') fs.rmSync(dir, { recursive: true, force: true }); return null; }
-        if (killed) e.message = `mutation run exceeded runBudgetSec (${c.config.runBudgetSec}s); raise runBudgetSec or split the test`;
-        const kind = e.kind === 'unscored' || e.deleted || killed ? 'unscored' : 'error', cause = kind === 'error' && e.kind !== 'infra' && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(state(c).edited || []))], log, f => isTest(f, c.config), { languages: c.config.languages, located: e.located, quoted: e.quoted });
-        result = {
-          schema: 1, target: t.target, language: t.language,
-          runner: e.runner || languages.byId(t.language)?.resultRunner, tests: t.testNames,
-          started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
-          status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
-          threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
-          error_mutants: 0, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts: cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1, agent_caused: !!cause } : {}
-        };
-      }
-      let published = false;
-      const after = runtimeRequire('./inputs.cjs').inputFiles(c, t), now = fingerprint(c, t, after), unwritten = stamp(c, after) === seen; // the fingerprint, then the stat keys; hash outside the state lock, which hooks wait at most 5 s for
-      await updateState(c, s => {
-        const latest = s.targets[key]; // a write during the run stops the publish also when it restores the bytes (ADR-0023); one generation keeps its tests
-        if (latest && latest.generation === t.generation && now === fp && unwritten) {
-          atomic(
-            resultFile(c, key), result);
-          latest.lastRunMs = Math.max(result.duration_ms, latest.lastRunMs || 0);
-          latest.fingerprint = fp;
-          latest.resultGeneration = t.generation;
-          latest.rerun_requested = false;
-          if (result.status === 'pass') deliver(s, key, null); // a later regression goes out again (ADR-0019)
-          published = true;
-        }
+      const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && !testsGone(c, f));
+      if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
+      const run = runner ||
+        runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
+      const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0029); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
+      result = normalize(produced.raw, c, t, {
+        started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
       });
-      if (process.env.MUTAGATE_DEBUG !== '1') fs.rmSync(dir, { recursive: true, force: true });
-      trace(c, 'Result', {
-        target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error
-      });
-      if (published) return result;
+      result.raw = produced.raw;
+    } catch (e) {
+      const killed = e.kind === 'budget', clipped = (c.budgetSec ?? c.config.runBudgetSec) < c.config.runBudgetSec || c.deadline - start < c.config.runBudgetSec * 1000;
+      if (killed && clipped) return { killed: e };
+      if (killed) e.message = `mutation run exceeded runBudgetSec (${c.config.runBudgetSec}s); raise runBudgetSec or split the test`;
+      const kind = e.kind === 'unscored' || e.deleted || killed ? 'unscored' : 'error', cause = kind === 'error' && e.kind !== 'infra' && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(sessionFacts(c).edited))], log, f => isTest(f, c.config), { languages: c.config.languages, located: e.located, quoted: e.quoted });
+      result = {
+        schema: 1, target: t.target, language: t.language,
+        runner: e.runner || languages.byId(t.language)?.resultRunner, tests: t.testNames,
+        started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
+        status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
+        threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
+        error_mutants: 0, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts, agent_caused: !!cause } : {}
+      };
     }
-    return null;
-  } finally { release(); }
-}
-
-const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
-const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
-function loadResult(c, key, t, expectedFingerprint) {
-
-  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json'))].join('|'), r = cacheJson(file);
-  if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
-    (expectedFingerprint ?? fingerprint(c, t))) return null;
-  if (!r.raw) return r;
-  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }) });
-  return normalized.get(file).r;
-}
-
-
-function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const away = elsewhere(c, t, r); // its text names the choice, with no advice
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
-    r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
-  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? { ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` } : r, code, obligation, once };
+    return { result };
+  } finally { if (process.env.MUTAGATE_DEBUG !== '1') fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 const exitCode = (code, v) => v.kind === 'below' ? 1 : code || v.code;
@@ -574,18 +636,6 @@ function schedulePrune(c, run = spawn) {
   atomic(pruned, new Date().toISOString());
   detached(run, ['prune'], { CLAUDE_PLUGIN_DATA: c.root });
 }
-
-async function claimBlock(c, key, once, streak) {
-  if (c.config.mode !== 'gate') return false;
-  return updateState(c, s => {
-    const t = s.targets[key];
-    if (!t || (once ? t[once] : t.blocks >= c.config.maxRounds)) return false;
-    if (once) t[once] = true;
-    else t.blocks++;
-    if (streak !== undefined) s.stopStreak = streak + 1;
-    return true;
-  });
-}
 const reportKey = s => hash(s.replace(/\x1b\[[0-9;]*m/g, '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|\bpid \d+|\d+ ms\b|log: \S+/g, ''));
 
 
@@ -598,31 +648,27 @@ async function gate(c, { wait, hook = false, runner, budget, streak, schedulePen
   let code = 0;
   if (!hook && !Object.values(state(c).targets).some(t => !foreign(t) && (!t.secondary || c.config.gateSecondaries))) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
   for (const [key, original] of Object.entries(state(c).targets)) try { // an exception skips only this target
-    if (gone(c, original)) { if (foreign(original)) trace(c, 'Result', { target: original.target, decision: 'skipped', error: `no Language profile for ${original.language}` }); else await updateState(c, s => { if (s.targets[key] && !foreign(s.targets[key]) && gone(c, s.targets[key])) delete s.targets[key]; }); continue; } // a foreign Target stays for the gate of its newer mutagate
+    if (gone(c, original)) { if (foreign(original)) trace(c, 'Result', { target: original.target, decision: 'skipped', error: `no Language profile for ${original.language}` }); else await removeGone(c, key); continue; } // a foreign Target stays for the gate of its newer mutagate
     if (original.secondary && !c.config.gateSecondaries) continue;
-    let t = state(c).targets[key]; if (!t) continue;
-    const expectedFingerprint = fingerprint(c, t), open = v => ['pending', 'retry'].includes(v.kind);
-    let v = verdict(c, key, t, loadResult(c, key, t, expectedFingerprint));
-    let needed = '', advice = b => runtimeRequire('./errors.cjs').gateAdvice(b, c.config.runBudgetSec, t.lastRunMs, Date.now() - start, cliName(c));
+    const t0 = state(c).targets[key]; if (!t0) continue;
+    const fp = fingerprint(c, t0); // once: the in-flight wait polls with it
+    let v = situation(c, key, { fp }), needed = '';
+    const advice = b => runtimeRequire('./errors.cjs').gateAdvice(b, c.config.runBudgetSec, v.lastRunMs, Date.now() - start, cliName(c));
     const until = Math.min(end, Date.now() + (wait ?? c.config.gateWaitSec) * 1000);
-    while (t && open(v) && v.running && Date.now() < until) {
-      await sleep(100);
-      t = state(c).targets[key];
-      v = verdict(c, key, t, loadResult(c, key, t, expectedFingerprint));
-    }
-    if (v.result) v = verdict(c, key, t);
-    for (let retry = 0; retry < 2 && t && open(v) && !v.running && Date.now() < end; retry++) {
+    while (v?.open && v.running && Date.now() < until) { await sleep(100); v = situation(c, key, { fp }); }
+    if (v?.result) v = situation(c, key);
+    for (let retry = 0; retry < 2 && v?.open && !v.running && Date.now() < end; retry++) {
       const scoped = {
         ...c, deadline: end, budgetSec: Math.max(1, Math.min(c.config.runBudgetSec, Math.floor((end - Date .now()) / 1000)))
       };
       needed = advice(scoped.budgetSec);
       if (needed) break;
       const r = await runTarget(scoped, key, runner);
-      t = state(c).targets[key]; if (!t) break;
-      v = verdict(c, key, t, r || v.result && loadResult(c, key, t));
+      v = situation(c, key, { r: r || (v.result ? undefined : null) }); if (!v) break; // a Result had: read it again; none: pending
       if (!v.result) { needed = advice(0); break; }
     }
-    if (!t) continue;
+    if (!v) continue;
+    const t = v.t;
     if (schedulePending && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn); // the session can end with no later tool call; c.spawn: test seam
     const r = v.result, text = r ? report(r, r.status === 'unscored' ? DEFAULTS : c.config) : pendingText(c, t, needed);
     if (needed && r) warnings.push(`mutagate: ${t.target}${needed}`);
@@ -658,7 +704,7 @@ async function handleHook(c, p, event, raw = p) {
     try { if (exists(c.data)) markRepo(c); schedulePrune(c); } catch {} // cache housekeeping never costs the banner; register marks new data dirs
     const off = pf.ready(c);
     if (off) return { notice: off };
-    const diagnostics=c.errors.length?await updateState(c,s=>{if(s.configWarned)return [];s.configWarned=true;return c.errors;}):[];
+    const diagnostics = await configDiagnostics(c);
     const d = detect(c);
     const rerunText = rerunNotice(c, c.args.installed ?? p.installed, pf.label || c.harness), banner = // install stamp: --installed in the hook command, installed in the adapter payload
       `mutagate ${VERSION} active. runner=${d.runner||'unavailable'} (${d.buildTool||'none'}, ${d.language||'unknown'}). threshold ${c.config.threshold.toFixed(2)}. mode ${c.config.mode}.${diagnostics.length?' '+diagnostics.join('; '):''}${rerunText ? ` ${rerunText}.` : ''}`;
@@ -670,26 +716,12 @@ async function handleHook(c, p, event, raw = p) {
     const paths = extractPaths(p).map(f => safePath(c.repo, f)).filter(Boolean).map(f => slash(path.relative(c.repo, f)));
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
     const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
-    if (src.length) await updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...src])].slice(-200); });
+    await noteEdited(c, src);
     const inlined = paths.filter(f => canOwn(c, f)); // can carry their own tests
     const tests = paths.filter(f => isTest(f, c.config) && named(c, f));
     if (!Object.keys(state(c).targets).length && !tests.length && !inlined.length) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
-    let seen = false, known; // known: the file of each Target to its key, from the state read that updateState does
-    await updateState(c, s => {
-      seen = s.events.includes(token);
-      known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
-      if (!seen) {
-        s.events = [...s.events.slice(-99), token];
-        s.editedAt = Date.now();
-        for (const t of Object.values(s.targets))
-          if (paths.includes(t.file)) {
-            t.generation++;
-            t.changedAt = Date.now();
-            t.rerun_requested = true;
-          }
-      }
-    });
+    const { seen, known } = await recordWrite(c, token, paths);
     let wake = false;
     const keys = [], own = [];
 
@@ -700,12 +732,7 @@ async function handleHook(c, p, event, raw = p) {
       else r = resolveTargets(c, file);
       if (r.ambiguous) {
 
-        if (!c.args.mutate) await updateState(c, s => {
-          s.notified ??= [];
-          if (s.notified.includes(r.message)) return;
-          s.notified = [...s.notified.slice(-49), r.message];
-          msgs.push(r.message);
-        });
+        if (!c.args.mutate && await announce(c, r.message)) msgs.push(r.message);
         continue;
       }
       for (const t of r.targets) keys.push(targetKey(t));
@@ -717,10 +744,10 @@ async function handleHook(c, p, event, raw = p) {
 
 
 
-      const newest = () => state(c).events.at(-1) === token, end = Date.now() + 850000, giveUp = Math.min(end, Date.now() + c.config.gateWaitSec * 1000);
+      const newest = () => sessionFacts(c).lastEvent === token, end = Date.now() + 850000, giveUp = Math.min(end, Date.now() + c.config.gateWaitSec * 1000);
       const settle = async () => {
 
-        for (let quiet = Math.min(6000, 6000 - (Date.now() - (state(c).editedAt || 0))); ; quiet = 0) {
+        for (let quiet = Math.min(6000, 6000 - (Date.now() - sessionFacts(c).editedAt)); ; quiet = 0) {
           if (!newest()) return false;
           const due = Math.max(quiet, Date.now() < giveUp && buildRunning(c) ? 1000 : 0);
           if (due <= 0) return true;
@@ -729,12 +756,13 @@ async function handleHook(c, p, event, raw = p) {
       };
       if (!await settle()) return {};
       for (const [key, t] of Object.entries(state(c).targets)) {
-        if (gone(c, t) || t.secondary && !c.config.gateSecondaries && !keys.includes(key) || verdict(c, key, t).kind !== 'pending') continue;
+        if (gone(c, t) || t.secondary && !c.config.gateSecondaries && !keys.includes(key)) continue;
+        const v = situation(c, key); if (v?.kind !== 'pending') continue;
         if (!await settle()) break;
 
         const budgetSec = Math.min(c.config.runBudgetSec, Math.floor((end - Date.now()) / 1000));
         if (budgetSec < 1) break;
-        if (runtimeRequire('./errors.cjs').gateAdvice(budgetSec, c.config.runBudgetSec, t.lastRunMs)) continue;
+        if (runtimeRequire('./errors.cjs').gateAdvice(budgetSec, c.config.runBudgetSec, v.lastRunMs)) continue;
         const r = await runTarget({ ...c, settle, deadline: end, budgetSec }, key, c.runner), text = r && r.status !== 'pass' ? report(r, c.config) : null; // c.runner: test seam, as gate's runner
         const send = r && await pf.survivor(c, key, r, text); // the report to deliver in this call; the Copilot profile puts it in the outbox and gives null (ADR-0019)
         if (send) { msgs.push(send); wake ||= r.status === 'below' || r.agent_caused; }
@@ -935,15 +963,14 @@ async function main(argv = process.argv.slice(2)) {
     c = context(args);
     if (SESSION_CMDS.includes(cmd)) trace(c, cmd, { decision: 'cli' }); // traced for the eval checker
     if (cmd === 'worker') {
-      c.config = state(c).config || c.config;
+      c.config = sessionFacts(c).config || c.config;
       await sleep(3000);
       const key = args.key;
       for (let n = 0; n < 2; n++) {
-        const t = state(c).targets[key];
-        if (!t) return 0;
-        const delay = Math.min(3000, 3000 - (Date.now() - t.changedAt)); // clock jumps
+        const v = situation(c, key, { r: null }); if (!v) return 0; // only changedAt: no Result read, no Fingerprint
+        const delay = Math.min(3000, 3000 - (Date.now() - v.changedAt)); // clock jumps
         if (delay > 0) await sleep(delay);
-        if (verdict(c, key, state(c).targets[key]).kind !== 'pending') return 0;
+        if (situation(c, key)?.kind !== 'pending') return 0;
         await runTarget(c, key);
       }
       return 0;
@@ -1034,4 +1061,4 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 if (require.main === module) main().then(code => { process.exitCode = code; });
-module.exports = { glob, VERSION, DEFAULTS, hash, atomic, safePath, parseArgs, cacheRoot, configFor, context, state, updateState, trace, isTest, files, language, RUNNER, moduleRoot, resolveTargets, PATCH_HEADER, extractPaths, fingerprint, targetKey, buildRunning, status, register, cliName, NO_MUTANTS, normalize, joinReports, report, runners, copilot, harness, runTarget, loadResult, verdict, exitCode, schedule, schedulePrune, gate, handleHook, detect, hookConfig, install, runHook, main };
+module.exports = { glob, VERSION, DEFAULTS, hash, atomic, safePath, parseArgs, cacheRoot, configFor, context, state, updateState, trace, isTest, files, language, RUNNER, moduleRoot, resolveTargets, PATCH_HEADER, extractPaths, fingerprint, targetKey, buildRunning, status, newTarget, register, noteEdited, recordWrite, announce, configDiagnostics, removeGone, runTarget, loadResult, verdict, situation, sessionFacts, claimBlock, deliverReport, reached, cliName, NO_MUTANTS, normalize, joinReports, report, runners, copilot, harness, exitCode, schedule, schedulePrune, gate, handleHook, detect, hookConfig, install, runHook, main };

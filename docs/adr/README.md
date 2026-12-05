@@ -29,6 +29,7 @@
 - [ADR-0027](0027-one-engine-file-in-the-package.md) The package has one engine file - accepted 2026-12-04
 - [ADR-0028](0028-the-stable-surface-from-1-0.md) The stable surface from 1.0 - accepted 2026-12-04
 - [ADR-0029](0029-runner-outcome.md) Runner outcome - accepted 2026-12-05
+- [ADR-0030](0030-target-lifecycle.md) Target lifecycle - accepted 2026-12-05
 
 ## Withdrawn
 

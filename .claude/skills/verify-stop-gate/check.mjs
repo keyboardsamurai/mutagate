@@ -1,5 +1,6 @@
 // Model-checks Target.tla with TLC, then replays the findings on the real code (repro.mjs).
-// Run from the repo root: node .claude/skills/verify-stop-gate/check.mjs [--mutants]
+// Run from the repo root: node .claude/skills/verify-stop-gate/check.mjs [--mutants | --anchors]
+// --anchors: only resolve the code anchors of this skill (no TLC); exit 1 when one does not resolve.
 // Exit 0: every check gave its expected outcome. Exit 1: read the table. Exit 2: no TLC.
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -7,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { report as anchorReport } from './anchors.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
@@ -29,23 +31,26 @@ const CHECKS = [
 ];
 // Broken variants of the code, written into the model: each must break the properties it names (--mutants).
 const MUTANTS = [
-  ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs:541 drops now === fp and unwritten)',
+  ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs#publish:"now === fp && unwritten" drops both)',
     'Fresh == target.generation = run.generation /\\ content = run.fp /\\ edits = run.stamp', 'Fresh == target.generation = run.generation',
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken']]], // P2 still holds: the stored fingerprint is the old one, and loadResult rejects it
-  ['loadResult ignores the fingerprint (mutagate.mjs:567-568)',
+  ['loadResult ignores the fingerprint (mutagate.mjs#loadResult:"t.fingerprint !==")',
     '          /\\ target.fingerprint = content\n', '',
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['noRevert', 'UsableResultIsOfTheseFiles', 'broken']]],
-  ['claimBlock ignores maxRounds (mutagate.mjs:606)',
+  ['claimBlock ignores maxRounds (mutagate.mjs#claimBlock:"t.blocks >= c.config.maxRounds")',
     '/\\ o = "below" => t.blocks < MaxRounds', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['claimBlock ignores the pending flag (mutagate.mjs:606)',
+  ['claimBlock ignores the pending flag (mutagate.mjs#claimBlock:"t.blocks >= c.config.maxRounds")',
     '/\\ o = "pending" => ~t.pendingBlocked', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs:607-608)',
+  ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs#claimBlock:"t.blocks++")',
     '!.blocks = @ + (IF o = "below" THEN 1 ELSE 0)', '!.blocks = @ + 1', [['noRevert', 'BelowBlocksBeforeStop', 'broken']]],
-  ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs:541 drops unwritten)',
+  ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs#publish:"now === fp && unwritten" drops unwritten)',
     'content = run.fp /\\ edits = run.stamp', 'content = run.fp',
     [['revert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['revert', 'UsableResultIsOfTheseFiles', 'broken']]],
 ];
 
+// The code anchors of the model, its map, the replays and this skill (anchors.mjs).
+const broken = anchorReport(REPO, ['Target.tla', 'Target.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f))));
+if (process.argv.includes('--anchors')) process.exit(broken ? 1 : 0);
 if (!fs.existsSync(JAR)) {
   console.error(`No TLC at ${JAR}. Set TLA2TOOLS to a tla2tools.jar (pinned: TLC2 2026.10.24, sha256 ${PINNED}), or get one from https://github.com/tlaplus/tlaplus/releases.`);
   process.exit(2);
@@ -80,7 +85,7 @@ if (process.argv.includes('--mutants')) MUTANTS.forEach(([what, from, to, expect
 });
 const results = await Promise.all(jobs);
 
-let bad = 0;
+let bad = broken;
 console.log(results[0].version || 'TLC version unknown', `| bounds ${BOUNDS} | outputs ${OUT}`);
 for (const r of results) {
   const want = ['holds'].includes(r.expected) ? 'holds' : 'broken';

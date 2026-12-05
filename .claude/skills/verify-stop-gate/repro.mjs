@@ -24,7 +24,7 @@ const mutant = status => [{ file: 'Foo.java', class: 'acme.Foo', line: 1, method
 // The stand-in for PIT: it reads the test file and kills the mutant only when the test is the strong one.
 const pit = f => async () => ({ raw: mutant(fs.readFileSync(path.join(f.c.repo, f.test), 'utf8') === STRONG ? 'KILLED' : 'SURVIVED') });
 const write = (f, text, id) => { f.put(f.test, text); return m.handleHook(f.c, { tool_use_id: id, tool_input: { file_path: path.join(f.c.repo, f.test) } }, 'PostToolUse'); };
-const stop = (f, runner, wait) => m.gate(f.c, { hook: true, runner, wait }); // the Claude Stop hook (harness.cjs:32) with the runner seam
+const stop = (f, runner, wait) => m.gate(f.c, { hook: true, runner, wait }); // the Claude Stop hook (harness.cjs#stop) with the runner seam
 
 test('holds: a Stop on the weak test blocks with the survivor', async t => {
   const f = fixture(t);
@@ -81,7 +81,7 @@ test('holds (P1, P2, F1 fixed), agent edits only: the agent strengthens the test
   });                                                          // 5. the stat keys changed: attempt 1 publishes nothing
   assert.equal(calls, 2, 'attempt 1 saw a write and must not publish');
   assert.equal(r.status, 'below');
-  assert.equal(m.verdict(f.c, f.key, m.state(f.c).targets[f.key]).kind, 'below'); // P2: the weak test has its own score
+  assert.equal(m.situation(f.c, f.key).kind, 'below'); // P2: the weak test has its own score
   const g = await stop(f, pit(f));                             // 6. the agent tries to stop; the gate finds the result
   assert.equal(g.block, true);                                 // P1: the gate blocks with the survivor report
   assert.match(g.reason, /score 0\.00/);
@@ -104,5 +104,5 @@ test('holds (P3, F2 fixed): a pending block and a failing-tests block use no rou
   assert.equal(third.block, true);                             // the gate blocks with the survivor report, round 1
   assert.match(third.reason, /score 0\.00/);
   assert.doesNotMatch(third.reason, /round cap reached/);
-  assert.equal(m.state(f.c).targets[f.key].blocks, 1);
+  assert.equal(m.situation(f.c, f.key).blocks, 1);
 });
