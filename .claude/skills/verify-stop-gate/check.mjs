@@ -1,6 +1,7 @@
 // Model-checks Target.tla with TLC, then replays the findings on the real code (repro.mjs).
 // Run from the repo root: node .claude/skills/verify-stop-gate/check.mjs [--mutants | --anchors]
-// --anchors: only resolve the code anchors of this skill (no TLC); exit 1 when one does not resolve.
+// --anchors: only resolve the code anchors of this skill (no TLC); exit 1 when one does not resolve, a citation has a bare
+// line number, or there are fewer anchors than FLOOR.
 // Exit 0: every check gave its expected outcome. Exit 1: read the table. Exit 2: no TLC.
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -39,7 +40,7 @@ const MUTANTS = [
     [['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['noRevert', 'UsableResultIsOfTheseFiles', 'broken']]],
   ['claimBlock ignores maxRounds (mutagate.mjs#claimBlock:"t.blocks >= c.config.maxRounds")',
     '/\\ o = "below" => t.blocks < MaxRounds', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
-  ['claimBlock ignores the pending flag (mutagate.mjs#claimBlock:"t.blocks >= c.config.maxRounds")',
+  ['claimBlock ignores the pending flag (mutagate.mjs#claimBlock:"once ? t[once]")',
     '/\\ o = "pending" => ~t.pendingBlocked', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
   ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs#claimBlock:"t.blocks++")',
     '!.blocks = @ + (IF o = "below" THEN 1 ELSE 0)', '!.blocks = @ + 1', [['noRevert', 'BelowBlocksBeforeStop', 'broken']]],
@@ -48,8 +49,8 @@ const MUTANTS = [
     [['revert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['revert', 'UsableResultIsOfTheseFiles', 'broken']]],
 ];
 
-// The code anchors of the model, its map, the replays and this skill (anchors.mjs).
-const broken = anchorReport(REPO, ['Target.tla', 'Target.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f))));
+// The code anchors of the model, its map, the replays and this skill (anchors.mjs); fewer than FLOOR, the count at the last sync, fail.
+const FLOOR = 149, broken = anchorReport(REPO, ['Target.tla', 'Target.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f))), FLOOR);
 if (process.argv.includes('--anchors')) process.exit(broken ? 1 : 0);
 if (!fs.existsSync(JAR)) {
   console.error(`No TLC at ${JAR}. Set TLA2TOOLS to a tla2tools.jar (pinned: TLC2 2026.10.24, sha256 ${PINNED}), or get one from https://github.com/tlaplus/tlaplus/releases.`);

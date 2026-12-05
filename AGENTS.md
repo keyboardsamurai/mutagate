@@ -82,17 +82,16 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     `runner` field names it for `execute`. The `runners()` accessor loads it
     lazily and injects the engine helpers; tests reach runner symbols
     through `m.runners().x`.
-  - `runTarget` passes each Runner outcome through `classify` (ADR-0029);
+  - `runTarget` calls `execute`, which passes each Runner outcome through `classify` (ADR-0029);
     `normalize` turns it into the Result, and `report` into survivor text.
   - Target lifecycle (ADR-0030): one section owns the session state;
     `blankState` and `newTarget` declare it, its transitions alone write it (not
-    the Copilot outbox), `situation` gives `verdict` and run facts to `gate`,
+    the Copilot outbox or `stopStreak`), `situation` gives `verdict` and run facts to `gate`,
     the async hook, the worker and `status`; `exitCode` folds codes for `gate`
     and `run --sync`.
   - `gate` implements the gate (options `wait`, `hook`, `budget`, `streak`,
     `schedulePending`, `blocksOnly`; ADR-0002, ADR-0003, ADR-0005, ADR-0018).
-    `install` delegates to `install.cjs`; `doctor` assembles the checks and
-    `doctor.cjs` renders them.
+    `doctor` assembles the checks, and `doctor.cjs` renders them.
   - State: `cacheRoot`, `atomic`, `cacheJson`, `lock`, `abandoned`,
     `updateState` (compute `fingerprint` before it), `schedule` and
     `schedulePrune` (ADR-0023, ADR-0024). `handleHook` with `--mutate` is the
@@ -143,7 +142,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   once per process. `mutmut-bridge.cjs`: the mutmut config and result bridge per
   mutmut version (2, 3.0 to 3.5, 3.6+). `errors.cjs`: `agentCause` and
   `gateAdvice` (ADR-0002, ADR-0005, ADR-0012). `outcome.cjs`: `fail`, `classify`,
-  `MUTATORS`, `plainMutation`, `isPublic`, `rustPublic`, `junkRule` (ADR-0029). `dotnet.cjs`: the `.csproj` of a
+  `MUTATORS`, `plainMutation`, `isPublic`, `rustPublic`, `junkRule`, `pytestFailed` (ADR-0029). `dotnet.cjs`: the `.csproj` of a
   file, the Stryker.NET test filter, the per-project lock list, the test-project
   check and the scoped scratch copy (ADR-0001). `runners.cjs`: the mutation tools
   (the runners, `command`, `tool`, `TOOLS`, `jars`, `parseCargo`); `command` runs
@@ -159,12 +158,10 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   `install`. `prune.cjs`: the cache prune that the internal `prune` command runs
   (ADR-0024). `install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs` and
   `harness.cjs` are not hashed into `fingerprint`; every other helper affects
-  results and is in its list. Add new ones there.
-- `references/` ships with the skill:
-  - `jars.json` has SHA-256-pinned PIT jars.
-  - `versions.json` mirrors `test/harness-versions.json` for `doctor`.
-  - `result-schema.json` defines the result format.
-  - `survivor-playbook.md` is written for agents.
+  results and is in its list.
+- `references/` ships with the skill: `jars.json` (SHA-256-pinned PIT jars),
+  `versions.json` (mirrors `test/harness-versions.json` for `doctor`),
+  `result-schema.json` (the result format), `survivor-playbook.md` (for agents).
 - Each runner fixture `test/fixtures/<name>/` has an `expected.json` with the
   test path, weak and strong score ranges, and required survivor methods. Its
   `variants/<Stem>.weak|strong.<ext>` files replace the test. The

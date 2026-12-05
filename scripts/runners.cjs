@@ -3,7 +3,7 @@
 // path. mutagate.mjs injects the engine helpers.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto'), { spawn, spawnSync } = require('node:child_process'), { createRequire } = require('node:module');
 const ROOT = path.dirname(__dirname), read = p => fs.readFileSync(p, 'utf8'), exists = p => fs.existsSync(p), mkdir = p => fs.mkdirSync(p, { recursive: true }),
-  slash = s => s.split(path.sep).join('/'), sha256 = s => crypto.createHash('sha256').update(s).digest('hex'), { read: readOrEmpty } = require('./inputs.cjs'), { fail, pytestFailed } = require('./outcome.cjs'); // '' for a file mutagate cannot read
+  slash = s => s.split(path.sep).join('/'), sha256 = s => crypto.createHash('sha256').update(s).digest('hex'), { fail, pytestFailed } = require('./outcome.cjs'), { read: readOrEmpty } = require('./inputs.cjs'); // '' for a file mutagate cannot read
 // Runner process groups die with mutagate: on exit, and on SIGINT/SIGTERM/SIGHUP (exit 128+signo). Handlers install on the first spawn.
 // A group started with the `term` option (ms) gets SIGTERM first: on a signal mutagate waits up to that long for it to close before it
 // exits; the exit handler cannot wait and sends SIGKILL. POSIX only: Windows keeps taskkill. While it waits (`ending`), no command
@@ -212,14 +212,13 @@ async function stryker(c, t, dir, opts) {
   await command(process.execPath, [bin, 'run', config], { ...opts, cwd: c.repo });
   return { raw: parseMutationTestingElements(json(path.join(dir, 'mutation.json')), c.repo) };
 }
-// The located causes of a red mutmut baseline: the pytest FAILED line that names the failing test, else the message (agentCause, ADR-0029).
 async function python(c, t, dir, opts) {
   const py = process.env.VIRTUAL_ENV ? path.join(process.env.VIRTUAL_ENV, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python') : 'python3';
   const project = c.toolRepo || c.repo,
     uv = exists(path.join(project, 'uv.lock')) || exists(path.join(project, 'pyproject.toml')) && /\[tool\.uv\]|\[dependency-groups\]|uv_build/.test(readOrEmpty(path.join(project, 'pyproject.toml')));
   const exe = uv ? 'uv' : py;
   const pythonArgs = uv ? ['run', '--project', project, '--no-sync', 'python'] : [];
-  let v; try { v = await command(exe, [...pythonArgs, '-c', 'import importlib.metadata; print(importlib.metadata.version("mutmut"))'], { ...opts, cwd: c.repo }); } catch (e) { throw fail(e.kind === 'budget' ? 'budget' : undefined, `mutmut 2 or 3 must be installed in the project environment (${uv ? 'uv add --dev mutmut, then uv sync' : 'pip install mutmut'}): ${String(e.message).slice(0, 300)}`); }
+  let v; try { v = await command(exe, [...pythonArgs, '-c', 'import importlib.metadata; print(importlib.metadata.version("mutmut"))'], { ...opts, cwd: c.repo }); } catch (e) { throw fail(e.kind, `mutmut 2 or 3 must be installed in the project environment (${uv ? 'uv add --dev mutmut, then uv sync' : 'pip install mutmut'}): ${String(e.message).slice(0, 300)}`); }
   const [major, minor] = v.output.trim().split('.').map(Number), mm = require('./mutmut-bridge.cjs');
   if (![2, 3].includes(major)) throw Error('mutmut 2 or 3 must be installed in the project environment');
   const prefix = uv ? ['run', '--project', project, '--no-sync', 'mutmut'] : ['-c',

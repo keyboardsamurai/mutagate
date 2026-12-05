@@ -108,3 +108,10 @@ test('a wrapped tool error keeps the tags of the command error', async t => {
   await assert.rejects(m.runners().tool(c, 'mutagate-no-such-tool', { exe: process.execPath, args: ['-e', 'process.exit(1)'], env: {}, hint: 'h' }, { deadline: Date.now() + 10000 }),
     e => e.quoted === true && e.kind === undefined && e.message.endsWith('; install with: h'));
 });
+
+test('a lock wait cut at the deadline is kind budget, and selectGo and the cargo-mutants install keep it: no gremlins fallback, no infra', async t => {
+  const { c } = fixture(t), r = require_('../scripts/runners.cjs')({ lock: async () => null }), opts = { deadline: Date.now() + 10000 };
+  const cut = name => e => e.kind === 'budget' && e.message === 'budget exceeded waiting to install ' + name;
+  await assert.rejects(r.selectGo(c, opts), e => cut('gomutants')(e) && e.runner === 'gomutants');
+  await assert.rejects(r.cargoRunner(c, {}, '', opts), cut('cargo-mutants'));
+});

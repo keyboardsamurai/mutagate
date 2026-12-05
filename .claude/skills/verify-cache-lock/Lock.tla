@@ -1,6 +1,6 @@
 -------------------------------- MODULE Lock --------------------------------
 \* The cache lock of mutagate (ADR-0023): lock, breakLock, create, owner, abandoned, abandonedBreak and release in
-\* scripts/mutagate.mjs, and updateState as the critical section. Line numbers are at the sync commit in SKILL.md.
+\* scripts/mutagate.mjs, and updateState as the critical section. The comments cite the code by anchors (SKILL.md).
 \* Each process action is one syscall of that code. SKILL.md lists what the model assumes about time.
 EXTENDS Integers, FiniteSets
 

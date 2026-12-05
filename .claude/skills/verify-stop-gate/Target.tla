@@ -1,6 +1,6 @@
 ------------------------------- MODULE Target -------------------------------
 \* One target of one Claude Code session in mutagate, mode gate, default maxRounds.
-\* Code: scripts/mutagate.mjs and scripts/harness.cjs. Line numbers are at the sync commit in SKILL.md.
+\* Code: scripts/mutagate.mjs and scripts/harness.cjs. The comments cite the code by anchors (SKILL.md).
 \* Each action is one step that the code does without a gap that matters here; SKILL.md lists the merged gaps.
 EXTENDS Integers
 
@@ -184,7 +184,7 @@ HandlerGivesUp ==
 Obligation(k, r) == IF k = "pending" THEN "pending"
                     ELSE IF k \in {"error", "retry"} /\ r.agentCaused THEN "error"
                     ELSE IF k = "below" THEN "below" ELSE "none"
-\* claimBlock, mutagate.mjs#claimBlock:"t.blocks >= c.config.maxRounds": a one-time block only checks its flag; only a below block checks the rounds.
+\* claimBlock, mutagate.mjs#claimBlock:"once ? t[once] : t.blocks >= c.config.maxRounds": a one-time block only checks its flag; only a below block checks the rounds.
 Claims(t, o) == /\ o # "none"
                 /\ o = "below" => t.blocks < MaxRounds
                 /\ o = "pending" => ~t.pendingBlocked

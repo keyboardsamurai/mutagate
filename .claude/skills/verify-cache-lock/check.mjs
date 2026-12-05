@@ -1,6 +1,7 @@
 // Model-checks Lock.tla with TLC, then replays the model paths on the real code (repro.mjs).
 // Run from the repo root: node .claude/skills/verify-cache-lock/check.mjs [--mutants | --anchors]
-// --anchors: only resolve the code anchors of this skill (no TLC); exit 1 when one does not resolve.
+// --anchors: only resolve the code anchors of this skill (no TLC); exit 1 when one does not resolve, a citation has a bare
+// line number, or there are fewer anchors than FLOOR.
 // Exit 0: every check gave its expected outcome. Exit 1: read the table. Exit 2: no TLC.
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -111,8 +112,8 @@ const MUTANTS = [
     [['kill', 'OneHolder', 'holds'], ['sleep', 'OneHolder', 'broken'], ['sleep', 'NoLostUpdate', 'broken'], ['sleepKill', 'OneHolder', 'broken'], ['mixed', 'HealthyHoldersExclude', 'broken']]],
 ];
 
-// The code anchors of the model, its map, the replays and this skill (anchors.mjs).
-const broken = anchorReport(REPO, ['Lock.tla', 'Lock.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f))));
+// The code anchors of the model, its map, the replays and this skill (anchors.mjs); fewer than FLOOR, the count at the last sync, fail.
+const FLOOR = 160, broken = anchorReport(REPO, ['Lock.tla', 'Lock.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f))), FLOOR);
 if (process.argv.includes('--anchors')) process.exit(broken ? 1 : 0);
 if (!fs.existsSync(JAR)) {
   console.error(`No TLC at ${JAR}. Set TLA2TOOLS to a tla2tools.jar (pinned: TLC2 2026.10.24, sha256 ${PINNED}), or get one from https://github.com/tlaplus/tlaplus/releases.`);

@@ -404,8 +404,8 @@ export async function runTarget(c, key, runner) {
       if (!t || gone(c, t)) return null;
       const start = Date.now(), files = runtimeRequire('./inputs.cjs').inputFiles(c, t), seen = stamp(c, files), // the stat keys first, then the fingerprint
         fp = fingerprint(c, t, files), attempts = cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1; // ADR-0003
-      const { result, killed } = await execute(c, key, t, choices, start, attempts, runner);
-      if (killed) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: killed.message }); return null; }
+      const { result, clipped } = await execute(c, key, t, choices, start, attempts, runner);
+      if (clipped) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: clipped.message }); return null; }
       const published = await publish(c, key, t, result, fp, seen);
       trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
       if (published) return result;
@@ -578,7 +578,7 @@ export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
 // One mutation run of the Target record t (ADR-0029): the Runner, classified one time and normalized, or the Result of its failure
-// (agentCause, ADR-0002; attempts: the count of an error Result, ADR-0003). { killed }: a Clipped run (ADR-0005), never a Result.
+// (agentCause, ADR-0002; attempts: the count of an error Result, ADR-0003). { clipped }: a Clipped run (ADR-0005), never a Result.
 // Writes no session state. The last log stays as <key>.prev.log; the report dir goes unless MUTAGATE_DEBUG=1.
 async function execute(c, key, t, choices, start, attempts, runner) {
   const dir = path.join(c.data, 'reports', crypto.randomUUID()), log = path.join(c.data, 'logs', key + '.log');
@@ -593,7 +593,7 @@ async function execute(c, key, t, choices, start, attempts, runner) {
         opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
       // Skip registered tests deleted since, and a file whose inline tests are gone (its profile hook says so); ponytail: JVM class names stay, PIT matches none for them
       const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && !testsGone(c, f));
-      if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
+      if (!tests.length) throw runtimeRequire('./outcome.cjs').fail('unscored', `its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`, { deleted: true });
       const run = runner ||
         runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
       const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0029); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
@@ -603,9 +603,9 @@ async function execute(c, key, t, choices, start, attempts, runner) {
       result.raw = produced.raw;
     } catch (e) {
       const killed = e.kind === 'budget', clipped = (c.budgetSec ?? c.config.runBudgetSec) < c.config.runBudgetSec || c.deadline - start < c.config.runBudgetSec * 1000;
-      if (killed && clipped) return { killed: e };
+      if (killed && clipped) return { clipped: e };
       if (killed) e.message = `mutation run exceeded runBudgetSec (${c.config.runBudgetSec}s); raise runBudgetSec or split the test`;
-      const kind = e.kind === 'unscored' || e.deleted || killed ? 'unscored' : 'error', cause = kind === 'error' && e.kind !== 'infra' && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(sessionFacts(c).edited))], log, f => isTest(f, c.config), { languages: c.config.languages, located: e.located, quoted: e.quoted });
+      const kind = e.kind === 'unscored' || killed ? 'unscored' : 'error', cause = kind === 'error' && e.kind !== 'infra' && runtimeRequire('./errors.cjs').agentCause(e.message, [...new Set(Object.values(state(c).targets).flatMap(x => x.tests).concat(sessionFacts(c).edited))], log, f => isTest(f, c.config), { languages: c.config.languages, located: e.located, quoted: e.quoted });
       result = {
         schema: 1, target: t.target, language: t.language,
         runner: e.runner || languages.byId(t.language)?.resultRunner, tests: t.testNames,

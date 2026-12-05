@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const ANCHOR = /\b([\w-]+\.(?:mjs|cjs))#([A-Za-z_$][\w$]*)(?::"([^"\n]+)")?/g;
+const LINE = /\b[\w-]+\.(?:mjs|cjs):\d+/g; // a citation with a bare line number (mutagate.mjs:123): it moves with each edit, so it is reported
 const ID = '[A-Za-z_$][\\w$]*', KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'else', 'with']);
 const indentOf = l => l.length - l.trimStart().length;
 const esc = s => s.replace(/[$]/g, '\\$&');
@@ -58,22 +59,28 @@ export function resolve(repo, a) {
   return s;
 }
 
-// unresolved(repo, files) -> { broken: [{ at, anchor, why }], count }; files are paths relative to repo.
+// unresolved(repo, files) -> { broken: [{ at, anchor, why }], count }; files are paths relative to repo. A bare line number is broken too.
 export function unresolved(repo, files) {
   const broken = []; let count = 0;
   cache.clear();
-  for (const f of files) for (const a of anchorsOf(fs.readFileSync(path.join(repo, f), 'utf8'))) {
-    count++;
-    const r = resolve(repo, a);
-    if (r.why) broken.push({ at: `${f}:${a.line}`, anchor: a.anchor, why: r.why });
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(repo, f), 'utf8');
+    text.split('\n').forEach((l, i) => { for (const m of l.matchAll(LINE)) broken.push({ at: `${f}:${i + 1}`, anchor: m[0], why: 'a line number, not an anchor' }); });
+    for (const a of anchorsOf(text)) {
+      count++;
+      const r = resolve(repo, a);
+      if (r.why) broken.push({ at: `${f}:${a.line}`, anchor: a.anchor, why: r.why });
+    }
   }
   return { broken, count };
 }
 
-// Print the broken anchors and one summary line; returns the number broken.
-export function report(repo, files) {
+// Print the broken citations and one summary line; returns their number, plus 1 when the files have fewer than floor anchors
+// (the floor in check.mjs: a citation in another form counts none, so a lost form shows here).
+export function report(repo, files, floor) {
   const { broken, count } = unresolved(repo, files);
   for (const b of broken) console.log(`broken anchor ${b.anchor} (${b.why}) at ${b.at}`);
-  console.log(broken.length ? `${broken.length} of ${count} anchors do not resolve` : `all ${count} anchors resolve`);
-  return broken.length;
+  if (broken.length || count >= floor) console.log(broken.length ? `${broken.length} citations do not resolve (${count} anchors)` : `all ${count} anchors resolve`);
+  if (count < floor) console.log(`only ${count} anchors, under the floor of ${floor} in check.mjs: cite code as <file>#<symbol>, or lower the floor after a deliberate removal`);
+  return broken.length + (count < floor);
 }
