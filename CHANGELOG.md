@@ -27,9 +27,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - Stop checks each Target once. A change to an earlier passing Target during a later run can go undetected until the next Stop.
-- Copilot drops a queued error when a retry publishes a pass while delivery waits for the state lock. A late handler keeps the report of a newer run.
+- Copilot drops a queued error when a retry publishes a pass while delivery waits for the state lock. A late handler preserves a newer report when the runs differ in generation or start time.
 - The Fingerprint includes local Go replacements in `go.mod` and `go.work`, workspace modules, Cargo path dependencies, and linked TypeScript packages in the repo. Go selection handles compact directive blocks and quoted paths with escapes. The Fingerprint includes relative tsconfig bases and manifests linked to files inside the repo. The selector checks manifest paths before reading them and ignores manifests linked outside the repo. It includes unused Cargo workspace dependency paths and competing root Jest, Vitest and Vite configs. Editing any of them can cause an extra run. Go comments no longer select modules, and blank lines in a workspace file no longer slow Stop disproportionately. Cached Results run again once after the update.
-- A new test write registers the Target before recording the event or the edited source file, including for Rust inline tests. Replaying a completed write keeps its Registration. If the first call stops or meets a busy state lock, its twin can still register the Target. A native Copilot write starts its handler when Registration meets a busy lock.
 - Stop shows a claimed block even if the state lock is busy when it records the delivered report. Before, it could consume a block round and show only a warning.
 
 - A config file whose JSON is not an object, for example `[1,2]`, `"abc"`, `5`, `true` or `null`, is now an invalid config, as a file that does not parse (`invalid config: <file>`): mutagate warns once per session and uses only the defaults. Before, mutagate ignored such a file with no message.

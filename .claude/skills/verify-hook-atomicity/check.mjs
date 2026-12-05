@@ -10,7 +10,7 @@ import { mutants } from './mutants.mjs';
 import { scrubEnv } from '../../../test/scratch.mjs';
 
 const root = path.resolve(import.meta.dirname,'../../..'), here = path.relative(root,import.meta.dirname);
-const SYNC = 'f042e66', FLOOR = 10, covered = ['mutagate.mjs','harness.cjs','copilot.cjs'];
+const SYNC = 'f042e66', FLOOR = 12, covered = ['mutagate.mjs','harness.cjs','copilot.cjs'];
 const git = spawnSync('git',['--version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mg-hook-atomicity-')), started = Date.now();
 Error.stackTraceLimit = 40;
@@ -20,6 +20,25 @@ function points(trace) {
     ...['start',...commits].map((label,n)=>({i,kind:'kill',n,label})),
     ...locks.map((label,j)=>({i,kind:'busy',n:j+1,label}))
   ]);
+}
+// Before the first Registration a native write can die without a handler. Claude has a twin,
+// but the twin skips Registration once recordWrite has committed the shared event.
+function registrationGap(name, cut, commits) {
+  if (cut.i !== 0 || !['claude-new-weak','claude-new-strong','copilot-new-weak','copilot-inline-weak'].includes(name)) return;
+  const native = name.startsWith('copilot');
+  if (cut.kind !== 'kill') {
+    if (cut.label === 'register' || native && ['noteEdited','recordWrite'].includes(cut.label)) return 'busy-before-Registration';
+    return;
+  }
+  if (!cut.n) return;
+  const prefix = commits.slice(0,cut.n);
+  if (prefix.includes('register')) return;
+  if (prefix.includes('repo-path')) return 'kill-after-repo-path';
+  if (prefix.includes('recordWrite')) return 'kill-after-recordWrite';
+  if (native) return prefix.includes('noteEdited') ? 'kill-after-noteEdited' : 'kill-before-event';
+}
+function lost(r, name) {
+  return r.missing && r.failures.length && r.failures.every(f => f === (name.endsWith('strong') ? 'strong test lost its pass' : 'weak Stop lacked below Result: {}'));
 }
 async function engine(id, edits = []) {
   let dir = path.join(root,'scripts');
@@ -78,21 +97,27 @@ async function main() {
     if (!git && name.startsWith('copilot')) { console.log(name,'SKIPPED: git unavailable'); skipped++; continue; }
     const probe=await drive(m,tmp,name,order);
     if (probe.failures.length) throw Error(name+' uncut control: '+probe.failures);
-    let pass=0, gap=0, scope=0, bad=0;
+    let pass=0, scope=0, bad=0; const gaps=new Map();
     const cuts=points(probe.trace);
+    if (name==='copilot-inline-weak') for (const point of ['noteEdited','recordWrite','temp:repo-path','repo-path','register']) {
+      if (!probe.trace[0].commits.includes(point)) throw Error('missing native inline write cut: '+point);
+    }
     for (const cut of cuts) {
       const r=await drive(m,tmp,name,order,cut);
-      if (r.failures.length) { bad++; console.error('FAIL',name,order.slice(0,2).join(','),JSON.stringify(cut),r.failures.join(' | ')); }
-      else if (r.knownGap) gap++;
+      const gap=registrationGap(name,cut,probe.trace[cut.i].commits);
+      if (gap && lost(r,name)) gaps.set(gap,(gaps.get(gap)||0)+1);
+      else if (gap || r.failures.length) { bad++; console.error('FAIL',name,order.slice(0,2).join(','),JSON.stringify(cut),r.failures.join(' | ')); }
+      else if (r.knownGap) gaps.set('kill-after-claimBlock',(gaps.get('kill-after-claimBlock')||0)+1);
       else if (r.scope) scope++;
       else pass++;
     }
-    console.log(name,order.slice(0,2).join(','),cuts.length,'rows,',pass,'pass,',bad,'FAIL,',gap,'KNOWN GAP kill-after-claimBlock,',scope,'SCOPE');
+    console.log(name,order.slice(0,2).join(','),cuts.length,'rows,',pass,'pass,',bad,'FAIL,',[...gaps].map(([gap,n])=>'KNOWN GAP '+gap+'='+n).join(', ')+',',scope,'SCOPE');
     failed+=bad;
   }
   if (wants('b3-real-busy')) {
     const r=await drive(m,tmp,'claude-new-weak',orders('claude-new-weak')[0],{i:0,n:2,kind:'contention'});
-    if (r.failures.length) { failed++; console.error('b3-real-busy FAIL',r.failures); } else console.log('b3-real-busy holds');
+    if (lost(r,'claude-new-weak')) console.log('b3-real-busy KNOWN GAP busy-before-Registration');
+    else { failed++; console.error('b3-real-busy expected lost Registration',r.failures); }
   }
 }
 try { await main(); } catch(e) { console.error(e); failed++; }

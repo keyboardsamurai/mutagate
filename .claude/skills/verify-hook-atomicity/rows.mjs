@@ -18,29 +18,46 @@ cp.spawn = (...args) => { assert.ok(capture,'unexpected child process'); return 
 syncBuiltinESMExports();
 const label = () => new Error().stack.match(/\bat (?:async )?(?:Object\.)?(recordWrite|register|noteEdited|publish|claimBlock|reached|deliverReport|drain|survivor|agentStop)\b/)?.[1] || 'state';
 
-// Keep the persisted state/result prefix of a killed call. Lock release can finish:
+// Keep the files written before a cut. Lock release can finish:
 // dead-owner recovery belongs to verify-cache-lock. Do not expose output or a spawn after the cut.
 function intercept(c, fault, spawned) {
-  const { writeFileSync, renameSync, linkSync } = fs;
-  const commits = [], locks = [];
+  const { writeFileSync, appendFileSync, openSync, closeSync, renameSync, linkSync } = fs;
+  const commits = [], locks = [], handles = new Map();
   let killed = fault?.kind === 'kill' && fault.n === 0, hit = killed, linkCount = 0;
   function checkAlive() { if (killed) throw Error('hook cut'); }
+  const name = file => {
+    if (file === c.stateFile) return locks.at(-1);
+    const rel = path.relative(c.data, file).split(path.sep).join('/');
+    if (rel.startsWith('../') || path.isAbsolute(rel)) return;
+    if (/\.\d+\.[\w-]+\.tmp$/.test(rel)) return 'temp:' + name(file.replace(/\.\d+\.[\w-]+\.tmp$/, ''));
+    if (rel.includes('.lock.')) return 'lock:' + label();
+    return rel.replace(/^results\/.+$/, 'result').replace(/^logs\/.+$/, 'log').replace(/\.probe-\d+$/, '.probe');
+  };
+  function committed(file) {
+    const point = name(file);
+    if (!point) return;
+    commits.push(point);
+    if (fault?.kind === 'kill' && commits.length === fault.n) { killed = hit = true; checkAlive(); }
+  }
+  fs.openSync = (file, ...args) => { const fd = openSync(file, ...args); handles.set(fd,file); return fd; };
+  fs.closeSync = fd => { handles.delete(fd); return closeSync(fd); };
   fs.writeFileSync = (file, ...args) => {
     checkAlive();
-    if (String(file).startsWith(c.stateFile + '.lock.')) {
+    const dest = handles.get(file) ?? file;
+    if (String(dest).startsWith(c.stateFile + '.lock.')) {
       locks.push(label());
       if (fault?.kind === 'busy' && locks.length === fault.n) { hit = true; throw Error('session state busy'); }
     }
-    return writeFileSync(file, ...args);
+    writeFileSync(file, ...args);
+    committed(dest);
   };
-  fs.renameSync = (from, to) => {
+  fs.appendFileSync = (file, ...args) => {
     checkAlive();
-    renameSync(from, to);
-    if (to === c.stateFile || to.startsWith(path.join(c.data, 'results') + path.sep)) {
-      commits.push(to === c.stateFile ? locks.at(-1) : 'result');
-      if (fault?.kind === 'kill' && commits.length === fault.n) { killed = hit = true; checkAlive(); }
-    }
+    const count = commits.length;
+    appendFileSync(file, ...args);
+    if (commits.length === count) committed(handles.get(file) ?? file); // some Node versions delegate to writeFileSync
   };
+  fs.renameSync = (from, to) => { checkAlive(); renameSync(from,to); committed(to); };
   if (fault?.kind === 'contention') fs.linkSync = (from, to) => {
     if (to === c.stateFile + '.lock' && ++linkCount >= 2) { hit = true; throw Object.assign(Error('held'), {code:'EEXIST'}); }
     return linkSync(from, to);
@@ -51,7 +68,7 @@ function intercept(c, fault, spawned) {
     return {on(){return this;}, unref(){}, stdin:{on(){return this;}, end(input){child.input=input;}}};
   };
   return { commits, locks, get killed(){return killed;}, get hit(){return hit;},
-    restore(){ Object.assign(fs, {writeFileSync, renameSync, linkSync}); capture = null; } };
+    restore(){ Object.assign(fs, {writeFileSync, appendFileSync, openSync, closeSync, renameSync, linkSync}); capture = null; } };
 }
 
 export async function drive(m, tmp, name, order, fault) {
@@ -129,7 +146,7 @@ export async function drive(m, tmp, name, order, fault) {
       }
       const result = await invoke(argv,stdin,cut,spawned);
       trace.push(result);
-      if (fault?.kind === 'contention' && i === 0 && !Object.keys(m.state(c).targets).length) failures.push('sync lost Registration');
+
       if (call !== 'Stop') continue;
       const {answer} = result, blocked = answer.decision === 'block', reason = answer.reason || answer.systemMessage || answer.message || '';
       previousBlocked = blocked; shown += Number(blocked);
@@ -146,6 +163,6 @@ export async function drive(m, tmp, name, order, fault) {
     if (!fault && native) assert.ok(trace[1].commits.length,'native hook missed handler');
     if (strong && m.situation(c,m.hash('acme.Foo'))?.result?.status !== 'pass') failures.push('strong test lost its pass');
     if (scope && (shown || Object.keys(m.state(c).targets).length)) throw Error('native pre-registration scope changed');
-    return {trace,failures,knownGap,scope};
+    return {trace,failures,knownGap,scope,missing: !Object.keys(m.state(c).targets).length};
   } finally { globalThis.setTimeout=oldTimeout; fs.rmSync(dir,{recursive:true,force:true}); }
 }

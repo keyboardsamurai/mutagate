@@ -330,7 +330,7 @@ GateRunPublishes(i, o) ==
   /\ UNCHANGED <<content, queued, edits, stops>>
   /\ GateEffects
 
-\* The files changed in both attempts: runTarget returns null (mutagate.mjs#runTarget:"if (published) return result", mutagate.mjs#gate:"await runTarget(scoped").
+\* The files changed in both attempts: runTarget returns null (mutagate.mjs#runTarget:"if (published) return identify", mutagate.mjs#gate:"await runTarget(scoped").
 GateRunGivesUp(i) ==
   /\ run[i].by = "gate"
   /\ run[i].phase = "measured"
@@ -367,7 +367,7 @@ Watchdog ==
   /\ run' = IF lock[1] = "gate" THEN At(run, 1, NoRun) ELSE run
   /\ UNCHANGED <<target, result, content, queued, edits, stops, cur, acc, cp>>
 
-\* Queuing and delivery are separate state writes (copilot.cjs#queue:"s.outbox.push", copilot.cjs#drain:"updateState(c, take)").
+\* Queuing and delivery are separate state writes (copilot.cjs#queue:"s.outbox.push", copilot.cjs#drain:"updateState(c, s =>").
 HandlerQueues ==
   /\ Copilot
   /\ \E id \in cp.toQueue :

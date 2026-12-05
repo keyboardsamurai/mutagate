@@ -1,13 +1,8 @@
-const record = '      if (!seen) seen = await recordWrite(c, token, paths.filter(f => !own.includes(f)));', registration = 'const r = seen ? resolveTargets(c, file) : await register(c, file, undefined, delivery.take);';
-const recovery = "if (!seen && !c.args.mutate && c.harness === 'copilot' && e.message === 'session state busy') pf.rerun(c, keys, raw, false);";
 const reached = '    if (r) await reached(c, key, r, sent && text, !hook);';
 export const mutants = [
-  {id:'M1',name:'claude-new-weak',i:0,kind:'kill',label:'recordWrite',why:'weak Stop lacked below Result: {}',edits:[
-    [record,''],['    // Both calls register','      seen = await recordWrite(c, token, paths);\n    // Both calls register']]},
-  {id:'M2',name:'claude-new-weak',i:0,kind:'busy',label:'register',why:'weak Stop lacked below Result: {}',edits:[
-    [registration,'const r = c.args.mutate ? resolveTargets(c, file) : await register(c, file);']]},
-  {id:'M3',name:'copilot-new-weak',i:0,kind:'busy',label:'register',why:'weak Stop lacked below Result: {}',edits:[
-    [recovery,'']]},
+  // The shipped pre-fix B3 order and missing native busy recovery are now explicit gap witnesses (formerly M1, M3).
+  {id:'M2',name:'claude-new-weak',i:0,kind:'kill',label:'lock:recordWrite',why:'weak Stop lacked below Result: {}',edits:[
+    ['if (!seen) r = await register(c, file);','if (!seen && !c.args.mutate) r = await register(c, file);']]},
   {id:'M4',name:'claude-new-weak',i:3,kind:'busy',label:'reached',why:'claimed 2, showed 1',edits:[
     [reached,''],['    if (blocked) blocks.push(text);',reached+'\n    if (blocked) blocks.push(text);']]},
   {id:'M5',name:'claude-test-edit-weak',i:1,kind:'kill',label:'publish',why:'weak Stop lacked below Result: {}',edits:[

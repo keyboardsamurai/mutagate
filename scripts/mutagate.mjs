@@ -344,18 +344,17 @@ const unregisterSelf = (c, r) => {
 // Target with --target (its tests check that Target); else false.
 const elsewhere = (c, t, r) => { if (!(r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS)) || !t.tests.every(x => x === t.file)) return false;
   const ch = state(c).choices[t.file]; return !!ch && ch !== t.file && ch !== t.target && ch; };
-export async function register(c, test, explicit, before) {
+export async function register(c, test, explicit) {
   const r = resolveTargets(c, test, explicit);
   const id = language(test);
   if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
   // Keep unresolved warnings per test for the gate.
   const others = s => s.warnings.filter(w => !w.startsWith(`mutagate: target unresolved for ${test}.`));
-  if (r.ambiguous) { await updateState(c, s => { before?.(s); s.warnings = [...others(s), r.message]; }); return r; }
+  if (r.ambiguous) { await updateState(c, s => { s.warnings = [...others(s), r.message]; }); return r; }
   markRepo(c);
   const unself = explicit && unregisterSelf(c, r); // D2: reads the Results before the state lock
   let targets;
   await updateState(c, s => {
-    before?.(s);
     s.config = c.config;
     s.warnings = others(s);
     const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
@@ -376,14 +375,12 @@ export async function register(c, test, explicit, before) {
 }
 // Edited files (ADR-0002, ADR-0026): the production files of a write, once each, the last 200.
 export const noteEdited = (c, files) => files.length ? updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...files])].slice(-200); }) : undefined;
-// Inline test discovery can skip the Git diff for an event that already finished Registration.
-export const writeFacts = (c, token) => { const s = state(c); return { seen: s.events.includes(token), known: new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k])) }; };
 // A write event with token over paths. seen: the session had it; else it is the newest event and each Target whose file is
-// in paths is Stale (bump).
+// in paths is Stale (bump). known: the file of each Target to its key.
 export const recordWrite = (c, token, paths) => updateState(c, s => {
-  const seen = s.events.includes(token);
+  const seen = s.events.includes(token), known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
   if (!seen) { s.events = [...s.events.slice(-99), token]; s.editedAt = Date.now(); for (const t of Object.values(s.targets)) if (paths.includes(t.file)) bump(t); }
-  return seen;
+  return { seen, known };
 });
 // true the first time the session gets message (the last 50 stay).
 export const announce = (c, message) => updateState(c, s => { s.notified ??= []; if (s.notified.includes(message)) return false; s.notified = [...s.notified.slice(-49), message]; return true; });
@@ -411,7 +408,7 @@ export async function runTarget(c, key, runner) {
       if (clipped) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: clipped.message }); return null; }
       const published = await publish(c, key, t, result, fp, seen);
       trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
-      if (published) return result;
+      if (published) return identify(result, t.generation);
     }
     return null;
   } finally { release(); }
@@ -425,6 +422,8 @@ async function publish(c, key, t, result, fp, seen) {
   return updateState(c, s => {
     const latest = s.targets[key];
     if (!(latest && latest.generation === t.generation && now === fp && unwritten)) return false;
+    // A reused timestamp must not make an older queued report current again.
+    if (s.outbox?.some(e => e.key === key && e.run === result.started_at)) s.outbox = s.outbox.filter(e => e.key !== key);
     atomic(resultFile(c, key), result);
     latest.lastRunMs = Math.max(result.duration_ms, latest.lastRunMs || 0);
     latest.fingerprint = fp;
@@ -434,18 +433,22 @@ async function publish(c, key, t, result, fp, seen) {
   });
 }
 // Run identity under the session lock, without enumerating project inputs.
+const runGeneration = new WeakMap(); // publishing generation of the returned Result; never serialized
+const identify = (r, generation) => { runGeneration.set(r, generation); return r; };
+const outboxGeneration = t => t?.resultGeneration;
 const publishedRun = (c, key, t) => t && t.resultGeneration === t.generation && cacheJson(resultFile(c, key))?.started_at;
+const currentRun = (c, key, t, r) => t && t.generation === runGeneration.get(r) && publishedRun(c, key, t) === r.started_at;
 // Retry errors once (e.g. concurrent builds).
 const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
 const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
 export function loadResult(c, key, t, expectedFingerprint) {
   // Normalize once per process while the result file, the fingerprint and waivers.json are unchanged; stat keys are taken before the reads.
-  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json'))].join('|'), r = cacheJson(file);
+  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json'))].join('|'), r = cacheJson(file);
   if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
     (expectedFingerprint ?? fingerprint(c, t))) return null;
-  if (!r.raw) return r;
+  if (!r.raw) return identify(r, t.generation);
   if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }) });
-  return normalized.get(file).r;
+  return identify(normalized.get(file).r, t.generation);
 }
 // The Target verdict, the one place for these rules. kind: pending (no usable Result; running while a run holds the target lock), retry (an error
 // Result with a second attempt left) or the final Result status. obligation: block (once names its one-time flag), warn or none. code: see exitCode.
@@ -453,7 +456,7 @@ export function verdict(c, key, t, r = loadResult(c, key, t)) {
   const away = elsewhere(c, t, r); // its text names the choice, with no advice
   const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
-  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? { ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` } : r, code, obligation, once };
+  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? identify({ ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` }, runGeneration.get(r)) : r, code, obligation, once };
 }
 // The situation of Target key (ADR-0030), the one answer for the run policies of the gate, the async hook, the worker and status:
 // null for no Target; else its Target verdict (verdict), open (pending or retry: a run can change it), t (the record), lastRunMs,
@@ -484,8 +487,8 @@ const deliver = (s, key, text) => { const t = s.targets[key], k = text ? reportK
 export const deliverReport = (c, key, text) => updateState(c, s => deliver(s, key, text));
 // A result r that reached the agent or that a gate saw: sent text becomes the delivered report and a pass clears it (also a pass with no new run, from a waiver); other results keep it.
 // With text, or when check or run --sync printed r, the Copilot outbox entry of that run leaves; an entry of a newer run stays (ADR-0019).
-export const reached = (c, key, r, text, printed) => { const s0 = state(c), pass = r.status === 'pass', mine = e => e.key === key && e.run === r.started_at, drop = (text || printed) && s0.outbox?.some(mine);
-  return (text || drop || pass && s0.targets[key]?.reported) && updateState(c, s => { if (!s.targets[key]) return; if (text || pass) deliver(s, key, text); if (drop) s.outbox &&= s.outbox.filter(e => !mine(e)); }); };
+export const reached = (c, key, r, text, printed) => { const s0 = state(c), pass = r.status === 'pass', mine = (s, e) => e.key === key && e.run === r.started_at && s.targets[key]?.resultGeneration === runGeneration.get(r), drop = (text || printed) && s0.outbox?.some(e => mine(s0, e));
+  return (text || drop || pass && s0.targets[key]?.reported) && updateState(c, s => { if (!s.targets[key]) return; if (text || pass) deliver(s, key, text); if (drop) s.outbox &&= s.outbox.filter(e => !mine(s, e)); }); };
 // End of the Target lifecycle (ADR-0030).
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
@@ -578,7 +581,7 @@ export function report(r, cfg = DEFAULTS) {
 // Runners live in runners.cjs, loaded on first use.
 let loaded, copilotLoaded, harnessLoaded;
 export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
-export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
+export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, currentRun, outboxGeneration, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
 export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
@@ -717,40 +720,31 @@ export async function handleHook(c, p, event, raw = p) {
   }
   if (event === 'PostToolUse') {
     if (p.tool_response?.success === false || p.tool_response?.isError) return {};
+    const msgs = await pf.deliveries(c, p);
     const paths = extractPaths(p).map(f => safePath(c.repo, f)).filter(Boolean).map(f => slash(path.relative(c.repo, f)));
-    // A write delivers the pre-Registration Result. Commit delivery and the first Registration under the same lock.
-    const delivery = {}, msgs = await pf.deliveries(c, p, paths.length ? delivery : undefined);
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
     const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
+    await noteEdited(c, src);
     const inlined = paths.filter(f => canOwn(c, f)); // can carry their own tests
     const tests = paths.filter(f => isTest(f, c.config) && named(c, f));
-    const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input])), facts = writeFacts(c, token);
-    if (!facts.known.size && !tests.length && !inlined.length) { await delivery.commit?.(); await noteEdited(c, src); return {}; }
-    let seen = facts.seen, wake = false;
+    if (!Object.keys(state(c).targets).length && !tests.length && !inlined.length) return {};
+    const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
+    const { seen, known } = await recordWrite(c, token, paths);
+    let wake = false;
     const keys = [], own = [];
-    // Both calls register the tests before recording their shared write event.
-    try {
-      if (seen) { await delivery.commit?.(); await recordWrite(c, token, paths); }
-      // A file with inline tests that is not yet a Target is its own test when this write made it one (ownWrite); a Target reruns on each write.
-      for (const f of inlined) if (facts.known.has(f)) keys.push(facts.known.get(f)); else if (!facts.seen && ownWrite(c, f)) own.push(f);
-      for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
-        const r = seen ? resolveTargets(c, file) : await register(c, file, undefined, delivery.take);
-        if (r.ambiguous) {
-          // Only sync announces changed candidates.
-          if (!c.args.mutate && await announce(c, r.message)) msgs.push(r.message);
-          continue;
-        }
-        for (const t of r.targets) keys.push(targetKey(t));
+    // A file with inline tests that is not yet a Target is its own test when this write made it one (ownWrite); a Target reruns on each write (above).
+    for (const f of inlined) if (known.has(f)) keys.push(known.get(f)); else if (!seen && ownWrite(c, f)) own.push(f);
+    for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
+      let r;
+      if (!seen) r = await register(c, file);
+      else r = resolveTargets(c, file);
+      if (r.ambiguous) {
+        // Only sync announces changed candidates.
+        if (!c.args.mutate && await announce(c, r.message)) msgs.push(r.message);
+        continue;
       }
-      await delivery.commit?.();
-      await noteEdited(c, src);
-      // A new own Target already took the generation step in register.
-      if (!seen) seen = await recordWrite(c, token, paths.filter(f => !own.includes(f)));
-    } catch (e) {
-      if (!seen && !c.args.mutate && c.harness === 'copilot' && e.message === 'session state busy') pf.rerun(c, keys, raw, false);
-      throw e;
+      for (const t of r.targets) keys.push(targetKey(t));
     }
-    if (!c.args.mutate) pf.rerun(c, keys, raw, seen);
     if (c.args.mutate) {
       // Any project edit stales all targets. The newest handler waits for
       // 6 s quiet (builds start 2-3 s after edits), then refreshes all; older handlers yield.
@@ -781,7 +775,7 @@ export async function handleHook(c, p, event, raw = p) {
         const send = r && await pf.survivor(c, key, r, text); // the report to deliver in this call; the Copilot profile puts it in the outbox and gives null (ADR-0019)
         if (send) { msgs.push(send); wake ||= r.status === 'below' || r.agent_caused; }
       }
-    }
+    } else pf.rerun(c, keys, raw, seen);
     if (!msgs.length) return {};
     const text = joinReports(msgs, 1800);
     return c.args.mutate ? { survivors: text, wake } : { context: text };

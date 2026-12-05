@@ -109,11 +109,11 @@ for (const config of configs) {
       const got = r.holds ? 'holds' : r.violated === inv ? 'broken' : 'unchecked';
       const ok = got === expected;
       if (!ok) bad++;
-      return `${label}${config.padEnd(8)} ${inv.padEnd(32)} ${got.padEnd(8)} ${r.states.padStart(7)} states  ${ok ? (label === 'F3 ' ? 'KNOWN GAP F3' : label === 'repair ' ? 'ok, reference repair' : label ? 'ok, mutant caught' : expected === 'broken' ? 'ok, goal reached' : 'ok') : 'UNEXPECTED: ' + r.file}`;
+      return `${label}${config.padEnd(8)} ${inv.padEnd(32)} ${got.padEnd(8)} ${r.states.padStart(7)} states  ${ok ? (label === 'F3 ' ? 'KNOWN GAP F3' : label ? 'ok, mutant caught' : expected === 'broken' ? 'ok, goal reached' : 'ok') : 'UNEXPECTED: ' + r.file}`;
     });
   }
   const rows = await Promise.all([
-    ...(config === 'two' ? [check(base, [safety[0]], 'broken', 'F3 '), check(repaired, safety, 'holds', 'repair ')] : []),
+    ...(config === 'two' ? [check(base, [safety[0]], 'broken', 'F3 ')] : []),
     check(base, [...(config === 'two' ? safety.slice(1) : safety), ...(native ? ['StreakBounded', 'DrainSendsNoReplacedReport'] : [])], 'holds'),
     ...[...goals, ...(native ? ['GoalNeverLimited', 'GoalNeverDrains', 'GoalNeverRunsWorker'] : [])].map(inv => check(base, [inv], 'broken')),
   ]);

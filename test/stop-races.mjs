@@ -53,6 +53,36 @@ export function stopRaces(fixture, mutants) {
     assert.deepEqual(await sending, []);
     assert.equal(m.state(c).targets[key].reported ?? null, null);
   });
+  test('Copilot keeps a new generation with the same run timestamp during queue, drain and check', async t => {
+    const { c, put, test: file } = fixture(t), key = m.hash('acme.Foo'), cp = m.copilot(), profile = m.harness().profiles.copilot;
+    put(file, 'package acme; public class FooTest {}');
+    await m.register(c, file);
+    const now = Date.now();
+    t.mock.method(Date, 'now', () => now);
+    const error = async () => { throw Error('missing JDK'); };
+    const previous = await m.runTarget(c, key, error);
+    await profile.survivor(c, key, previous, 'OLD');
+    const link = fs.linkSync;
+    let waiter;
+    const held = t.mock.method(fs, 'linkSync', (src, dest) => {
+      if (dest === c.stateFile + '.lock' && src === (waiter ??= src)) throw Object.assign(Error('held'), { code:'EEXIST' });
+      return link(src, dest);
+    });
+    const sending = cp.drain(c, { toolName:'create' });
+    try {
+      assert.ok(waiter);
+      await m.recordWrite(c, 'next', ['src/main/java/acme/Foo.java']);
+      const current = await m.runTarget(c, key, error);
+      assert.equal(current.started_at, previous.started_at);
+      await profile.survivor(c, key, current, 'CURRENT');
+      await profile.survivor(c, key, previous, null);
+      await m.reached(c, key, previous, null, true);
+    } finally { held.mock.restore(); }
+    assert.deepEqual(await sending, []);
+    assert.deepEqual(await cp.drain(c, { toolName:'create' }), ['CURRENT']);
+    assert.deepEqual(await cp.drain(c, { toolName:'create' }), []);
+  });
+
   for (const late of [false, true]) test('Copilot delivers the current error once when the older pass queues ' + (late ? 'last' : 'first'), async t => {
     const f = fixture(t), { c } = f, key = m.hash('acme.Foo'), cp = m.copilot();
     f.put(f.test, 'package acme; public class FooTest {}');
