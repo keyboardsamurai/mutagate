@@ -106,3 +106,16 @@ test('holds (P3, F2 fixed): a pending block and a failing-tests block use no rou
   assert.doesNotMatch(third.reason, /round cap reached/);
   assert.equal(m.situation(f.c, f.key).blocks, 1);
 });
+
+import { stopRaces } from '../../../test/stop-races.mjs';
+stopRaces(fixture, mutant);
+
+test('holds: native agentStop warns at eight consecutive blocks', async t => {
+  const f = fixture(t);
+  await write(f, WEAK, 'a');
+  await m.runTarget(f.c, f.key, pit(f));
+  await m.updateState(f.c, s => { s.stopStreak = 8; });
+  const result = await m.copilot().agentStop(f.c, { stop_hook_active: true });
+  assert.match(result.warn, /Copilot block limit/);
+  assert.equal(result.block, undefined);
+});

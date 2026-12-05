@@ -1,5 +1,10 @@
-// Chart labels for Target: one target of one Claude Code session, as the repo owner reads it.
-export const readerActions = ["WriteTest", "EditTarget", "OutsideEdit", "AskStop"];
+// Chart labels for Target: one or two Targets in a Claude Code or Copilot session, as the repo owner reads it.
+export const readerActions = ["WriteTest", "EditTarget", "OutsideEdit", "StartStop", "DrainChecks"];
+
+// TLC represents a function on 1..n as a sequence. Some trace readers use keyed objects.
+const at = (field, i) => Array.isArray(field) ? field[i - 1] : field[i];
+const local = (v, i) => ({ ...v, ...Object.fromEntries(
+  ["target", "content", "run", "result", "lock", "judged"].map(k => [k, at(v[k], i)])) });
 
 const usable = v => v.target.registered && v.result.status !== "none" &&
 	v.target.resultGeneration === v.target.generation && v.target.fingerprint === v.content;
@@ -7,7 +12,7 @@ const kind = v => !usable(v) ? "pending" : v.result.status === "error" && v.resu
 
 function agent(v) {
 	if (v.gate.phase !== "idle") return "Stop hook runs";
-	if (v.stop === "warned" && v.judged.kind === "below" && v.target.belowBlocks === 0) return "Agent stopped with a warning, and the low score never blocked";
+	if (v.stop === "warned" && v.judged.kind === "below" && v.target.belowBlocks === 0 && !v.judged.limited) return "Agent stopped with a warning, and the low score never blocked";
 	return { working: "Agent works", blocked: "Agent works", warned: "Agent stopped with a warning", allowed: "Agent stopped, no message" }[v.stop];
 }
 function targetLabel(v) {
@@ -18,7 +23,8 @@ function targetLabel(v) {
 	return name + wrong + (k === "pending" ? flight : "");
 }
 export function state(v) {
-	return `${agent(v)}: ${targetLabel(v)}`;
+	const targets = Object.keys(v.target).map((_, n) => local(v, n + 1));
+  return `${agent(targets[v.cur - 1])}: ${targets.map(targetLabel).join(" / ")}`;
 }
 export const regionNames = ["Agent", "Target"];
 
@@ -28,20 +34,32 @@ export function group(v) {
 	return "Agent works";
 }
 
-const told = (before, after) => after.stop === "blocked" ? "blocks the agent" : after.stop === "allowed" ? "lets the agent stop with no message" : "lets the agent stop with a warning";
+const told = (before, after) => after.gate.phase === "wait" ? "moves to the next Target" : after.stop === "blocked" ? "blocks the agent" : after.stop === "allowed" ? "lets the agent stop with no message" : "lets the agent stop with a warning";
 const outcome = r => r.status === "error" ? `an error (${r.agentCaused ? "tests fail" : "infrastructure"}, attempt ${r.attempts})` : r.status === "pass" ? "a pass" : "a score below the threshold";
 export function step(action, before, after) {
-	switch (action) {
+	const match = action.match(/^([A-Za-z]+)(?:\((\d+)[^)]*\))?$/);
+  action = match?.[1] ?? action;
+  const index = Number(match?.[2]) || (action.startsWith("Gate") ? before.cur : Object.keys(before.target).map((_, n) => n + 1).find(i =>
+    ["target", "content", "result", "run", "queued"].some(k => JSON.stringify(at(before[k], i)) !== JSON.stringify(at(after[k], i)))) ?? before.cur);
+  before = local(before, index);
+  after = local(after, index);
+  switch (action) {
 		case "WriteTest": return before.target.registered ? "the agent edits the test" : "the agent writes a test";
 		case "EditTarget": return "the agent edits the target";
 		case "OutsideEdit": return "the files change with no hook call";
-		case "AskStop": return "the agent tries to stop";
-		case "RunnerMeasures": return "the runner reads the files";
+		case "StartStop": case "AskStop": return "the agent tries to stop";
+		case "HandlerQueues": return "the handler updates the outbox";
+    case "DrainChecks": return "the root tool hook takes the outbox snapshot and fingerprints its Targets";
+    case "DrainSends": return "the root tool hook checks the current Result under the state lock";
+    case "CliStarts": return "the CLI starts a run";
+    case "WorkerWakes": return "the scheduled worker checks for a pending Target";
+    case "Watchdog": return "the watchdog allows Stop with a warning";
+    case "RunnerMeasures": return "the runner reads the files";
 		case "RunStartsOver": return "the run finds changed files, publishes nothing and starts over";
 		case "HandlerStarts": return "the background run starts";
 		case "HandlerSkips": return "the background handler finds a result and ends";
 		case "HandlerGivesUp": return "the background run finds changed files and publishes nothing";
-		case "HandlerPublishes": return `the background run publishes ${outcome(after.result)}`;
+		case "BackgroundPublish": case "HandlerPublishes": return `the background run publishes ${outcome(after.result)}`;
 		case "GateWaitEnds": return `the wait for the run in flight ends, and the gate ${told(before, after)}`;
 		case "GateSeesResult": return `the gate finds the result and ${told(before, after)}`;
 		case "GateStartsRun": return "the gate runs the target in the hook";
@@ -56,7 +74,13 @@ export function step(action, before, after) {
 }
 
 export function cause(v, facts, invariant) {
-	if (invariant === "BelowBlocksBeforeStop") return "the one-time blocks for a pending result and for failing tests used both rounds, so the low score never blocked";
-	if (invariant === "GoalNeverStopsClean") return null;
-	return "a run published its result although a file it measured was written while it ran (for example changed and changed back), so a result of other contents counts as current";
+  if (invariant.startsWith("GoalNever")) return null;
+  return ({
+    BelowBlocksBeforeStop: "the gate warned on a low score before that Target had a below-threshold block",
+    StreakBounded: "the number of consecutive blocks exceeds the Copilot limit",
+    DrainSendsNoReplacedReport: "the outbox delivered a report after another Result replaced it",
+    SilentStopMeansPassOnTheseFiles: "the gate allowed a silent stop without a current pass for every Target",
+    UsableResultIsOfTheseFiles: "a usable Result measured other bytes",
+    BlocksAreBounded: "the number of claims for a Target exceeds its cap",
+  })[invariant];
 }

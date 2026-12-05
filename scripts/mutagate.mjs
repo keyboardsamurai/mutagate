@@ -575,7 +575,7 @@ export function report(r, cfg = DEFAULTS) {
 // Runners live in runners.cjs, loaded on first use.
 let loaded, copilotLoaded, harnessLoaded;
 export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
-export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
+export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
 export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
@@ -646,10 +646,10 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
     end = start + (budget ?? Math.max(c.config.gateBudgetSec, hook ? 0 : wait || 0)) * 1000,
     reports = [],
     warnings = liveWarnings(c),
-    blocks = [];
+    blocks = [], passes = [], targets = Object.entries(state(c).targets);
   let code = 0;
-  if (!hook && !Object.values(state(c).targets).some(t => !foreign(t) && (!t.secondary || c.config.gateSecondaries))) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
-  for (const [key, original] of Object.entries(state(c).targets)) try { // an exception skips only this target
+  if (!hook && !targets.some(([, t]) => !foreign(t) && (!t.secondary || c.config.gateSecondaries))) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
+  for (const [key, original] of targets) try { // an exception skips only this target
     if (gone(c, original)) { if (foreign(original)) trace(c, 'Result', { target: original.target, decision: 'skipped', error: `no Language profile for ${original.language}` }); else await removeGone(c, key); continue; } // a foreign Target stays for the gate of its newer mutagate
     if (original.secondary && !c.config.gateSecondaries) continue;
     const t0 = state(c).targets[key]; if (!t0) continue;
@@ -682,8 +682,19 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
     if (blocked) blocks.push(text);
     else if (v.obligation !== 'none' && (hook || v.kind !== 'below')) warnings.push(limited && v.obligation === 'block' ? `mutagate: Copilot block limit (8 in a row) reached for ${t.target}` : v.kind === 'below' && c.config.mode !== 'advise' ?
       `mutagate: round cap reached for ${t.target}, score ${r.score.toFixed(2)} below ${c.config.threshold.toFixed(2)}` : text);
+    if (hook && v.obligation === 'none' && key !== targets.at(-1)[0]) passes.push(key);
     if (r) await reached(c, key, r, sent && text, !hook); // a sent key, and each key whose result check prints, loses the outbox entry of that run
   } catch (e) { if (!code) code = 3; warnings.push(`mutagate: ${clean(original.target)} skipped: ${clean(e.message)}`); trace(c, 'Result', { target: original.target, decision: 'skipped', error: clean(e.message) }); }
+  // A later Target may have run inline since the gate saw this pass.
+  if (!blocks.length && !warnings.length) for (const key of passes) try {
+    const v = situation(c, key);
+    if (!v || v.obligation === 'none') continue;
+    const text = v.result ? report(v.result, c.config) : pendingText(c, v.t, '');
+    if (v.kind === 'below' && !limited && await claimBlock(c, key, v.once, streak)) {
+      blocks.push(text);
+      await reached(c, key, v.result, text, false);
+    } else warnings.push(text);
+  } catch (e) { warnings.push(`mutagate: could not recheck Target: ${clean(e.message)}`); }
   const reason = joinReports([...blocks, ...warnings], 1800);
   return {
     code, block: c.config.mode === 'gate' && blocks.length > 0, reason,
