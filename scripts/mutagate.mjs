@@ -375,12 +375,14 @@ export async function register(c, test, explicit) {
 }
 // Edited files (ADR-0002, ADR-0026): the production files of a write, once each, the last 200.
 export const noteEdited = (c, files) => files.length ? updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...files])].slice(-200); }) : undefined;
+// Inline test discovery can skip the Git diff for an event that already finished Registration.
+const writeFacts = (c, token) => { const s = state(c); return { seen: s.events.includes(token), known: new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k])) }; };
 // A write event with token over paths. seen: the session had it; else it is the newest event and each Target whose file is
-// in paths is Stale (bump). known: the file of each Target to its key.
+// in paths is Stale (bump).
 export const recordWrite = (c, token, paths) => updateState(c, s => {
-  const seen = s.events.includes(token), known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
+  const seen = s.events.includes(token);
   if (!seen) { s.events = [...s.events.slice(-99), token]; s.editedAt = Date.now(); for (const t of Object.values(s.targets)) if (paths.includes(t.file)) bump(t); }
-  return { seen, known };
+  return seen;
 });
 // true the first time the session gets message (the last 50 stay).
 export const announce = (c, message) => updateState(c, s => { s.notified ??= []; if (s.notified.includes(message)) return false; s.notified = [...s.notified.slice(-49), message]; return true; });
@@ -677,10 +679,10 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
     // Block fixable test failures and pending targets once each (ponytail: per target per session, never reset), below targets up to maxRounds; infrastructure errors fail open.
     const blocked = hook && v.obligation === 'block' && !limited && await claimBlock(c, key, v.once, streak),
       sent = r && (blocked || ['below', 'error'].includes(r.status) && !blocksOnly);
-    if (r) await reached(c, key, r, sent && text, !hook); // a sent key, and each key whose result check prints, loses the outbox entry of that run
     if (blocked) blocks.push(text);
     else if (v.obligation !== 'none' && (hook || v.kind !== 'below')) warnings.push(limited && v.obligation === 'block' ? `mutagate: Copilot block limit (8 in a row) reached for ${t.target}` : v.kind === 'below' && c.config.mode !== 'advise' ?
       `mutagate: round cap reached for ${t.target}, score ${r.score.toFixed(2)} below ${c.config.threshold.toFixed(2)}` : text);
+    if (r) await reached(c, key, r, sent && text, !hook); // a sent key, and each key whose result check prints, loses the outbox entry of that run
   } catch (e) { if (!code) code = 3; warnings.push(`mutagate: ${clean(original.target)} skipped: ${clean(e.message)}`); trace(c, 'Result', { target: original.target, decision: 'skipped', error: clean(e.message) }); }
   const reason = joinReports([...blocks, ...warnings], 1800);
   return {
@@ -712,31 +714,33 @@ export async function handleHook(c, p, event, raw = p) {
   }
   if (event === 'PostToolUse') {
     if (p.tool_response?.success === false || p.tool_response?.isError) return {};
-    const msgs = await pf.deliveries(c, p);
+    const msgs = await pf.deliveries(c, p).catch(() => []);
     const paths = extractPaths(p).map(f => safePath(c.repo, f)).filter(Boolean).map(f => slash(path.relative(c.repo, f)));
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
     const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
-    await noteEdited(c, src);
+    await noteEdited(c, src)?.catch(() => {});
     const inlined = paths.filter(f => canOwn(c, f)); // can carry their own tests
     const tests = paths.filter(f => isTest(f, c.config) && named(c, f));
-    if (!Object.keys(state(c).targets).length && !tests.length && !inlined.length) return {};
-    const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
-    const { seen, known } = await recordWrite(c, token, paths);
-    let wake = false;
+    const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input])), facts = writeFacts(c, token);
+    if (!facts.known.size && !tests.length && !inlined.length) return {};
+    let seen = false, wake = false;
     const keys = [], own = [];
-    // A file with inline tests that is not yet a Target is its own test when this write made it one (ownWrite); a Target reruns on each write (above).
-    for (const f of inlined) if (known.has(f)) keys.push(known.get(f)); else if (!seen && ownWrite(c, f)) own.push(f);
-    for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
-      let r;
-      if (!seen) r = await register(c, file);
-      else r = resolveTargets(c, file);
-      if (r.ambiguous) {
-        // Only sync announces changed candidates.
-        if (!c.args.mutate && await announce(c, r.message)) msgs.push(r.message);
-        continue;
+    // Both calls register the tests before recording their shared write event.
+    try {
+      // A file with inline tests that is not yet a Target is its own test when this write made it one (ownWrite); a Target reruns on each write.
+      for (const f of inlined) if (facts.known.has(f)) keys.push(facts.known.get(f)); else if (!facts.seen && ownWrite(c, f)) own.push(f);
+      for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
+        const r = await register(c, file);
+        if (r.ambiguous) {
+          // Only sync announces changed candidates.
+          if (!c.args.mutate && await announce(c, r.message)) msgs.push(r.message);
+          continue;
+        }
+        for (const t of r.targets) keys.push(targetKey(t));
       }
-      for (const t of r.targets) keys.push(targetKey(t));
-    }
+      // A new own Target already took the generation step in register.
+      seen = await recordWrite(c, token, paths.filter(f => !own.includes(f)));
+    } finally { if (!c.args.mutate) pf.rerun(c, keys, raw, seen); }
     if (c.args.mutate) {
       // Any project edit stales all targets. The newest handler waits for
       // 6 s quiet (builds start 2-3 s after edits), then refreshes all; older handlers yield.
@@ -767,7 +771,7 @@ export async function handleHook(c, p, event, raw = p) {
         const send = r && await pf.survivor(c, key, r, text); // the report to deliver in this call; the Copilot profile puts it in the outbox and gives null (ADR-0019)
         if (send) { msgs.push(send); wake ||= r.status === 'below' || r.agent_caused; }
       }
-    } else pf.rerun(c, keys, raw, seen);
+    }
     if (!msgs.length) return {};
     const text = joinReports(msgs, 1800);
     return c.args.mutate ? { survivors: text, wake } : { context: text };

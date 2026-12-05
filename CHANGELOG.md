@@ -26,6 +26,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Both write hooks register the test before recording the event. If the first call stops or meets a busy state lock, its twin can still register the Target. A native Copilot write starts its handler when Registration meets a busy lock.
+- Stop shows a claimed block even if the state lock is busy when it records the delivered report. Before, it could consume a block round and show only a warning.
+
 - A config file whose JSON is not an object, for example `[1,2]`, `"abc"`, `5`, `true` or `null`, is now an invalid config, as a file that does not parse (`invalid config: <file>`): mutagate warns once per session and uses only the defaults. Before, mutagate ignored such a file with no message.
 - A source file with a long run of blank lines no longer makes a hook slow. The scans for the package clause (Java, Kotlin, Go), for imports and for Go test functions took quadratic time on blank lines: 120 KB of them cost a test edit about 7 s. Now they take about 1 ms.
 - Two processes could hold one cache lock at once, and one write of the session state was lost: a test registration was gone, and the gate did not see the target. It needed a system sleep or a process stop of over 60 s inside a window of a few syscalls. Now a lock file holds its pid and token from the first instant (a hard link), only the holder of `<lock>.break` removes a lock file, at a takeover and at a release, and a `.break` file goes only when its pid is dead, or, when it has no pid (an empty file, only with no hard links), when it is over 60 s old (ADR-0023). On a filesystem with no hard links, a smaller window stays.

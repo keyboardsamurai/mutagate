@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { report } from '../verify-stop-gate/anchors.mjs';
+import { drive, orders, scenarios } from './rows.mjs';
+import { mutants } from './mutants.mjs';
+import { scrubEnv } from '../../../test/scratch.mjs';
+
+const root = path.resolve(import.meta.dirname,'../../..'), here = path.relative(root,import.meta.dirname);
+const SYNC = 'c9f32ac', FLOOR = 10, covered = ['mutagate.mjs','harness.cjs','copilot.cjs'];
+const git = spawnSync('git',['--version']).status === 0;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mg-hook-atomicity-')), started = Date.now();
+Error.stackTraceLimit = 40;
+let failed = 0, skipped = 0;
+function points(trace) {
+  return trace.slice(0,4).flatMap(({commits,locks},i) => [
+    ...['start',...commits].map((label,n)=>({i,kind:'kill',n,label})),
+    ...locks.map((label,j)=>({i,kind:'busy',n:j+1,label}))
+  ]);
+}
+async function engine(id, edits = []) {
+  let dir = path.join(root,'scripts');
+  if (edits.length) {
+    const dest = path.join(tmp,id,'scripts');
+    fs.cpSync(path.join(root,'references'),path.join(tmp,id,'references'),{recursive:true});
+    fs.cpSync(dir,dest,{recursive:true});
+    dir=dest;
+    const file = path.join(dir,'mutagate.mjs'); let text=fs.readFileSync(file,'utf8');
+    for (const [before,after] of edits) {
+      if (text.split(before).length !== 2) throw Error('STALE MUTANT '+id+': '+before);
+      text=text.replace(before,()=>after);
+    }
+    fs.writeFileSync(file,text);
+  }
+  return import(pathToFileURL(path.join(dir,'mutagate.mjs')));
+}
+async function main() {
+  const args=process.argv.slice(2), pos=args.indexOf('--only');
+  const selected=pos < 0 ? null : args.splice(pos,2)[1]?.split(',');
+  if (pos>=0 && (!selected || selected.some(n=>![...scenarios,'b3-real-busy'].includes(n))) ||
+      args.length>1 || args.some(a=>!['--mutants','--anchors'].includes(a))) throw Error('expected [--mutants|--anchors] [--only scenario,...]');
+  failed+=report(root,[path.join(here,'SKILL.md')],FLOOR);
+  if (args.includes('--anchors')) {
+    if (git) {
+      const diff=spawnSync('git',['diff','--stat',SYNC,'--',...covered.map(f=>'scripts/'+f)],{cwd:root,encoding:'utf8'});
+      if (diff.status) throw Error(diff.stderr);
+      console.log(diff.stdout.trim() || 'covered files unchanged since '+SYNC);
+    } else {
+      console.log('SKIPPED sync diff: git unavailable');
+      skipped++;
+    }
+    return;
+  }
+  const wants = n => !selected || selected.includes(n);
+  const clean = scrubEnv();
+  for (const k of Object.keys(process.env)) if (!(k in clean)) delete process.env[k];
+  const m=await engine();
+  if (args.includes('--mutants')) {
+    const rows=mutants.filter(row=>wants(row.name));
+    if (!rows.length) throw Error('no mutants selected');
+    for (const row of rows) {
+      if (!git && row.name.startsWith('copilot')) { console.log(row.id+' SKIPPED: git unavailable'); skipped++; continue; }
+      const mutant=await engine(row.id,row.edits), order=orders(row.name)[0];
+      const probe=await drive(mutant,tmp,row.name,order);
+      if (probe.failures.length) throw Error(row.id+' uncut control: '+probe.failures);
+      const cut=points(probe.trace).find(p=>p.i===row.i && p.kind===row.kind && p.label===row.label);
+      if (!cut) throw Error('STALE MUTANT '+row.id+': missing cut '+JSON.stringify(points(probe.trace)));
+      const r=await drive(mutant,tmp,row.name,order,cut);
+      if (r.failures.includes(row.why)) console.log(row.id,'mutant caught',row.name,JSON.stringify(cut),r.failures[0]);
+      else { failed++; console.error(row.id,'FAIL expected',row.why,'got',r.failures); }
+    }
+    return;
+  }
+  for (const name of scenarios.filter(wants)) for (const order of orders(name)) {
+    if (!git && name.startsWith('copilot')) { console.log(name,'SKIPPED: git unavailable'); skipped++; continue; }
+    const probe=await drive(m,tmp,name,order);
+    if (probe.failures.length) throw Error(name+' uncut control: '+probe.failures);
+    let pass=0, gap=0, scope=0, bad=0;
+    const cuts=points(probe.trace);
+    for (const cut of cuts) {
+      const r=await drive(m,tmp,name,order,cut);
+      if (r.failures.length) { bad++; console.error('FAIL',name,order.slice(0,2).join(','),JSON.stringify(cut),r.failures.join(' | ')); }
+      else if (r.knownGap) gap++;
+      else if (r.scope) scope++;
+      else pass++;
+    }
+    console.log(name,order.slice(0,2).join(','),cuts.length,'rows,',pass,'pass,',bad,'FAIL,',gap,'KNOWN GAP kill-after-claimBlock,',scope,'SCOPE');
+    failed+=bad;
+  }
+  if (wants('b3-real-busy')) {
+    const r=await drive(m,tmp,'claude-new-weak',orders('claude-new-weak')[0],{i:0,n:2,kind:'contention'});
+    if (r.failures.length) { failed++; console.error('b3-real-busy FAIL',r.failures); } else console.log('b3-real-busy holds');
+  }
+}
+try { await main(); } catch(e) { console.error(e); failed++; }
+finally { fs.rmSync(tmp,{recursive:true,force:true}); console.log(`${failed} failed, ${skipped} SKIPPED, ${((Date.now()-started)/1000).toFixed(1)} s`); }
+process.exitCode=failed ? 1:0;
