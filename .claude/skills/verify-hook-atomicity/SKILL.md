@@ -29,17 +29,17 @@ A kill cuts before the call or after any successful state or Result rename in mu
 Subsequent writes, spawns and the answer of the cut call have no effect on the observed state.
 A busy fault fails one private session lock creation in mutagate.mjs#lock. The call can recover and answer.
 The b3-real-busy row also drives the five-second lock timeout at the second lock acquisition.
-Only the PIT boundary is a stand-in. Its mutation survives when the assertion is absent or the Target contains the changed source.
+PIT and cargo-mutants have runner stand-ins. The Java mutation survives a missing assertion or changed source. The Rust mutation survives the inline weak test.
 
 ## Baseline
 
 | Run | Observed on macOS, Node 22 |
 | --- | --- |
-| Default | 232 cuts across 10 scenario/order pairs. 199 pass, 32 reproduce the known gap, one is outside scope. The additional real lock-timeout row passes. |
+| Default | 239 cuts across 11 scenario/order pairs. 201 pass, 36 reproduce the known gap, and two are outside scope. The additional real lock-timeout row passes. |
 | Mutants | All five reproduce their designated failure. |
 | Anchors | All 10 resolve. |
 
-The full run took 115 seconds alongside the model and repository tests. The mutant run took 2.4 seconds.
+The full run took 117 seconds alongside the model and repository tests. The mutant run took 2.4 seconds.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
@@ -52,7 +52,8 @@ The checker removes its temporary repositories, caches and patched engine copies
 | claude-test-edit-weak | A strong test becomes weak. M5 moves the Result rename after the state commit in mutagate.mjs#publish. |
 | claude-target-edit-weak | An edit to the registered Target makes the old pass stale. |
 | claude-new-strong | The uncut control passes. No cut produces a below-threshold block. |
-| copilot-new-weak | A busy native write still spawns the handler. M3 removes the rerun from the finally clause in mutagate.mjs#handleHook. |
+| copilot-new-weak | A busy native write still spawns the handler. M3 removes busy-lock recovery from mutagate.mjs#handleHook. |
+| copilot-inline-weak | The first native write adds a weak Rust inline test. Stop still sees the Target after the first durable write. |
 | copilot-redelivery | A native write drains a prior report and the gate still judges the Target. |
 
 M4 calls mutagate.mjs#reached before adding the claimed block to the gate answer. A busy report write then consumes an invisible round.

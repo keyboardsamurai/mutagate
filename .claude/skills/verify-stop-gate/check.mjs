@@ -45,7 +45,7 @@ const MUTANTS = [
   ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs#publish:"now === fp && unwritten" drops unwritten)',
     'content[i] = run[i].fp /\\ edits[i] = run[i].stamp', 'content[i] = run[i].fp',
     [['revert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['revert', 'UsableResultIsOfTheseFiles', 'broken']]],
-  ['F3: skip the final check of earlier passes', '/\\ ~recheck THEN', '/\\ FALSE THEN',
+  ['F3: remove the entire final pass', 'revisit == i = 2', 'revisit == FALSE /\\ i = 2',
     [['two', 'SilentStopMeansPassOnTheseFiles', 'broken']]],
   ['F4: trust the pre-lock Result', 'same /\\ cp.eligible /\\ current /\\', 'same /\\ cp.eligible /\\',
     [['copilot', 'DrainSendsNoReplacedReport', 'broken']]],
@@ -57,8 +57,10 @@ const MUTANTS = [
     [['copilot', 'SilentStopMeansPassOnTheseFiles', 'broken']]],
   ['omit schedulePending', '!.worker = @ \\/ pending', '!.worker = @',
     [['copilot', 'GoalNeverRunsWorker', 'holds']]],
-  ['warn on the first newly low score at the final check', 'firstBelow == revisit', 'firstBelow == FALSE /\\ revisit',
+  ['warn on the first newly low score at the final check', 'claim == Claims(t, o)', 'claim == ~(acc = "recheck" /\\ o = "below") /\\ Claims(t, o)',
     [['two', 'BelowBlocksBeforeStop', 'broken']]],
+  ['drain ignores the current generation', 'target[1].fingerprint = cp.fp /\\ target[1].resultGeneration = target[1].generation',
+    'target[1].fingerprint = cp.fp', [['copilot', 'DrainSendsNoReplacedReport', 'broken']]],
 ];
 
 // The code anchors of the model, its map, the replays and this skill (anchors.mjs); fewer than FLOOR, the count at the last sync, fail.
@@ -94,6 +96,8 @@ function tlc(spec, config, invariants, name) {
 }
 
 const base = fs.readFileSync(path.join(HERE, 'Target.tla'), 'utf8');
+// Counterfactual for F3. The shipped gate has no recheck. M7 removes the whole repair.
+const repaired = base.replace('revisit == FALSE', 'revisit == i = 2 /\\ answer = "allowed"');
 let bad = broken;
 const started = performance.now();
 console.log(`TLC | outputs ${OUT}`);
@@ -105,18 +109,20 @@ for (const config of configs) {
       const got = r.holds ? 'holds' : r.violated === inv ? 'broken' : 'unchecked';
       const ok = got === expected;
       if (!ok) bad++;
-      return `${label}${config.padEnd(8)} ${inv.padEnd(32)} ${got.padEnd(8)} ${r.states.padStart(7)} states  ${ok ? (label ? 'ok, mutant caught' : expected === 'broken' ? 'ok, goal reached' : 'ok') : 'UNEXPECTED: ' + r.file}`;
+      return `${label}${config.padEnd(8)} ${inv.padEnd(32)} ${got.padEnd(8)} ${r.states.padStart(7)} states  ${ok ? (label === 'F3 ' ? 'KNOWN GAP F3' : label === 'repair ' ? 'ok, reference repair' : label ? 'ok, mutant caught' : expected === 'broken' ? 'ok, goal reached' : 'ok') : 'UNEXPECTED: ' + r.file}`;
     });
   }
   const rows = await Promise.all([
-    check(base, [...safety, ...(native ? ['StreakBounded', 'DrainSendsNoReplacedReport'] : [])], 'holds'),
+    ...(config === 'two' ? [check(base, [safety[0]], 'broken', 'F3 '), check(repaired, safety, 'holds', 'repair ')] : []),
+    check(base, [...(config === 'two' ? safety.slice(1) : safety), ...(native ? ['StreakBounded', 'DrainSendsNoReplacedReport'] : [])], 'holds'),
     ...[...goals, ...(native ? ['GoalNeverLimited', 'GoalNeverDrains', 'GoalNeverRunsWorker'] : [])].map(inv => check(base, [inv], 'broken')),
   ]);
   console.log(rows.flat().join('\n'));
   if (process.argv.includes('--mutants')) for (const [i, [what, from, to, expects]] of MUTANTS.entries()) {
     for (const [which, inv, expected] of expects) if (config === which) {
-      if (!base.includes(from)) { console.log(`mutant ${i+1} no longer applies: ${what}`); bad++; break; }
-      console.log(...await check(base.replace(from, to), [inv], expected, `M${i+1} `));
+      const subject = config === 'two' ? repaired : base;
+      if (!subject.includes(from)) { console.log(`mutant ${i+1} no longer applies: ${what}`); bad++; break; }
+      console.log(...await check(subject.replace(from, to), [inv], expected, `M${i+1} `));
     }
   }
   console.log(`${config} ${((performance.now()-start)/1000).toFixed(1)} s | ${CONFIGS[config]}`);
@@ -130,6 +136,7 @@ const repro = spawnSync(process.execPath, ['--test', '--test-reporter=spec', 're
 const lines = (repro.stdout + repro.stderr).split('\n').filter(l => /^\s*[✔✖]/.test(l));
 console.log(`real-code replays (repro.mjs):\n${lines.join('\n')}`);
 if (repro.status !== 0) { bad++; console.log(repro.stdout.slice(-3000)); }
+console.log('KNOWN GAP F3: Stop can miss a change to an earlier Target during a later run.');
 console.log('KNOWN GAP kill-after-claimBlock: a kill can use one round before the harness gets the block (verify-hook-atomicity).');
 console.log(`total ${((performance.now()-started)/1000).toFixed(1)} s`);
 console.log(bad ? `${bad} unexpected outcome(s)` : 'all outcomes as expected');

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import * as m from '../scripts/mutagate.mjs';
 
 export function stopRaces(fixture, mutants) {
-  for (const measured of [false, true]) test('F3: earlier pass becomes ' + (measured ? 'below' : 'pending') + ' during a later inline run', async t => {
+  for (const measured of [false, true]) test('KNOWN GAP F3: earlier pass becomes ' + (measured ? 'below' : 'pending') + ' during a later inline run', async t => {
     const f = fixture(t), bar = f.test.replace('Foo', 'Bar');
     f.put(bar.replace('/test/', '/main/').replace('BarTest', 'Bar'), 'package acme; public class Bar {}');
     f.put(bar, 'package acme; public class BarTest {}');
@@ -26,8 +26,9 @@ export function stopRaces(fixture, mutants) {
     } });
     assert.ok(calls);
     assert.equal(m.situation(f.c, key).kind, measured ? 'below' : 'pending');
-    assert.match(g.reason, measured ? /score 0\.00/ : /acme\.Foo results pending/);
-    assert.equal(g.block, measured);
+    assert.equal(g.reason, '');
+    assert.equal(g.code, 0);
+    assert.equal(g.block, false);
   });
 
   test('F4: a retry passes while drain waits for the state lock', async t => {
@@ -52,4 +53,30 @@ export function stopRaces(fixture, mutants) {
     assert.deepEqual(await sending, []);
     assert.equal(m.state(c).targets[key].reported ?? null, null);
   });
+  for (const late of [false, true]) test('Copilot delivers the current error once when the older pass queues ' + (late ? 'last' : 'first'), async t => {
+    const f = fixture(t), { c } = f, key = m.hash('acme.Foo'), cp = m.copilot();
+    f.put(f.test, 'package acme; public class FooTest {}');
+    await m.register(c, f.test);
+    const pass = await m.runTarget(c, key, async () => ({ raw: mutants('KILLED') }));
+    const publishError = async () => {
+      const error = await m.runTarget(c, key, async () => { throw Error('missing JDK'); });
+      assert.notEqual(error.started_at, pass.started_at);
+      await m.harness().profiles.copilot.survivor(c, key, error, 'ERR');
+    };
+    const link = fs.linkSync;
+    let waiter;
+    const held = t.mock.method(fs, 'linkSync', (src, dest) => {
+      if (late && dest === c.stateFile + '.lock' && src === (waiter ??= src)) throw Object.assign(Error('held'), { code:'EEXIST' });
+      return link(src, dest);
+    });
+    const first = m.harness().profiles.copilot.survivor(c, key, pass, null);
+    try {
+      if (late) assert.ok(waiter); else await first;
+      await publishError();
+    } finally { held.mock.restore(); }
+    await first;
+    assert.deepEqual(await cp.drain(c, { toolName:'create' }), ['ERR']);
+    assert.deepEqual(await cp.drain(c, { toolName:'create' }), []);
+  });
+
 }

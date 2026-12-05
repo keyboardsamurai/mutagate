@@ -344,17 +344,18 @@ const unregisterSelf = (c, r) => {
 // Target with --target (its tests check that Target); else false.
 const elsewhere = (c, t, r) => { if (!(r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS)) || !t.tests.every(x => x === t.file)) return false;
   const ch = state(c).choices[t.file]; return !!ch && ch !== t.file && ch !== t.target && ch; };
-export async function register(c, test, explicit) {
+export async function register(c, test, explicit, before) {
   const r = resolveTargets(c, test, explicit);
   const id = language(test);
   if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
   // Keep unresolved warnings per test for the gate.
   const others = s => s.warnings.filter(w => !w.startsWith(`mutagate: target unresolved for ${test}.`));
-  if (r.ambiguous) { await updateState(c, s => { s.warnings = [...others(s), r.message]; }); return r; }
+  if (r.ambiguous) { await updateState(c, s => { before?.(s); s.warnings = [...others(s), r.message]; }); return r; }
   markRepo(c);
   const unself = explicit && unregisterSelf(c, r); // D2: reads the Results before the state lock
   let targets;
   await updateState(c, s => {
+    before?.(s);
     s.config = c.config;
     s.warnings = others(s);
     const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
@@ -376,7 +377,7 @@ export async function register(c, test, explicit) {
 // Edited files (ADR-0002, ADR-0026): the production files of a write, once each, the last 200.
 export const noteEdited = (c, files) => files.length ? updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...files])].slice(-200); }) : undefined;
 // Inline test discovery can skip the Git diff for an event that already finished Registration.
-const writeFacts = (c, token) => { const s = state(c); return { seen: s.events.includes(token), known: new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k])) }; };
+export const writeFacts = (c, token) => { const s = state(c); return { seen: s.events.includes(token), known: new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k])) }; };
 // A write event with token over paths. seen: the session had it; else it is the newest event and each Target whose file is
 // in paths is Stale (bump).
 export const recordWrite = (c, token, paths) => updateState(c, s => {
@@ -432,6 +433,8 @@ async function publish(c, key, t, result, fp, seen) {
     return true;
   });
 }
+// Run identity under the session lock, without enumerating project inputs.
+const publishedRun = (c, key, t) => t && t.resultGeneration === t.generation && cacheJson(resultFile(c, key))?.started_at;
 // Retry errors once (e.g. concurrent builds).
 const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
 const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
@@ -575,7 +578,7 @@ export function report(r, cfg = DEFAULTS) {
 // Runners live in runners.cjs, loaded on first use.
 let loaded, copilotLoaded, harnessLoaded;
 export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
-export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
+export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
 export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
@@ -646,10 +649,10 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
     end = start + (budget ?? Math.max(c.config.gateBudgetSec, hook ? 0 : wait || 0)) * 1000,
     reports = [],
     warnings = liveWarnings(c),
-    blocks = [], passes = [], targets = Object.entries(state(c).targets);
+    blocks = [];
   let code = 0;
-  if (!hook && !targets.some(([, t]) => !foreign(t) && (!t.secondary || c.config.gateSecondaries))) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
-  for (const [key, original] of targets) try { // an exception skips only this target
+  if (!hook && !Object.values(state(c).targets).some(t => !foreign(t) && (!t.secondary || c.config.gateSecondaries))) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
+  for (const [key, original] of Object.entries(state(c).targets)) try { // an exception skips only this target
     if (gone(c, original)) { if (foreign(original)) trace(c, 'Result', { target: original.target, decision: 'skipped', error: `no Language profile for ${original.language}` }); else await removeGone(c, key); continue; } // a foreign Target stays for the gate of its newer mutagate
     if (original.secondary && !c.config.gateSecondaries) continue;
     const t0 = state(c).targets[key]; if (!t0) continue;
@@ -682,19 +685,8 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
     if (blocked) blocks.push(text);
     else if (v.obligation !== 'none' && (hook || v.kind !== 'below')) warnings.push(limited && v.obligation === 'block' ? `mutagate: Copilot block limit (8 in a row) reached for ${t.target}` : v.kind === 'below' && c.config.mode !== 'advise' ?
       `mutagate: round cap reached for ${t.target}, score ${r.score.toFixed(2)} below ${c.config.threshold.toFixed(2)}` : text);
-    if (hook && v.obligation === 'none' && key !== targets.at(-1)[0]) passes.push(key);
     if (r) await reached(c, key, r, sent && text, !hook); // a sent key, and each key whose result check prints, loses the outbox entry of that run
   } catch (e) { if (!code) code = 3; warnings.push(`mutagate: ${clean(original.target)} skipped: ${clean(e.message)}`); trace(c, 'Result', { target: original.target, decision: 'skipped', error: clean(e.message) }); }
-  // A later Target may have run inline since the gate saw this pass.
-  if (!blocks.length && !warnings.length) for (const key of passes) try {
-    const v = situation(c, key);
-    if (!v || v.obligation === 'none') continue;
-    const text = v.result ? report(v.result, c.config) : pendingText(c, v.t, '');
-    if (v.kind === 'below' && !limited && await claimBlock(c, key, v.once, streak)) {
-      blocks.push(text);
-      await reached(c, key, v.result, text, false);
-    } else warnings.push(text);
-  } catch (e) { warnings.push(`mutagate: could not recheck Target: ${clean(e.message)}`); }
   const reason = joinReports([...blocks, ...warnings], 1800);
   return {
     code, block: c.config.mode === 'gate' && blocks.length > 0, reason,
@@ -725,23 +717,24 @@ export async function handleHook(c, p, event, raw = p) {
   }
   if (event === 'PostToolUse') {
     if (p.tool_response?.success === false || p.tool_response?.isError) return {};
-    const msgs = await pf.deliveries(c, p).catch(() => []);
     const paths = extractPaths(p).map(f => safePath(c.repo, f)).filter(Boolean).map(f => slash(path.relative(c.repo, f)));
+    // A write delivers the pre-Registration Result. Commit delivery and the first Registration under the same lock.
+    const delivery = {}, msgs = await pf.deliveries(c, p, paths.length ? delivery : undefined);
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
     const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
-    await noteEdited(c, src)?.catch(() => {});
     const inlined = paths.filter(f => canOwn(c, f)); // can carry their own tests
     const tests = paths.filter(f => isTest(f, c.config) && named(c, f));
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input])), facts = writeFacts(c, token);
-    if (!facts.known.size && !tests.length && !inlined.length) return {};
-    let seen = false, wake = false;
+    if (!facts.known.size && !tests.length && !inlined.length) { await delivery.commit?.(); await noteEdited(c, src); return {}; }
+    let seen = facts.seen, wake = false;
     const keys = [], own = [];
     // Both calls register the tests before recording their shared write event.
     try {
+      if (seen) { await delivery.commit?.(); await recordWrite(c, token, paths); }
       // A file with inline tests that is not yet a Target is its own test when this write made it one (ownWrite); a Target reruns on each write.
       for (const f of inlined) if (facts.known.has(f)) keys.push(facts.known.get(f)); else if (!facts.seen && ownWrite(c, f)) own.push(f);
       for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
-        const r = await register(c, file);
+        const r = seen ? resolveTargets(c, file) : await register(c, file, undefined, delivery.take);
         if (r.ambiguous) {
           // Only sync announces changed candidates.
           if (!c.args.mutate && await announce(c, r.message)) msgs.push(r.message);
@@ -749,9 +742,15 @@ export async function handleHook(c, p, event, raw = p) {
         }
         for (const t of r.targets) keys.push(targetKey(t));
       }
+      await delivery.commit?.();
+      await noteEdited(c, src);
       // A new own Target already took the generation step in register.
-      seen = await recordWrite(c, token, paths.filter(f => !own.includes(f)));
-    } finally { if (!c.args.mutate) pf.rerun(c, keys, raw, seen); }
+      if (!seen) seen = await recordWrite(c, token, paths.filter(f => !own.includes(f)));
+    } catch (e) {
+      if (!seen && !c.args.mutate && c.harness === 'copilot' && e.message === 'session state busy') pf.rerun(c, keys, raw, false);
+      throw e;
+    }
+    if (!c.args.mutate) pf.rerun(c, keys, raw, seen);
     if (c.args.mutate) {
       // Any project edit stales all targets. The newest handler waits for
       // 6 s quiet (builds start 2-3 s after edits), then refreshes all; older handlers yield.

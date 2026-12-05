@@ -10,7 +10,7 @@ const source = 'src/main/java/acme/Foo.java', test = 'src/test/java/acme/FooTest
 const src = 'package acme; public class Foo { public int price(int n) { return n >= 5 ? 10 : 20; }}';
 const suite = strong => 'package acme; public class FooTest {' + (strong ? 'void check() { assert true; }' : '') + '}';
 const calls = ['sync', 'twin', 'Stop', 'Stop', 'Stop'];
-export const scenarios = ['claude-new-weak','claude-test-edit-weak','claude-target-edit-weak','claude-new-strong','copilot-new-weak','copilot-redelivery'];
+export const scenarios = ['claude-new-weak','claude-test-edit-weak','claude-target-edit-weak','claude-new-strong','copilot-new-weak','copilot-redelivery','copilot-inline-weak'];
 export const orders = name => name.startsWith('copilot') ? [calls] : [calls, ['twin','sync',...calls.slice(2)]];
 // Copilot captures spawn when the profile loads. Install one dispatcher before that first lookup.
 let capture;
@@ -66,7 +66,17 @@ export async function drive(m, tmp, name, order, fault) {
     const strong = name.endsWith('strong'), prior = name.includes('edit') || name.endsWith('redelivery');
     put(source,src); put(test,suite(strong || prior && !native)); put('build.gradle',"plugins { id 'java' }");
     if (native) cp.execFileSync('git',['init','-q',repo]);
-    const file = name.includes('target-edit') ? source : test;
+    const inline = name === 'copilot-inline-weak', file = inline ? 'src/lib.rs' : name.includes('target-edit') ? source : test;
+    const target = inline ? file : 'acme.Foo';
+    if (inline) {
+      put('Cargo.toml','[package]\nname="a"\nversion="0.1.0"\n');
+      put('.mutagate/config.json','{"languages":["rust"]}');
+      put(file,'pub fn one() -> usize { 1 }\n');
+      cp.execFileSync('git',['add','.'],{cwd:repo});
+      cp.execFileSync('git',['-c','user.name=row','-c','user.email=row@example.org','-c','commit.gpgsign=false','commit','-qm','base'],{cwd:repo});
+      fs.appendFileSync(path.join(repo,file),'#[cfg(test)]\nmod tests { #[test] fn weak() { let _ = super::one(); } }\n');
+      m.runners().cargoRunner = async () => ({raw:[{file, class:file, line:1, method:'one', mutator:'cargo-mutants:FnValue', description:'replace one with 0', status:'SURVIVED'}]});
+    }
     const post = (f,id) => native ? {...recorded('postToolUse-create.json'), toolCallId:id,toolArgs:{path:path.join(repo,f),file_text:fs.readFileSync(path.join(repo,f),'utf8')}}
       : {cwd:repo,session_id:'S',hook_event_name:'PostToolUse',tool_name:'Write',tool_use_id:id,tool_input:{file_path:path.join(repo,f)}};
     const c = m.context({harness}, native ? m.copilot().normalize(post(test,'a')) : post(test,'a'), env);
@@ -123,10 +133,10 @@ export async function drive(m, tmp, name, order, fault) {
       if (call !== 'Stop') continue;
       const {answer} = result, blocked = answer.decision === 'block', reason = answer.reason || answer.systemMessage || answer.message || '';
       previousBlocked = blocked; shown += Number(blocked);
-      scope = name === 'copilot-new-weak' && fault?.i === 0 && fault.kind === 'kill' && fault.n === 0;
-      if (!cut && !scope && !strong && !(/acme\.Foo/.test(reason) && /score 0\.00/.test(reason))) failures.push('weak Stop lacked below Result: '+JSON.stringify(answer));
+      scope = (name === 'copilot-new-weak' || inline) && fault?.i === 0 && fault.kind === 'kill' && fault.n === 0;
+      if (!cut && !scope && !strong && !(reason.includes(target) && /score 0\.00/.test(reason))) failures.push('weak Stop lacked below Result: '+JSON.stringify(answer));
       if (strong && blocked && /score/.test(reason)) failures.push('strong test blocked: '+reason);
-      const t = m.state(c).targets[m.hash('acme.Foo')];
+      const t = Object.values(m.state(c).targets).find(t => t.file === (inline ? file : source));
       const claimed = (t?.blocks || 0) + Number(!!t?.pendingBlocked) + Number(!!t?.errorBlocked);
       if (claimed > shown) {
         if (fault?.kind === 'kill' && order[fault.i] === 'Stop' && trace[fault.i]?.commits.includes('claimBlock') && claimed === shown+1) knownGap=true;

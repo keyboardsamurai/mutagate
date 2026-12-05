@@ -2,7 +2,7 @@
 \* Registered Targets of one Claude Code or Copilot session in mutagate, mode gate, default maxRounds.
 \* Code: scripts/mutagate.mjs and scripts/harness.cjs. The comments cite the code by anchors (SKILL.md).
 \* Each action is one step that the code does without a gap that matters here; SKILL.md lists the merged gaps.
-EXTENDS Integers
+EXTENDS Integers, FiniteSets
 
 CONSTANTS NumTargets, Copilot, StreakCap, MaxCli, MaxEdits, MaxStops, MaxRounds,
           Revert  \* TRUE: an edit can restore bytes that an earlier fingerprint saw. FALSE: each edit makes new bytes.
@@ -49,7 +49,7 @@ Init ==
   /\ stops = 0
   /\ cur = 1
   /\ acc = "allowed"
-  /\ cp = [streak |-> 0, inRow |-> 0, worker |-> FALSE, cli |-> 0, toQueue |-> 0,
+  /\ cp = [streak |-> 0, inRow |-> 0, worker |-> FALSE, cli |-> 0, toQueue |-> {},
             outbox |-> 0, reported |-> 0, drain |-> 0, eligible |-> FALSE, fp |-> None, stale |-> FALSE, sent |-> FALSE]
 
 \* loadResult, mutagate.mjs#loadResult. resultGeneration 0 is null.
@@ -71,7 +71,8 @@ Working == cp.drain = 0 /\ gate.phase = "idle" /\ stop \in {"working", "blocked"
 \* PostToolUse on the test file. register keeps the generation when the tests are the same (mutagate.mjs#register:"same =").
 CanEdit == edits[1] + (IF NumTargets = 2 THEN edits[2] ELSE 0) < MaxEdits
 
-CanWrite(i) == Working \/ (NumTargets = 2 /\ gate.phase # "idle" /\ target[i].registered)
+DuringWork == NumTargets = 2 /\ gate.phase # "idle" /\ acc # "recheck"
+CanWrite(i) == Working \/ (DuringWork /\ target[i].registered)
 
 WriteTest(i) ==
   /\ CanWrite(i)
@@ -87,7 +88,7 @@ WriteTest(i) ==
 
 \* PostToolUse on the target file (mutagate.mjs#recordWrite:"bump(t)").
 EditTarget(i) ==
-  /\ CanWrite(i)
+  /\ CanWrite(i) \/ (Copilot /\ cp.drain # 0)
   /\ target[i].registered  \* mutagate.mjs#recordWrite:"paths.includes(t.file)"
   /\ CanEdit
   /\ content' = At(content, i, NextContent(content[i]))
@@ -101,6 +102,7 @@ EditTarget(i) ==
 \* The files change with no hook call in this session: a shell command, another agent or a person.
 OutsideEdit(i) ==
   /\ stop \in {"working", "blocked"}
+  /\ NumTargets = 1 \/ gate.phase = "idle" \/ DuringWork
   /\ target[i].registered
   /\ CanEdit
   /\ content' = At(content, i, NextContent(content[i]))
@@ -165,6 +167,7 @@ RunStartsOver(i) ==
 
 HandlerStarts(i) ==
   /\ queued[i]
+  /\ Cardinality(cp.toQueue) < 2
   /\ Kind(i) = "pending"  \* mutagate.mjs#handleHook:"const v = situation(c, key)"
   /\ lock[i] = "free"  \* mutagate.mjs#runTarget:"lock(targetLock"
   /\ StartRun(i, "handler")
@@ -219,11 +222,9 @@ Decide(i, t, r, k) ==
       claim == Claims(t, o) /\ ~limited
       answer == IF claim \/ acc = "blocked" THEN "blocked"
                 ELSE IF k # "pass" \/ acc = "warned" THEN "warned" ELSE "allowed"
-      more == i < NumTargets /\ target[NumTargets].registered
-      \* Insertion order and the early pass recheck: mutagate.mjs#gate:"of targets", mutagate.mjs#gate:"for (const key of passes)".
-      revisit == i = 2 /\ answer = "allowed"
-      firstBelow == revisit /\ Kind(1) = "below" /\ Claims(target[1], "below") /\ ~limited
-      recheck == i = 1 \/ Kind(1) = "pass"
+      more == i < NumTargets /\ target[NumTargets].registered /\ acc # "recheck"
+      \* The shipped gate visits each Target once (mutagate.mjs#gate:"Object.entries(state(c).targets)"). Compare the bounded repair in check.mjs.
+      revisit == FALSE  \* KNOWN GAP F3
       claimed == At(target, i, IF claim
                THEN [t EXCEPT !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),  \* mutagate.mjs#claimBlock:"t.blocks++"
                               !.pendingBlocked = @ \/ o = "pending",
@@ -232,15 +233,12 @@ Decide(i, t, r, k) ==
                               !.allBlocks = @ + 1]
                ELSE t)
   IN
-  /\ target' = IF firstBelow THEN [claimed EXCEPT ![1].blocks = @ + 1,
-                         ![1].belowBlocks = @ + 1, ![1].allBlocks = @ + 1] ELSE claimed
+  /\ target' = claimed
   /\ cur' = IF more THEN i + 1 ELSE 1
-  /\ acc' = IF more THEN answer ELSE "allowed"
-  /\ stop' = IF more THEN stop ELSE IF firstBelow THEN "blocked" ELSE IF answer = "allowed" /\ ~recheck THEN "warned" ELSE answer
-  /\ judged' = [u \in Targets |-> IF u = i THEN [kind |-> k, ranOn |-> r.ranOn, content |-> content[i], limited |-> limited]
-                ELSE IF revisit /\ u < i THEN [judged[u] EXCEPT !.content = content[u], !.kind = Kind(u),
-                         !.ranOn = IF Kind(u) = "pass" THEN result[u].ranOn ELSE @] ELSE judged[u]]
-  /\ gate' = IF more THEN [IdleGate EXCEPT !.phase = "wait"] ELSE IdleGate
+  /\ acc' = IF more THEN answer ELSE IF revisit THEN "recheck" ELSE "allowed"
+  /\ stop' = IF more \/ revisit THEN stop ELSE answer
+  /\ judged' = At(judged, i, [kind |-> k, ranOn |-> r.ranOn, content |-> content[i], limited |-> limited])
+  /\ gate' = IF more \/ revisit THEN [IdleGate EXCEPT !.phase = "wait"] ELSE IdleGate
 
 \* Report delivery after a successful claim precedes the next gate call (mutagate.mjs#reached:"if (text || pass)").
 \* Schedule only when pending without a runner (mutagate.mjs#gate:"if (schedulePending").
@@ -369,12 +367,14 @@ Watchdog ==
   /\ run' = IF lock[1] = "gate" THEN At(run, 1, NoRun) ELSE run
   /\ UNCHANGED <<target, result, content, queued, edits, stops, cur, acc, cp>>
 
-\* Queuing and delivery are separate state writes (copilot.cjs#queue:"s.outbox.push", copilot.cjs#drain:"return updateState").
+\* Queuing and delivery are separate state writes (copilot.cjs#queue:"s.outbox.push", copilot.cjs#drain:"updateState(c, take)").
 HandlerQueues ==
   /\ Copilot
-  /\ cp.toQueue # 0
-  /\ cp' = [cp EXCEPT !.outbox = IF cp.toQueue > 0 THEN cp.toQueue ELSE 0,
-            !.reported = IF cp.toQueue < 0 THEN 0 ELSE @, !.toQueue = 0]
+  /\ \E id \in cp.toQueue :
+       LET current == id = result[1].id /\ target[1].resultGeneration = target[1].generation
+           pass == result[1].status = "pass"
+       IN cp' = [cp EXCEPT !.toQueue = @ \ {id}, !.outbox = IF current THEN (IF pass THEN 0 ELSE id) ELSE @,
+                 !.reported = IF current /\ pass THEN 0 ELSE @]
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc>>
 
 \* copilot.cjs#drain:"fp = t && fingerprint(c, t)" takes the snapshot before acquiring the lock.
@@ -396,7 +396,7 @@ DrainSends ==
          send == same /\ cp.eligible /\ current /\ cp.reported # cp.drain
      IN cp' = [cp EXCEPT !.drain = 0, !.eligible = FALSE, !.fp = None, !.outbox = IF same THEN 0 ELSE @,
                !.reported = IF send THEN cp.drain ELSE @, !.sent = @ \/ send,
-               !.stale = @ \/ (send /\ (result[1].id # cp.drain \/ result[1].status = "pass"))]
+               !.stale = @ \/ (send /\ (result[1].id # cp.drain \/ result[1].status = "pass" \/ target[1].generation # target[1].resultGeneration))]
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc>>
 
 \* The already launched CLI can retry during drain (mutagate.mjs#main:"await runTarget").
@@ -427,7 +427,7 @@ BackgroundPublish(i, o) ==
   /\ HandlerPublishes(i, o) /\ UNCHANGED <<cur, acc>>
   /\ IF ~Copilot THEN UNCHANGED cp ELSE
      cp' = [cp EXCEPT !.reported = IF o = "pass" THEN 0 ELSE @,
-             !.toQueue = IF run[i].by # "handler" THEN @ ELSE IF o = "pass" THEN -1 ELSE result'[i].id]
+             !.toQueue = IF run[i].by # "handler" THEN @ ELSE @ \cup {result'[i].id}]
 
 Next ==
   \/ \E i \in Targets : WriteTest(i) \/ EditTarget(i) \/ OutsideEdit(i)
@@ -444,7 +444,7 @@ Spec == Init /\ [][Next]_vars
 
 SilentStopMeansPassOnTheseFiles ==
   stop = "allowed" => \A i \in Targets : target[i].registered =>
-                       judged[i].kind = "pass" /\ judged[i].ranOn = judged[i].content
+                       judged[i].kind = "pass" /\ judged[i].ranOn = content[i]
 UsableResultIsOfTheseFiles == \A i \in Targets : Usable(i) => result[i].ranOn = content[i]
 BelowBlocksBeforeStop == \A i \in Targets :
   (stop = "warned" /\ judged[i].kind = "below" /\ ~judged[i].limited) => target[i].belowBlocks > 0

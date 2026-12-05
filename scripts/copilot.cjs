@@ -9,7 +9,7 @@ const TOOLS = { create: 'Write', edit: 'Edit', str_replace_editor: 'Edit', apply
   KEYS = { path: 'file_path', file_text: 'content', old_str: 'old_string', new_str: 'new_string' };
 const progress = message => JSON.stringify({ type: 'progress', message }); // a display-only stdout line; the model never sees it (#35 D10)
 const DRAIN = new Set([...Object.keys(TOOLS), 'read_bash']); // delivery points (ADR-0019): read_bash ends a backgrounded bash command (S13)
-module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, deliver, gate, detached, spawn }) => {
+module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, deliver, gate, detached, spawn }) => {
   const link = (data, id) => path.join(data, 'agents', hash(id));
   const cp = {
     // 'spawned' (the --mutate handler; never installed, so never Local), 'local' (a VS Code Local payload) or 'cloud' (ADR-0021), or 'native'.
@@ -38,7 +38,7 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
     // A delivery point (ADR-0019), a root-agent write or shell postToolUse, takes the outbox entries whose run still gives the current result
     // (a later run, a change or a pass makes an entry stale) that are not a pass now (a waiver can give one) and that are not the delivered report, and makes them the delivered report; stale entries leave too.
     // Hash and normalize outside the state lock. Recheck the Result under the lock shared with publish; an entry added since stays.
-    async drain(c, p) {
+    async drain(c, p, pending) {
       if (c.args.mutate || p.agentId || !DRAIN.has(p.toolName)) return [];
       const { outbox = [], targets } = state(c);
       if (!outbox.length) return [];
@@ -46,8 +46,8 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
         const t = targets[e.key], fp = t && fingerprint(c, t), r = fp && loadResult(c, e.key, t, fp);
         return [e.key, { run: e.run, fp: r && r.started_at === e.run && r.status !== 'pass' && fp }];
       }));
-      return updateState(c, s => {
-        const sent = [];
+      const sent = [], take = s => {
+        if (pending) { delete pending.take; delete pending.commit; }
         s.outbox = (s.outbox || []).filter(e => {
           const k = checked.get(e.key);
           if (k?.run !== e.run) return true;
@@ -55,8 +55,10 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
           if (r && r.started_at === e.run && r.status !== 'pass' && deliver(s, e.key, e.text)) sent.push(e.text);
           return false;
         });
-        return sent;
-      });
+      };
+      const commit = () => updateState(c, take);
+      if (pending) Object.assign(pending, { take, commit }); else await commit();
+      return sent;
     },
     // The native agentStop (ADR-0018). A subagent's own agentStop never gates: the root agentStop gates the subagent's writes (ADR-0020).
     // No gate without a writable state dir (ADR-0021). stop_hook_active false resets the stored block streak.
@@ -93,10 +95,10 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
       // Never a ppid- session (ADR-0020).
       admit: (c, p, event) => !p.session_id ? { error: 'Copilot hook payload without sessionId' } : base.admit(c, p, event) ?? (event === 'SubagentStart' ? (cp.link(c.data, p), {}) : undefined),
       ready: c => cp.probe(path.join(c.data, 'state')), // ADR-0021
-      deliveries: (c, p) => cp.drain(c, p), // the outbox (ADR-0019)
+      deliveries: cp.drain, // the outbox (ADR-0019)
       // No async hook: spawn the --mutate handler, raw payload on stdin (ADR-0019).
       rerun(c, keys, raw, seen) { if (!seen) detached(c.spawn || spawn, ['hook', 'PostToolUse', '--mutate', '--harness', 'copilot'], {}, JSON.stringify(raw)); },
-      survivor: async (c, key, r, text) => { await updateState(c, s => cp.queue(s, key, text, r.started_at)); return null; },
+      survivor: async (c, key, r, text) => { await updateState(c, s => { if (publishedRun(c, key, s.targets[key]) === r.started_at) cp.queue(s, key, text, r.started_at); }); return null; },
       stop: (c, p) => cp.agentStop(c, p), // ADR-0018
       write: i => cp.write(i),
       tags: (c, p) => p.agentId ? { agent: p.agentId, ...(c.sid === p.agentId && { chain: 'unresolved' }) } : {} }),

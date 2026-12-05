@@ -48,7 +48,7 @@ export function step(action, before, after) {
 		case "EditTarget": return "the agent edits the target";
 		case "OutsideEdit": return "the files change with no hook call";
 		case "StartStop": case "AskStop": return "the agent tries to stop";
-		case "HandlerQueues": return "the handler updates the outbox";
+		case "HandlerQueues": return "the handler checks its run under the session lock before updating the outbox";
     case "DrainChecks": return "the root tool hook takes the outbox snapshot and fingerprints its Targets";
     case "DrainSends": return "the root tool hook checks the current Result under the state lock";
     case "CliStarts": return "the CLI starts a run";
@@ -78,7 +78,7 @@ export function cause(v, facts, invariant) {
   return ({
     BelowBlocksBeforeStop: "the gate warned on a low score before that Target had a below-threshold block",
     StreakBounded: "the number of consecutive blocks exceeds the Copilot limit",
-    DrainSendsNoReplacedReport: "the outbox delivered a report after another Result replaced it",
+    DrainSendsNoReplacedReport: "the outbox delivered a report after its run or generation changed",
     SilentStopMeansPassOnTheseFiles: "the gate allowed a silent stop without a current pass for every Target",
     UsableResultIsOfTheseFiles: "a usable Result measured other bytes",
     BlocksAreBounded: "the number of claims for a Target exceeds its cap",
