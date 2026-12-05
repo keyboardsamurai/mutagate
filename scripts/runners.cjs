@@ -107,11 +107,14 @@ function classpathStamp(repo, paths) {
     const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
     if (!stat) return [file, null];
     const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
-    if (target.isFile()) return root && !file.startsWith(repo + path.sep) ? [file, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
+    if (target.isFile()) {
+      const resolved = root && fs.realpathSync(file);
+      return resolved && !resolved.startsWith(repo) ? [file, resolved, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
+    }
     if (!stat.isDirectory()) throw Error('incomplete classpath');
     return [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false))];
   }
-  try { return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
+  try { repo = path.join(fs.realpathSync(repo), path.sep); return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
   catch { return undefined; }
 }
 async function pit(c, t, dir, opts) {
@@ -131,7 +134,8 @@ async function pit(c, t, dir, opts) {
   const compile = async (exe, args, o) => { const release = await waitLock(path.join(c.data, 'locks', 'jvm-compile.lock'), opts, 'for another Maven or Gradle compile in this repo'); try { return await command(exe, args, o); } finally { release(); } };
   const outputsPresent = cached?.main?.some(exists) && cached?.testClasses?.some(exists),
     mvnw = path.join(c.repo, process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw'), mvn = exists(mvnw) ? mvnw : 'mvn';
-  if (cacheValid && cached.compiledFingerprint === compiledFingerprint && outputsPresent && cached.cpStamp && cached.cpStamp === classpathStamp(c.repo, cached.cp)) {
+  const reuse = cacheValid && cached.compiledFingerprint === compiledFingerprint && outputsPresent && cached.cpStamp && cached.cpStamp === classpathStamp(c.repo, cached.cp);
+  if (reuse) {
     ({ cp, main, source, testClasses } = cached);
   } else if (gradle) {
     const init = path.join(dir, 'mutagate-init.gradle');
@@ -163,7 +167,7 @@ async function pit(c, t, dir, opts) {
     source = [...source, ...['src/main/java', 'src/main/kotlin'].map(p => path.join(targetModule, p))]; }
   const launcher = await launcherJar(cp, gradle ? null : mvn, { ...opts, cwd: module });
   if (launcher) cp.push(launcher);
-  atomic(cacheFile, { hash: buildHash, cp, main, source, testClasses, compiledFingerprint, cpStamp: classpathStamp(c.repo, cp) });
+  if (!reuse) atomic(cacheFile, { hash: buildHash, cp, main, source, testClasses, compiledFingerprint, cpStamp: classpathStamp(c.repo, cp) });
   const tierA = t.language === 'kotlin' && (c.config.kotlinTier === 'A' || c.config.kotlinTier === 'auto' && (exists(path.join(c.repo,
     'arcmutate-licence.txt')) || process.env.ARCMUTATE_LICENCE));
   const junit5 = cp.some(p => p.includes('junit-jupiter')),

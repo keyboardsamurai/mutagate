@@ -18,6 +18,7 @@ node .claude/skills/verify-run-history/check.mjs --full
 node .claude/skills/verify-run-history/check.mjs --mutants
 node .claude/skills/verify-run-history/check.mjs --anchors
 ROWS='^go-module/' node .claude/skills/verify-run-history/check.mjs
+ROWS='build output written during a run' node .claude/skills/verify-run-history/check.mjs --full
 KEEP=1 ROWS='undo-keep-mtime' node .claude/skills/verify-run-history/check.mjs --full
 ```
 
@@ -33,9 +34,9 @@ Measured on macOS with the fixture dependencies installed.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 5 | 5 hold | 46.9 s |
-| Full | 18 | 17 hold, 1 known gap | 178.7 s |
-| Mutants | 8 | 8 reproducible mismatches across 7 mutants | 71.1 s |
+| Default | 5 | 5 hold | 46.5 s |
+| Full | 20 | 18 hold, 2 known gaps | 191.6 s |
+| Mutants | 9 | 9 reproducible mismatches across 7 mutants | 77.6 s |
 | Anchors | 7 citations | All resolve | <1 s |
 
 ## Rows
@@ -52,6 +53,8 @@ It receives the same final file edits and deletions. The comparison selects the 
 | test-undo, edit-undo | Maven, xUnit | Run with a strong test, then a weak test, then the original strong test. |
 | build-file | Maven | Add a local JAR dependency to the POM. Its marker disables the assertions and the clean score must drop. |
 | project-jar | Gradle multi-module | Rebuild a dependency JAR with another method, equal size and equal mtime. Restore the source and rerun. |
+| aliased-project-jar | Gradle multi-module | Load the rebuilt JAR through a directory alias outside the repo. Its contents determine whether the test runs its assertions. |
+| build output written during a run | Gradle multi-module | Replace the JAR after validation. Compare the racing run and a forced rerun with clean builds. |
 | linked-class, linked-directory | Maven | Run build-undo with the class file or its enclosing directory linked to the agent build output. |
 | undo-keep-mtime | Maven | Repeat build-undo with the original source mtime. |
 
@@ -72,7 +75,7 @@ A missing or duplicated edit marker fails with STALE MUTANT.
 | M2 | Enable Stryker incremental results. | Vitest/helper retains kills. |
 | M3 | Replace gomutants' cache-off flag with its former per-Target cache. | Both Go package edits retain kills. |
 | M4 | Stamp classpath directories by mtime and size. | Maven/build-undo reports extra-method survivors from the agent build. |
-| M5 | Stamp project JARs by mtime and size. | Gradle/project-jar reports the removed method. |
+| M5 | Stamp project JARs by mtime and size. | Gradle/project-jar reports the removed method. The aliased JAR gives a false pass. |
 | M6 | Ignore the build-file hash. | Maven/build-file keeps the old classpath and its kills. |
 | M7 | Reuse two incomplete classpath stamps. | Maven/linked-directory reports survivors in the deleted method. |
 
@@ -83,21 +86,26 @@ The history run reported five survivors in `extra`. Both clean runs reported onl
 The checker accepts this gap only when the score, status and all other survivor IDs match.
 Repair would require forcing recompilation in the agent's build directory or isolating the Maven build.
 
+**build output written during a run.** The replay publishes a peer build after the Worker reads the JAR for validation and before PIT opens it.
+The racing run scored 1.00. Two clean runs scored 0.00 with five survivors.
+A cache hit preserves the stored stamp. The next forced rerun must agree with the clean run.
+
 ## Scope
 
 - JVM compile reuse lives in runners.cjs#pit:"cpStamp". JavaScript and Go exercise runners.cjs#stryker and runners.cjs#goRunner.
 - The CLI reaches mutagate.mjs#runTarget and consults mutagate.mjs#loadResult before invoking a Runner.
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.
 - Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Neither has a row here.
+- See Known gaps for Maven source mtime restoration and build output written during a run.
 - A stamp read failure forces a compile. PIT can still fail if a directory on its classpath stays unreadable.
 - The matrix excludes gremlins and Kotlin. Kotlin shares the PIT runner.
-- The check assumes content-correct host tool caches. It covers sequential edits, up to three stages, and an agent build between runs.
+- The check assumes content-correct host tool caches. It covers sequential edits and one concurrent replacement of a project JAR.
 - Files outside the Fingerprint input set belong to fingerprint-closure verification.
 
 ## Tell a real bug from a flaky tool
 
 On a mismatch the checker repeats the clean run. If the clean Results disagree, FLAKY fails the row.
-Two equal clean Results give BROKEN, subject to the known gap above.
+Two equal clean Results give BROKEN, subject to the known gaps above.
 Rerun the exact row with `ROWS` and `KEEP=1`. The checker prints the scratch paths in history, clean, repeat order.
 Inspect the run logs and mutation reports under each scratch cache. Compare the printed survivor IDs and the class files for a JVM build.
 Without KEEP the checker removes its temporary copies. Redirect stdout and stderr to keep a transcript.

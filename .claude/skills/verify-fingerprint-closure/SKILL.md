@@ -56,7 +56,7 @@ Default controls use go-module and ts-vitest. Full mode adds java-maven, java-gr
 ## Scope and maintenance
 
 - The Fingerprint hashes the selected files in mutagate.mjs#fingerprint. The matrix checks omission of file contents.
-- The Go rows exercise runners.cjs#goRunner with gomutants. The Cargo rows exercise runners.cjs#cargoRunner with a path dependency inside the workspace.
+- The Go rows exercise runners.cjs#goRunner with gomutants. They cover compact workspace and module blocks and a workspace replacement with an escaped path. The Cargo rows exercise runners.cjs#cargoRunner with a path dependency inside the workspace.
 - The TypeScript rows exercise runners.cjs#stryker with Vitest or Jest. The linked package resolves through node_modules to a source directory inside the repo.
 - The checker preserves manifests and settings scripts, .mutagate, symlinks, installed dependencies and build directories. Blanking preserves directory entries.
 - The selector includes unused Cargo workspace dependency paths and all supported root Jest, Vitest and Vite configs. An edit there can cause an extra run.

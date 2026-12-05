@@ -61,6 +61,39 @@ const jarRow = { fixture: multi, id: multi + '/project-jar', test: 'service/' + 
       verify: s => { if (!fs.readFileSync(path.join(s.repo,'library/build/libs/library.jar')).includes('other')) throw Error('missing agent-built method'); } },
     { files: { [dep]: depSrc }, notify: dep }] };
 
+const jar = 'library/build/libs/library.jar', service = 'service/' + js;
+// A changed dependency enables the strong assertions. The restored dependency leaves them disabled.
+function jarWitness(race) {
+  const row = { ...jarRow, id: multi + '/' + (race ? 'build output written during a run' : 'aliased-project-jar'),
+    target:'acme.UserService', args:['--target','acme.UserService'],
+    setup(s) {
+      s.swap(row.test,'strong');
+      const code = fs.readFileSync(path.join(s.repo,row.test),'utf8').replace('import acme.Dependency;','');
+      write(s.repo,row.test,code.replace('UserService s =','if (new Dependency().value(1) != 0) return; UserService s ='));
+      if (!race) {
+        fs.symlinkSync(s.repo,path.join(s.dir,'alias'),'junction');
+        write(s.repo,'service/build.gradle',read(multi,'service/build.gradle').replace("implementation project(':library')",
+          "testCompileOnly project(':library'); testRuntimeOnly files('../../alias/" + jar + "')") +
+          "\ntasks.named('testClasses') { dependsOn ':library:jar' }\n");
+      }
+    },
+    stages: [jarRow.stages[0], { ...jarRow.stages[1], files:{ [dep]:depSrc.replace('n + 1','n - 1') }, verify(s) {
+      if (!race) return;
+      fs.copyFileSync(path.join(s.repo,jar),path.join(s.dir,'peer.jar'));
+      write(s.repo,dep,depSrc);
+      command(process.platform === 'win32' ? 'gradlew.bat' : './gradlew',['--offline',':library:jar'],s.repo,s.env);
+    } }, { files:{ [dep]:depSrc }, notify:service, checkRecovery:race, beforeRun(s) {
+      if (race) {
+        s.env.HISTORY_JAR = path.join(s.repo,jar);
+        s.env.HISTORY_PEER = path.join(s.dir,'peer.jar');
+        s.env.NODE_OPTIONS = '--require=' + JSON.stringify(path.join(import.meta.dirname,'replace-jar.cjs'));
+      }
+    }, afterRun(s) {
+      if (race && fs.existsSync(path.join(s.dir,'peer.jar'))) throw Error('concurrent build did not replace the validated JAR');
+    } }] };
+  return row;
+}
+
 const pom = read('java-maven','pom.xml'), marker = 'mutagate-test-marker';
 const buildFile = row('java-maven', 'build-file', jt, [
   writes({ [jt]: read('java-maven','variants/UserServiceTest.strong.java').replace('UserService s =',
@@ -102,7 +135,7 @@ export const full = [
     'src/main/java/acme/Rates.java': 'package acme; class Rates { static int age() { return 19; } }\n' }),
     writes({ 'src/main/java/acme/Rates.java': 'package acme; class Rates { static int age() { return 18; } }\n' })]),
   undo('java-maven', 'test-undo', jt),
-  buildFile, jarRow, linkedClass(false), linkedClass(true),
+  buildFile, jarRow, jarWitness(false), jarWitness(true), linkedClass(false), linkedClass(true),
   javaHelper('java-gradle'), buildUndo('java-gradle'),
   helper('dotnet-xunit', cs, read('dotnet-xunit','variants/PricingTests.strong.cs').replaceAll('Assert.Equal', 'Checks.Eq'),
     'Acme.Tests/Checks.cs', 'namespace Acme.Tests; class Checks { public static void Eq(int a, int b) { Xunit.Assert.Equal(a, b); } }\n',

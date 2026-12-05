@@ -21,10 +21,10 @@ export const mutants = [
     ["'--cache=off', workers", "`--cache=${path.join(c.data, 'history', targetKey(t) + '.gomutants.json')}`, workers"]
   ] },
   { id: 'M4 old stamp rule', rows: ['java-maven/build-undo'], edits: [[
-    "if (target.isFile()) return", "if (target.isDirectory()) return [file, target.mtimeMs, target.size];\n    if (target.isFile()) return"
+    "if (target.isFile()) {", "if (target.isDirectory()) return [file, target.mtimeMs, target.size];\n    if (target.isFile()) {"
   ]] },
-  { id: 'M5 JAR by mtime and size', rows: ['java-gradle-multimodule/project-jar'], edits: [
-    ['root && !file.startsWith(repo + path.sep)', 'root']
+  { id: 'M5 JAR by mtime and size', rows: ['java-gradle-multimodule/project-jar','java-gradle-multimodule/aliased-project-jar'], edits: [
+    ['resolved && !resolved.startsWith(repo)', 'resolved']
   ] },
   { id: 'M6 ignore the build-file hash', rows: ['java-maven/build-file'], edits: [
     ['cached?.hash === buildHash', 'cached']

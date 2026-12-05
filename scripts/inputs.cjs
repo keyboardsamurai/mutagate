@@ -85,6 +85,25 @@ function files(repo, exclude) {
   visit(repo);
   return out;
 }
+// Go byte escapes can span a UTF-8 character. Decode the bytes together before resolving the path.
+function goPath(token) {
+  if (token.startsWith('`')) return token.length > 1 && token.endsWith('`') ? token.slice(1,-1).replaceAll('\r','') : undefined;
+  if (!token.startsWith('"')) return token;
+  if (token.length < 2 || !token.endsWith('"')) return;
+  const escapes = { a:'\x07', b:'\b', f:'\f', n:'\n', r:'\r', t:'\t', v:'\v', '"':'"', '\\':'\\' };
+  try {
+    const encoded = token.slice(1,-1).replace(/[^\\]+|\\(?:x[\da-fA-F]{2}|[0-7]{3}|u[\da-fA-F]{4}|U[\da-fA-F]{8}|.)?/gu, part => {
+      if (part[0] !== '\\') return encodeURIComponent(part);
+      const e = part.slice(1);
+      if (Object.hasOwn(escapes,e)) return encodeURIComponent(escapes[e]);
+      if (/^[uU]/.test(e) && e.length > 1) return encodeURIComponent(String.fromCodePoint(parseInt(e.slice(1),16)));
+      const byte = e.length === 3 ? (e[0] === 'x' ? parseInt(e.slice(1),16) : parseInt(e,8)) : NaN;
+      if (!(byte <= 255)) throw Error('invalid Go escape');
+      return '%' + byte.toString(16).padStart(2,'0');
+    });
+    return decodeURIComponent(encoded);
+  } catch { return undefined; }
+}
 // Scope to the owning projects and their declared local dependencies. Resources
 // underneath a selected project are inputs too; documentation and run output are not.
 function inputFiles(c, t) {
@@ -115,17 +134,30 @@ function inputFiles(c, t) {
     const p = real(path.resolve(dir, rel));
     if (p && manifestPath(path.join(p, manifest))) selected.add(p);
   };
+  // An undecodable local path can name any module in the repo. Follow the normal directory exclusions.
+  let scannedGo = false;
+  function selectGoModules(dir) {
+    if (manifestPath(path.join(dir,'go.mod'))) selected.add(dir);
+    for (const e of dirEntries(dir)) if (e.isDirectory() && e.name !== '.git') {
+      const child = path.join(dir,e.name);
+      if (child !== c.root && !c.config.exclude.some(pattern => glob(pattern).test(path.relative(c.repo,child).split(path.sep).join('/')))) selectGoModules(child);
+    }
+  }
   function goDirs(dir, name) {
     let block;
     for (const line of manifestText(path.join(dir, name)).split('\n')) {
-      const tokens = line.match(/"(?:\\.|[^"\\])*"|\/\/.*|(?:[^\s"/]|\/(?!\/))+/g) || [];
+      const tokens = line.match(/"(?:\\[^\n]|[^"\\])*(?:"|\\?$)|`[^`]*(?:`|$)|\/\/.*|[()]|(?:[^\s()"/`]|\/(?!\/))+/gu) || [];
       if (tokens.at(-1)?.startsWith('//')) tokens.pop();
       if (!tokens.length) continue;
       if (tokens[0] === ')') { block = undefined; continue; }
       const directive = block || tokens.shift();
       if (tokens[0] === '(') { block = directive; continue; }
       const value = directive === 'use' ? tokens[0] : directive === 'replace' && tokens.at(-2) === '=>' && tokens.at(-1);
-      if (value) select(dir, value.replace(/^"|"$/g, ''), 'go.mod');
+      if (value) {
+        const rel = goPath(value);
+        if (rel !== undefined) select(dir, rel, 'go.mod');
+        else if (!scannedGo) { scannedGo = true; selectGoModules(c.repo); }
+      }
     }
   }
   if (!selected.size) selected.add(c.repo);

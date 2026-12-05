@@ -67,6 +67,40 @@ test('the JVM stamp follows linked file bytes and hashes project jars with equal
   }
 });
 
+test('classpath stamp hashes a project JAR reached through a directory alias', t => {
+  const { c, put } = fixture(t), outside = fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-alias-'));
+  t.after(() => fs.rmSync(outside,{recursive:true,force:true}));
+  const alias = path.join(outside,'project'), time = new Date(1700000000000);
+  fs.symlinkSync(c.repo,alias,'junction');
+  const file = path.join(alias,'build/lib.jar');
+  function stamp(text) {
+    put('build/lib.jar',text); fs.utimesSync(file,time,time);
+    return m.runners().classpathStamp(c.repo,[file]);
+  }
+  const first = stamp('abc');
+  assert.ok(first); assert.notEqual(stamp('def'),first);
+});
+
+test('Go selects compact directives, quoted paths and modules reachable through undecodable paths', t => {
+  const { c, put } = fixture(t);
+  put('app/x.go',''); put('a space/go.mod','module dep'); put('a space/dep.go','');
+  for (const [file,line] of [
+    ['go.work','use(\n "./a space" // comment\n)'],
+    ['go.work','replace(\n a v1.0.0 => `./a space`\n)'],
+    ['go.work',String.raw`use "./a\x20space"`],
+    ['app/go.mod','replace(\n a => "../a space" // comment\n)'],
+    ['app/go.mod',String.raw`replace a => "../a\040space"`],
+    ['app/go.mod',String.raw`replace a => "../a\u0020space"`],
+    ['go.work',String.raw`use "./a\U00000020space"`],
+    ['go.work',String.raw`use "./bad\qescape"`],
+    ['go.work','use "unterminated\\'],
+  ]) {
+    put('go.work','use ./app\n'); put('app/go.mod','module app\n');
+    fs.appendFileSync(path.join(c.repo,file),line.replaceAll('\n','\r\n')+'\r\n');
+    assert.ok(inputFiles(c,{ language:'go', file:'app/x.go' }).includes('a space/dep.go'),line);
+  }
+});
+
 test('a linked directory or a vanished class makes the JVM stamp incomplete', t => {
   const { c, put } = fixture(t), dir = path.join(c.repo,'build'), stamp = () => m.runners().classpathStamp(c.repo,[dir]);
   put('classes/Foo.class','a'); put('build/Bar.class','b');
@@ -119,7 +153,7 @@ test('Go manifest comments select no module and long runs of blank lines take bo
   assert.ok(!inputs.includes('other/x.go'));
 });
 
-test('a POM dependency edit makes Maven resolve the classpath again', {skip:process.platform === 'win32'}, async t => {
+test('a POM dependency edit refreshes the Maven classpath and a cache hit preserves its stamp', {skip:process.platform === 'win32'}, async t => {
   const { c, put } = fixture(t), runDir = path.join(c.data,'run'), cacheDir = path.join(c.data,'classpath');
   fs.rmSync(path.join(c.repo,'build.gradle')); fs.mkdirSync(runDir,{ recursive:true });
   put('pom.xml','<project/>'); put('marker.jar','marker');
@@ -141,6 +175,10 @@ if (out) fs.writeFileSync(out.slice(out.indexOf('=')+1),fs.readFileSync('pom.xml
   assert.ok(!(await classpath()).includes(path.join(c.repo,'marker.jar')));
   put('pom.xml','<project><dependencies><dependency><artifactId>marker</artifactId></dependency></dependencies></project>');
   assert.ok((await classpath()).includes(path.join(c.repo,'marker.jar')));
+  const cache = path.join(cacheDir,fs.readdirSync(cacheDir)[0]);
+  fs.utimesSync(cache,1700000000,1700000000);
+  await classpath();
+  assert.equal(fs.statSync(cache).mtimeMs,1700000000000,'a compile cache hit must not write a second stamp');
 });
 
 test('TypeScript inputs follow local package links, parent runner config and relative tsconfig bases', t => {

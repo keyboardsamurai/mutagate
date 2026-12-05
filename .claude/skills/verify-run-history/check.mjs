@@ -37,7 +37,12 @@ function compare(row, skill) {
   try {
     const s = make();
     row.beforeHistory?.(s);
-    let history;
+    let history, recovery;
+    function notify(file,id) {
+      const p = s.cli(['hook','PostToolUse','--harness','claude'], { input: JSON.stringify({ session_id: 'history', cwd: s.repo,
+        hook_event_name: 'PostToolUse', tool_name: 'Write', tool_use_id: id, tool_input: { file_path: path.join(s.repo,file), content: final.get(file) } }) });
+      if (p.status !== 0) throw Error('write hook failed: ' + p.stderr);
+    }
     const scores = [];
     for (const stage of row.stages) {
       for (const [file, value] of Object.entries(stage.files)) {
@@ -55,16 +60,20 @@ function compare(row, skill) {
         continue;
       }
       if (stage.keepMtime) fs.utimesSync(path.join(s.repo,stage.keepMtime),times.get(stage.keepMtime),times.get(stage.keepMtime));
-      if (stage.notify) {
-        const p = s.cli(['hook','PostToolUse','--harness','claude'], { input: JSON.stringify({ session_id: 'history', cwd: s.repo,
-          hook_event_name: 'PostToolUse', tool_name: 'Write', tool_use_id: 'undo', tool_input: { file_path: path.join(s.repo,stage.notify), content: final.get(stage.notify) } }) });
-        if (p.status !== 0) throw Error('write hook failed: ' + p.stderr);
-      }
+      if (stage.notify) notify(stage.notify,'undo');
+      stage.beforeRun?.(s);
       const next = result(s,row);
+      stage.afterRun?.(s);
       if (history?.started_at === next.started_at) throw Error('the CLI returned the previous Result without running the tool');
       history = next; scores.push(next.score);
+      if (stage.checkRecovery) {
+        notify(stage.notify,'after-build');
+        recovery = result(s,row);
+        if (recovery.started_at === next.started_at) throw Error('recovery did not rerun PIT');
+      }
     }
     const clean = fresh();
+    if (recovery && !equal(compared(recovery),compared(clean))) throw Error('next run reused the peer build: ' + show(recovery));
     if (/\/(build-file|helper|callee)(-pkg)?$/.test(row.id) && !(scores[0] > clean.score))
       throw Error('fixture edit must lower the fresh score: initial ' + scores[0] + ', clean ' + clean.score);
     if (/\/(test|edit)-undo$/.test(row.id) && !(scores[1] < scores[0] && scores[0] === clean.score))
@@ -111,6 +120,8 @@ function main() {
             if (state === 'BROKEN' && expected) { state = 'BROKEN (mutant caught)'; holds++; }
             else { state += ' (expected mutant mismatch)'; failed++; }
           } else if (state === 'BROKEN' && row.id === 'java-maven/undo-keep-mtime' && r.staleClasses) {
+            state = 'KNOWN GAP'; gaps++;
+          } else if (state === 'BROKEN' && row.id.endsWith('/build output written during a run') && r.history?.score === 1 && r.clean?.score === 0) {
             state = 'KNOWN GAP'; gaps++;
           } else if (state === 'HOLDS') holds++;
           else failed++;
