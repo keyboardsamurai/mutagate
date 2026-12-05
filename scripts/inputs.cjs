@@ -85,89 +85,104 @@ function files(repo, exclude) {
   visit(repo);
   return out;
 }
-const hasManifest = (dir, names) => names.some(name => fs.existsSync(path.join(dir, name))) || dirEntries(dir, true).some(e => /\.(cs|fs)proj$/.test(e.name));
-
-function projectRoot(repo, file, names) {
-  let dir = path.dirname(path.resolve(repo, file));
-  while (inside(repo, dir)) {
-    if (hasManifest(dir, names)) return dir;
-    if (dir === repo) break;
-    dir = path.dirname(dir);
-  }
-  return repo;
-}
-
 // Scope to the owning projects and their declared local dependencies. Resources
 // underneath a selected project are inputs too; documentation and run output are not.
 function inputFiles(c, t) {
   const rust = t.language === 'rust', names = rust ? cargoManifests : manifests;
-  const selected = new Set(t.module !== undefined && (t.module || ['java', 'kotlin'].includes(t.language)) ? [path.resolve(c.repo, t.module || '.')] : []);
-  for (const file of [t.file, ...(t.tests || [])].filter(Boolean)) selected.add(projectRoot(c.repo, file, names));
-  for (const root of c.config.mainRoots) {
-    const directory = path.resolve(c.repo, root);
-    if (inside(c.repo, directory)) selected.add(directory);
-  }
   const ts = t.language === 'typescript', goModule = t.language === 'go';
   const real = file => {
     try { const p = !file.includes('\0') && inside(c.repo, file) && fs.realpathSync(file); return p && inside(c.repo, p) && !path.relative(c.repo, p).split(path.sep).includes('node_modules') && p; }
     catch (e) { if (!unreadable.has(e.code)) throw e; }
   };
+  const manifestPath = file => fs.existsSync(file) && real(file);
+  const manifestText = file => { const p = manifestPath(file); return p ? read(p) : ''; };
+  const hasManifest = dir => names.some(name => manifestPath(path.join(dir, name))) ||
+    dirEntries(dir, true).some(e => /\.(cs|fs)proj$/.test(e.name) && manifestPath(path.join(dir, e.name)));
+  function projectRoot(file) {
+    for (let dir = path.dirname(path.resolve(c.repo, file)); inside(c.repo, dir); dir = path.dirname(dir)) {
+      if (hasManifest(dir)) return dir;
+      if (dir === c.repo) break;
+    }
+    return c.repo;
+  }
+  const selected = new Set(t.module !== undefined && (t.module || ['java', 'kotlin'].includes(t.language)) ? [path.resolve(c.repo, t.module || '.')] : []);
+  for (const file of [t.file, ...(t.tests || [])].filter(Boolean)) selected.add(projectRoot(file));
+  for (const root of c.config.mainRoots) {
+    const directory = path.resolve(c.repo, root);
+    if (inside(c.repo, directory)) selected.add(directory);
+  }
   const select = (dir, rel, manifest) => {
     const p = real(path.resolve(dir, rel));
-    if (p && fs.existsSync(path.join(p, manifest))) selected.add(p);
+    if (p && manifestPath(path.join(p, manifest))) selected.add(p);
   };
+  function goDirs(dir, name) {
+    let block;
+    for (const line of manifestText(path.join(dir, name)).split('\n')) {
+      const tokens = line.match(/"(?:\\.|[^"\\])*"|\/\/.*|(?:[^\s"/]|\/(?!\/))+/g) || [];
+      if (tokens.at(-1)?.startsWith('//')) tokens.pop();
+      if (!tokens.length) continue;
+      if (tokens[0] === ')') { block = undefined; continue; }
+      const directive = block || tokens.shift();
+      if (tokens[0] === '(') { block = directive; continue; }
+      const value = directive === 'use' ? tokens[0] : directive === 'replace' && tokens.at(-2) === '=>' && tokens.at(-1);
+      if (value) select(dir, value.replace(/^"|"$/g, ''), 'go.mod');
+    }
+  }
   if (!selected.size) selected.add(c.repo);
   for (const dir of selected) {
-    if (!fs.existsSync(dir)) continue;
-    if (goModule) for (const m of read(path.join(dir, 'go.mod')).matchAll(/=>\s*(?:"([^"]+)"|([^\s]+))/g)) select(dir, m[1] || m[2], 'go.mod');
+    if (!manifestPath(dir)) { selected.delete(dir); continue; }
+    if (goModule) goDirs(dir, 'go.mod');
     let pkg;
-    if (ts) try { pkg = JSON.parse(read(path.join(dir, 'package.json')) || '{}'); } catch { /* incomplete package.json */ }
+    if (ts) try { pkg = JSON.parse(manifestText(path.join(dir, 'package.json')) || '{}'); } catch { /* incomplete package.json */ }
     const deps = pkg ? Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies }) : [];
     if (rust || goModule || deps.length) for (let parent = dir; inside(c.repo, parent); parent = path.dirname(parent)) {
-      if (rust) for (const m of read(path.join(parent, 'Cargo.toml')).matchAll(/\bpath\s*=\s*["']([^"']+)["']/g)) select(parent, m[1], 'Cargo.toml');
-      if (goModule) for (const m of read(path.join(parent, 'go.work')).matchAll(/^\s*(?:use\s+)?(?:"(\.{1,2}(?:\/[^"]*)?)"|(\.{1,2}(?:\/[^\s]*)?))\s*(?:\/\/.*)?$/gm)) select(parent, m[1] || m[2], 'go.mod');
+      if (rust) for (const m of manifestText(path.join(parent, 'Cargo.toml')).matchAll(/\bpath\s*=\s*["']([^"']+)["']/g)) select(parent, m[1], 'Cargo.toml');
+      if (goModule) goDirs(parent, 'go.work');
       for (const dep of deps) if (/^(?:@[^/\\]+\/)?[^/\\.][^/\\]*$/.test(dep)) select(parent, path.join('node_modules', dep), 'package.json');
       if (parent === c.repo) break;
     }
     for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.csproj'))) {
-      for (const match of read(path.join(dir, name)).matchAll(/<ProjectReference\b[^>]*\bInclude\s*=\s*['"]([^'"]+)['"]/g)) {
+      for (const match of manifestText(path.join(dir, name)).matchAll(/<ProjectReference\b[^>]*\bInclude\s*=\s*['"]([^'"]+)['"]/g)) {
         const project = path.resolve(dir, match[1].replaceAll('\\', '/'));
         if (inside(c.repo, project) && fs.existsSync(project) && inside(c.repo, fs.realpathSync(project))) selected.add(path.dirname(fs.realpathSync(project)));
       }
     }
-    const build = read(path.join(dir, 'build.gradle')) + read(path.join(dir, 'build.gradle.kts'));
+    const build = manifestText(path.join(dir, 'build.gradle')) + manifestText(path.join(dir, 'build.gradle.kts'));
     for (const match of build.matchAll(/project\s*\(\s*(?:path\s*[:=]\s*)?['"]:([^'"]+)['"]/g)) {
       const dependency = path.resolve(c.repo, match[1].replaceAll(':', '/'));
       if (inside(c.repo, dependency) && fs.existsSync(dependency)) selected.add(dependency);
     }
     // Maven reactor dependencies are matched by artifact id, not directory name.
-    const pom = read(path.join(dir, 'pom.xml'));
-    const rootPom = read(path.join(c.repo, 'pom.xml'));
+    const pom = manifestText(path.join(dir, 'pom.xml'));
+    const rootPom = manifestText(path.join(c.repo, 'pom.xml'));
     for (const match of rootPom.matchAll(/<module>\s*([^<]+)\s*<\/module>/g)) {
       const dependency = path.resolve(c.repo, match[1].trim());
       if (!inside(c.repo, dependency)) continue;
-      const candidate = read(path.join(dependency, 'pom.xml')).replace(/<parent>[\s\S]*?<\/parent>/g, '');
+      const candidate = manifestText(path.join(dependency, 'pom.xml')).replace(/<parent>[\s\S]*?<\/parent>/g, '');
       const artifact = candidate.match(/<artifactId>([^<]+)<\/artifactId>/)?.[1];
       if (artifact && [...pom.matchAll(/<dependency>[\s\S]*?<artifactId>([^<]+)<\/artifactId>[\s\S]*?<\/dependency>/g)].some(m => m[1] === artifact)) selected.add(dependency);
     }
   }
   const found = new Set();
   const owned = ['repos', 'jars', 'recorded', 'tools'].map(name => path.resolve(c.root, name));
-  function visit(dir, project) {
+  function visit(dir, project, go = manifestPath(path.join(project, 'go.mod'))) {
     const root = dir === project, entries = dirEntries(dir, root);
-    const go = fs.existsSync(path.join(project, 'go.mod'));
     for (const entry of entries) {
       if (go && root && (entry.isDirectory() ? entry.name === 'bin' : entry.name.endsWith('.out'))) continue;
       const file = path.join(dir, entry.name);
       // Go build output: go build -o, go test -c and extensionless executables from go build ./cmd/x.
       if (go && entry.isFile() && (/\.(?:test|exe)$/.test(entry.name) || !entry.name.includes('.') && fs.statSync(file).mode & 0o111)) continue;
-      if (entry.isSymbolicLink() || entry.isDirectory() && entry.name.startsWith('.') && !['.mvn', '.config', ...rust ? ['.cargo'] : []].includes(entry.name) || owned.some(root => inside(root, file))) continue;
+      if (entry.isDirectory() && entry.name.startsWith('.') && !['.mvn', '.config', ...rust ? ['.cargo'] : []].includes(entry.name) || owned.some(root => inside(root, file))) continue;
       const relative = path.relative(c.repo, file).split(path.sep).join('/');
       if (c.config.exclude.some(pattern => glob(pattern).test(relative))) continue;
+      if (entry.isSymbolicLink()) {
+        if ((names.includes(entry.name) || entry.name === 'go.work' || /^tsconfig(?:\..+)?\.json$/.test(entry.name)) && manifestPath(file) && fs.statSync(file).isFile()) found.add(file);
+        continue;
+      }
       if (entry.isDirectory()) {
-        if (file !== project && hasManifest(file, names) && !selected.has(file)) continue;
+        if (file !== project && hasManifest(file) && !selected.has(file)) continue;
         if (['docs', 'reports', 'coverage', 'dist'].includes(entry.name)) continue;
-        visit(file, project);
+        visit(file, project, go);
       } else if (!/\.(?:md|log|tmp)$/.test(entry.name)) found.add(file);
     }
   }
@@ -177,9 +192,9 @@ function inputFiles(c, t) {
     while (inside(c.repo, parent)) {
       for (const name of [...names, 'settings.gradle', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'uv.lock', 'package-lock.json', 'go.sum', 'go.work', 'go.work.sum', 'global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'nuget.config', 'NuGet.Config', ...rust ? cargoLocks : [], ...fs.readdirSync(parent).filter(f => /\.slnx?$/.test(f))]) {
         const file = path.join(parent, name);
-        if (fs.existsSync(file)) found.add(file);
+        if (manifestPath(file)) found.add(file);
       }
-      for (const name of ['gradle', 'buildSrc', '.mvn']) visit(path.join(parent, name), parent);
+      for (const name of ['gradle', 'buildSrc', '.mvn']) { const p = manifestPath(path.join(parent, name)); if (p) visit(p, parent); }
       if (parent === c.repo) break;
       parent = path.dirname(parent);
     }
@@ -189,7 +204,7 @@ function inputFiles(c, t) {
       const file = real(path.join(c.repo, name)); if (file && fs.statSync(file).isFile()) found.add(file);
     }
     const configs = new Set([...found].filter(f => /^tsconfig(?:\..+)?\.json$/.test(path.basename(f))));
-    for (const cfg of configs) for (const ext of read(cfg).matchAll(/"extends"\s*:\s*("[^"]+"|\[[^\]]*\])/g)) {
+    for (const cfg of configs) for (const ext of manifestText(cfg).matchAll(/"extends"\s*:\s*("[^"]+"|\[[^\]]*\])/g)) {
       for (const m of ext[1].matchAll(/"(\.{1,2}\/[^"]+)"/g)) {
         const base = path.resolve(path.dirname(cfg), m[1]), file = real(base) || real(base + '.json');
         if (file && fs.statSync(file).isFile()) { configs.add(file); found.add(file); }
@@ -198,7 +213,7 @@ function inputFiles(c, t) {
   }
   for (const file of [t.file, ...(t.tests || [])].filter(Boolean)) {
     const absolute = path.resolve(c.repo, file);
-    if (inside(c.repo, absolute) && fs.existsSync(absolute)) found.add(absolute);
+    if (manifestPath(absolute)) found.add(absolute);
   }
   return [...found].sort().map(file => path.relative(c.repo, file).split(path.sep).join('/'));
 }

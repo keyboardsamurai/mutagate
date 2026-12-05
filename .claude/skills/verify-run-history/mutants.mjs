@@ -21,11 +21,17 @@ export const mutants = [
     ["'--cache=off', workers", "`--cache=${path.join(c.data, 'history', targetKey(t) + '.gomutants.json')}`, workers"]
   ] },
   { id: 'M4 old stamp rule', rows: ['java-maven/build-undo'], edits: [[
-    `const stat = fs.statSync(p), { fileDigest } = require('./inputs.cjs');
-    return stat.isDirectory() ? [p, fs.readdirSync(p, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.join(e.parentPath, e.name)).sort()
-      .map(f => [path.relative(p, f), fileDigest(f)])] : [p, stat.mtimeMs, stat.size];`,
-    'const stat = fs.statSync(p);\n    return [p, stat.mtimeMs, stat.size];'
-  ]] }
+    "if (target.isFile()) return", "if (target.isDirectory()) return [file, target.mtimeMs, target.size];\n    if (target.isFile()) return"
+  ]] },
+  { id: 'M5 JAR by mtime and size', rows: ['java-gradle-multimodule/project-jar'], edits: [
+    ['root && !file.startsWith(repo + path.sep)', 'root']
+  ] },
+  { id: 'M6 ignore the build-file hash', rows: ['java-maven/build-file'], edits: [
+    ['cached?.hash === buildHash', 'cached']
+  ] },
+  { id: 'M7 reuse incomplete stamps', rows: ['java-maven/linked-directory'], edits: [
+    ['outputsPresent && cached.cpStamp &&', 'outputsPresent &&']
+  ] }
 ];
 
 export function mutate(repo, skill, mutant) {

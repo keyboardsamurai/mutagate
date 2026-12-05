@@ -20,7 +20,7 @@ ROWS='^(go-|cargo-)' node .claude/skills/verify-fingerprint-closure/check.mjs
 ```
 
 The checker needs Node 22+, installed fixture dependencies and cached mutation tools. It runs offline.
-On the development host the default took 78 seconds, full mode took 105 seconds, and mutants took 68 seconds.
+On the development host the default took 65 seconds, full mode took 107 seconds, and mutants took 57 seconds.
 The tool probes are shared with verify-run-history. Each missing prerequisite prints SKIPPED and its reason.
 Read the skip count before using a run as evidence.
 Set KEEP=1 to retain scratch directories and CLI reports. Otherwise the checker removes them after each run.
@@ -41,6 +41,7 @@ An unexpected difference, missing Result or surviving mutant exits 1. Inspect th
 | --- | --- | --- |
 | go-replace | rates/rates.go | M2 drops local Go module selection. |
 | go-work | rates/rates.go | M2 drops module selection. M1 omits go.work itself. |
+| go-work-replace | rates/rates.go | M2 drops the replacement declared in go.work. |
 | cargo-path | rust/crates/rates/src/lib.rs | M3 drops Cargo path selection. |
 | cargo-workspace-dep | rust/crates/rates/src/lib.rs | M3 also drops the workspace dependency inherited by the crate. |
 | ts-workspace | packages/rates/index.ts | M4 drops dependency links. |
@@ -58,6 +59,7 @@ Default controls use go-module and ts-vitest. Full mode adds java-maven, java-gr
 - The Go rows exercise runners.cjs#goRunner with gomutants. The Cargo rows exercise runners.cjs#cargoRunner with a path dependency inside the workspace.
 - The TypeScript rows exercise runners.cjs#stryker with Vitest or Jest. The linked package resolves through node_modules to a source directory inside the repo.
 - The checker preserves manifests and settings scripts, .mutagate, symlinks, installed dependencies and build directories. Blanking preserves directory entries.
+- The selector includes unused Cargo workspace dependency paths and all supported root Jest, Vitest and Vite configs. An edit there can cause an extra run.
 - The matrix cannot detect manifest-only gaps, over-inclusion, edits outside the repo, or changes to environment variables and toolchains.
 - Yarn PnP, arbitrary config imports, package-based tsconfig inheritance, other manifest syntax and unused workspace members are outside the matrix.
 - Gradle type-safe project accessors and included builds, Maven parent relativePath and nested aggregators, and relative imports across project boundaries remain unverified.

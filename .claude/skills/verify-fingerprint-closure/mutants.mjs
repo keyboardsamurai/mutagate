@@ -4,8 +4,8 @@ import path from 'node:path';
 const rates = 'rates/rates.go', lib = 'rust/crates/rates/src/lib.rs';
 export const mutants = [
   { id:'M1', edits:[["'go.work', 'go.work.sum', ", '']], witness:{'go-work':'go.work'} },
-  { id:'M2', edits:[["if (goModule) for (const m of read(path.join(dir, 'go.mod'))", "if (false) for (const m of read(path.join(dir, 'go.mod'))"],
-    ["if (goModule) for (const m of read(path.join(parent, 'go.work'))", "if (false) for (const m of read(path.join(parent, 'go.work'))"]], witness:{'go-replace':rates,'go-work':rates} },
+  { id:'M2', edits:[["if (goModule) goDirs(dir", "if (false) goDirs(dir"],
+    ["if (goModule) goDirs(parent", "if (false) goDirs(parent"]], witness:{'go-replace':rates,'go-work':rates,'go-work-replace':rates} },
   { id:'M3', edits:[['if (rust) for (const m','if (false) for (const m']], witness:{'cargo-path':lib,'cargo-workspace-dep':lib} },
   { id:'M4', edits:[['for (const dep of deps)','for (const dep of [])']], witness:{'ts-workspace':'packages/rates/index.ts'} },
   { id:'M5', edits:[["['jest.config.cjs', 'jest.config.js', 'jest.config.json', 'vitest.config.ts', 'vitest.config.mts', 'vitest.config.js', 'vite.config.ts', 'vite.config.js']", '[]']], witness:{'ts-root-config':'vitest.config.ts'} },

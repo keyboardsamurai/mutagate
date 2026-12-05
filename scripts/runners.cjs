@@ -101,6 +101,19 @@ function javaExe(repo=process.cwd()) {
 const pitTargets = (c, t) => [t.target, t.language === 'kotlin' && t.file.endsWith('.kt') && require('./kotlin-source.cjs').facadeClass(t.file,
   readOrEmpty(path.join(c.repo, t.file)))].filter(Boolean).flatMap(x => [x, x + '$*']).join(',');
 const pitRaw = (out, xml) => /Created 0 mutation test units/.test(out) ? [] : parsePitXML(read(xml));
+// A missing optional classpath root is normal for Gradle. A partial directory walk cannot authorize reuse.
+function classpathStamp(repo, paths) {
+  function entry(file, root) {
+    const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
+    if (!stat) return [file, null];
+    const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
+    if (target.isFile()) return root && !file.startsWith(repo + path.sep) ? [file, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
+    if (!stat.isDirectory()) throw Error('incomplete classpath');
+    return [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false))];
+  }
+  try { return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
+  catch { return undefined; }
+}
 async function pit(c, t, dir, opts) {
   const java = javaExe(c.repo);
   const version = await command(java, ['-version'], opts);
@@ -114,17 +127,11 @@ async function pit(c, t, dir, opts) {
     cached = cacheJson(cacheFile),
     cacheValid = cached?.hash === buildHash && cached.cp.filter(p=>p.endsWith('.jar')).every(exists);
   const compiledFingerprint = hash(fingerprint(c, { ...t, tests: [], testNames: [] }) + java + version.output + version.error);
-  // A build rewrites a class in place and leaves the stat of its directory alone: a directory counts by the bytes of each file below it.
-  const stamp = paths => hash(JSON.stringify(paths.filter(exists).map(p => {
-    const stat = fs.statSync(p), { fileDigest } = require('./inputs.cjs');
-    return stat.isDirectory() ? [p, fs.readdirSync(p, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.join(e.parentPath, e.name)).sort()
-      .map(f => [path.relative(p, f), fileDigest(f)])] : [p, stat.mtimeMs, stat.size];
-  })));
   // Maven and Gradle builds of different targets write the same outputs (Gradle builds dependency modules from the root): one compile per repo.
   const compile = async (exe, args, o) => { const release = await waitLock(path.join(c.data, 'locks', 'jvm-compile.lock'), opts, 'for another Maven or Gradle compile in this repo'); try { return await command(exe, args, o); } finally { release(); } };
   const outputsPresent = cached?.main?.some(exists) && cached?.testClasses?.some(exists),
     mvnw = path.join(c.repo, process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw'), mvn = exists(mvnw) ? mvnw : 'mvn';
-  if (cacheValid && cached.compiledFingerprint === compiledFingerprint && outputsPresent && cached.cpStamp === stamp(cached.cp)) {
+  if (cacheValid && cached.compiledFingerprint === compiledFingerprint && outputsPresent && cached.cpStamp && cached.cpStamp === classpathStamp(c.repo, cached.cp)) {
     ({ cp, main, source, testClasses } = cached);
   } else if (gradle) {
     const init = path.join(dir, 'mutagate-init.gradle');
@@ -156,7 +163,7 @@ async function pit(c, t, dir, opts) {
     source = [...source, ...['src/main/java', 'src/main/kotlin'].map(p => path.join(targetModule, p))]; }
   const launcher = await launcherJar(cp, gradle ? null : mvn, { ...opts, cwd: module });
   if (launcher) cp.push(launcher);
-  atomic(cacheFile, { hash: buildHash, cp, main, source, testClasses, compiledFingerprint, cpStamp:stamp(cp) });
+  atomic(cacheFile, { hash: buildHash, cp, main, source, testClasses, compiledFingerprint, cpStamp: classpathStamp(c.repo, cp) });
   const tierA = t.language === 'kotlin' && (c.config.kotlinTier === 'A' || c.config.kotlinTier === 'auto' && (exists(path.join(c.repo,
     'arcmutate-licence.txt')) || process.env.ARCMUTATE_LICENCE));
   const junit5 = cp.some(p => p.includes('junit-jupiter')),
@@ -496,5 +503,5 @@ async function cargoRunner(c, t, dir, opts) {
   if (no.kind === 'pass') return { raw: [] };
   throw no.kind === 'unscored' ? fail('unscored', no.text, { noMutants: true }) : fail(no.infra ? 'infra' : undefined, no.text);
 }
-return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, goTests, cargoJobs, cargoGlob, parseCargo, cargoPackage, cargoCause, cargoLocated, cargoNoMutants, cargoRunner };
+return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, classpathStamp, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, goTests, cargoJobs, cargoGlob, parseCargo, cargoPackage, cargoCause, cargoLocated, cargoNoMutants, cargoRunner };
 };

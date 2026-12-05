@@ -29,18 +29,18 @@ Exit 1 means an unexpected outcome, a stale mutant, a bad invocation or a broken
 
 ## Baseline
 
-Runner code at `353d110`, on macOS with the fixture dependencies installed.
+Measured on macOS with the fixture dependencies installed.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 5 | 5 hold | 41.4 s |
-| Full | 15 | 14 hold, 1 known gap | 150.5 s |
-| Mutants | 5 | 5 reproducible mismatches across 4 mutants | 49.8 s |
+| Default | 5 | 5 hold | 46.9 s |
+| Full | 18 | 17 hold, 1 known gap | 178.7 s |
+| Mutants | 8 | 8 reproducible mismatches across 7 mutants | 71.1 s |
 | Anchors | 7 citations | All resolve | <1 s |
 
 ## Rows
 
-Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`.
+Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.
 It receives the same final file edits and deletions. The comparison selects the exact Target from the CLI output.
 
@@ -50,7 +50,9 @@ It receives the same final file edits and deletions. The comparison selects the 
 | callee, callee-pkg | Vitest, Maven, Go | Change a threshold in a separate function. The same test now misses a boundary mutant. |
 | build-undo | Maven, Gradle | Run, add a method, compile outside mutagate, restore the original source, rerun. |
 | test-undo, edit-undo | Maven, xUnit | Run with a strong test, then a weak test, then the original strong test. |
-| build-file | Maven | Add a comment to the POM after the first run. |
+| build-file | Maven | Add a local JAR dependency to the POM. Its marker disables the assertions and the clean score must drop. |
+| project-jar | Gradle multi-module | Rebuild a dependency JAR with another method, equal size and equal mtime. Restore the source and rerun. |
+| linked-class, linked-directory | Maven | Run build-undo with the class file or its enclosing directory linked to the agent build output. |
 | undo-keep-mtime | Maven | Repeat build-undo with the original source mtime. |
 
 The default covers Vitest/helper, Maven/helper and build-undo, and both Go rows. Use `--full` for the other rows.
@@ -70,6 +72,9 @@ A missing or duplicated edit marker fails with STALE MUTANT.
 | M2 | Enable Stryker incremental results. | Vitest/helper retains kills. |
 | M3 | Replace gomutants' cache-off flag with its former per-Target cache. | Both Go package edits retain kills. |
 | M4 | Stamp classpath directories by mtime and size. | Maven/build-undo reports extra-method survivors from the agent build. |
+| M5 | Stamp project JARs by mtime and size. | Gradle/project-jar reports the removed method. |
+| M6 | Ignore the build-file hash. | Maven/build-file keeps the old classpath and its kills. |
+| M7 | Reuse two incomplete classpath stamps. | Maven/linked-directory reports survivors in the deleted method. |
 
 ## Known gaps
 
@@ -84,7 +89,8 @@ Repair would require forcing recompilation in the agent's build directory or iso
 - The CLI reaches mutagate.mjs#runTarget and consults mutagate.mjs#loadResult before invoking a Runner.
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.
 - Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Neither has a row here.
-- The matrix excludes gremlins, Kotlin and multi-module Gradle. Kotlin and multi-module Gradle share the PIT runner.
+- A stamp read failure forces a compile. PIT can still fail if a directory on its classpath stays unreadable.
+- The matrix excludes gremlins and Kotlin. Kotlin shares the PIT runner.
 - The check assumes content-correct host tool caches. It covers sequential edits, up to three stages, and an agent build between runs.
 - Files outside the Fingerprint input set belong to fingerprint-closure verification.
 

@@ -626,7 +626,7 @@ A canary test asserts each adapter file is under 60 lines and imports nothing ou
 
 ### 11.5 L4 Runner integration
 
-For each fixture and each of weak and strong: run `mutagate run <test> --sync --json`, assert `status`, that `score` falls within `expected.json` ranges (tolerance accounts for pitest version drift), that every survivor listed in `expected.json` as `must_report` appears, and that `filtered_junk` is within range for Kotlin. Second run, after a test edit, asserts the warm `duration_ms` budget of NFR-4.
+For each fixture and each of weak and strong: run `mutagate run <test> --sync --json`, assert `status`, that `score` falls within `expected.json` ranges (tolerance accounts for pitest version drift), that every survivor listed in `expected.json` as `must_report` appears, and that `filtered_junk` is within range for Kotlin. The nightly performance test checks the warm NFR-4 budget after a test edit on `java-gradle` and `kotlin-gradle`.
 
 Cross-platform: the JVM fixtures run on Ubuntu and macOS in CI. Windows runs `java-gradle` only.
 

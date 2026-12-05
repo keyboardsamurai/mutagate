@@ -1,7 +1,7 @@
 # ADR-0031: Runners keep no tool history
 Status: accepted 2026-12-05
-Concern: PIT, Stryker and gomutants kept a history for each Target. A run for a new Fingerprint used old kills again, so a test that asserts through a no-op helper passed. The JVM compile cache compared only the stat of each class directory, so PIT could mutate the classes of an older build.
-Decision: A Runner keeps no state between runs that the Fingerprint does not cover. PIT and Stryker get no history arguments; gomutants gets `--cache=off`. The JVM compile cache uses its classes only when each class file has the bytes of its last compile.
-Rationale: Equal bytes give the cached Result, so a history keyed by the Fingerprint is never read.
-Consequences: Each run tests all mutants: on the Gradle fixtures, a run after a test edit takes 0.2 to 0.4 s more. The stamp of 10,000 class files of 4 KB takes 0.3 s, in the Worker only. No `pitest-history-plugin` download. Old `<data>/history` dirs stay. Cached Results run again one time.
+Concern: PIT, Stryker and gomutants kept a history for each Target. A run for a new Fingerprint used old kills again. A test that asserted through a no-op helper could pass. The JVM compile cache also reused classes from an older build when a directory kept its stat.
+Decision: PIT and Stryker get no history arguments. gomutants gets `--cache=off`. The JVM compile cache checks the bytes of project JARs and files in classpath directories, including linked files. It checks external JARs by path, size and mtime. A directory link or incomplete read prevents compile reuse.
+Rationale: Equal input bytes give the cached Result. A history keyed by the Fingerprint would never be read.
+Consequences: Each run tests all mutants. On the Gradle fixtures, a run after a test edit takes 0.2 to 0.4 s more. The Worker reads compiled output. If a stamp is incomplete, the Worker invokes the build tool and runs PIT without saving the incomplete stamp. Maven can still accept stale classes when source timestamps are restored. No `pitest-history-plugin` download. Old `<data>/history` dirs stay. Cached Results run again one time.
 Related: ADR-0029

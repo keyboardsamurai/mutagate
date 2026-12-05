@@ -1,7 +1,7 @@
 // Each stage writes its files and then runs the CLI, unless it asks for an agent build.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fixtures } from './tools.mjs';
+import { fixtures, command, write } from './tools.mjs';
 const read = (fixture, file) => fs.readFileSync(path.join(fixtures, fixture, file), 'utf8');
 const jt = 'src/test/java/acme/UserServiceTest.java', js = 'src/main/java/acme/UserService.java';
 const ts = 'pricing.test.ts', go = 'mod/pricing/pricing_test.go', cs = 'Acme.Tests/PricingTests.cs';
@@ -41,6 +41,38 @@ function buildUndo(fixture, keep = false) {
       build: fixture === 'java-maven' ? ['mvn', '-q', '-o', 'test-compile'] : ['./gradlew', '-q', '--offline', 'testClasses'] },
     { files: { [js]: original }, notify: js, keepMtime: keep ? js : null }]);
 }
+function linkedClass(directory) {
+  const r = buildUndo('java-maven'), rel = directory ? 'acme' : 'acme/UserService.class';
+  r.id = 'java-maven/' + (directory ? 'linked-directory' : 'linked-class');
+  r.beforeHistory = s => {
+    command('mvn', ['-q','-o','test-compile'], s.repo, s.env);
+    const cls = path.join(s.repo,'target/classes',rel), out = path.join(s.dir,rel);
+    fs.mkdirSync(path.dirname(out),{recursive:true}); fs.renameSync(cls,out); fs.symlinkSync(out,cls,directory ? 'junction' : 'file');
+  };
+  r.stages[1].build = ['javac','--release','11','-d','..',js];
+  return r;
+}
+
+const multi = 'java-gradle-multimodule', dep = 'library/src/main/java/acme/Dependency.java', depSrc = read(multi,dep);
+const jarRow = { fixture: multi, id: multi + '/project-jar', test: 'service/' + jt, target: 'acme.Dependency', args: ['--target','acme.Dependency'],
+  stages: [writes({ 'library/build.gradle': read(multi,'library/build.gradle') +
+    "\ntasks.named('jar') { entryCompression = ZipEntryCompression.STORED; doLast { archiveFile.get().asFile.setLastModified(1700000000000L) } }\n" }),
+    { files: { [dep]: depSrc.replace('value(', 'other(') }, build: ['./gradlew','--offline',':library:jar'],
+      verify: s => { if (!fs.readFileSync(path.join(s.repo,'library/build/libs/library.jar')).includes('other')) throw Error('missing agent-built method'); } },
+    { files: { [dep]: depSrc }, notify: dep }] };
+
+const pom = read('java-maven','pom.xml'), marker = 'mutagate-test-marker';
+const buildFile = row('java-maven', 'build-file', jt, [
+  writes({ [jt]: read('java-maven','variants/UserServiceTest.strong.java').replace('UserService s =',
+    'if (getClass().getResource("/' + marker + '") != null) return; UserService s =') }),
+  writes({ 'pom.xml': pom.replace('</dependencies>',
+    '<dependency><groupId>local</groupId><artifactId>marker</artifactId><version>1</version><scope>system</scope>' +
+    '<systemPath>${project.basedir}/marker.jar</systemPath></dependency></dependencies>') })]);
+buildFile.setup = s => {
+  write(s.dir,marker,'marker');
+  fs.utimesSync(path.join(s.dir,marker),1600000000,1600000000);
+  command('jar',['cMf',path.join(s.repo,'marker.jar'),'-C',s.dir,marker],s.repo,s.env);
+};
 function undo(fixture, name, test) {
   const variant = kind => read(fixture, 'variants/' + path.basename(test).replace(/(\.\w+)$/, '.' + kind + '$1'));
   return row(fixture, name, test, ['strong', 'weak', 'strong'].map(kind => writes({ [test]: variant(kind) })));
@@ -70,7 +102,7 @@ export const full = [
     'src/main/java/acme/Rates.java': 'package acme; class Rates { static int age() { return 19; } }\n' }),
     writes({ 'src/main/java/acme/Rates.java': 'package acme; class Rates { static int age() { return 18; } }\n' })]),
   undo('java-maven', 'test-undo', jt),
-  row('java-maven', 'build-file', jt, [writes({}), writes({ 'pom.xml': read('java-maven','pom.xml') + '\n<!-- edit -->\n' })]),
+  buildFile, jarRow, linkedClass(false), linkedClass(true),
   javaHelper('java-gradle'), buildUndo('java-gradle'),
   helper('dotnet-xunit', cs, read('dotnet-xunit','variants/PricingTests.strong.cs').replaceAll('Assert.Equal', 'Checks.Eq'),
     'Acme.Tests/Checks.cs', 'namespace Acme.Tests; class Checks { public static void Eq(int a, int b) { Xunit.Assert.Equal(a, b); } }\n',

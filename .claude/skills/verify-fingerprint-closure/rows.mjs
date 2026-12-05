@@ -13,8 +13,11 @@ function go(s, work) {
   write(s.repo,'rates/rates.go','package rates\nfunc Threshold() int { return 10 }\n');
   replace(s,'mod/pricing/pricing.go','package pricing','package pricing\nimport "acme/rates"');
   replace(s,'mod/pricing/pricing.go','>= 10','>= rates.Threshold()');
-  if (work) write(s.repo,'go.work','go 1.26\nuse (\n ./mod\n ./rates\n)\n');
-  else fs.appendFileSync(path.join(s.repo,'mod/go.mod'),'\nrequire acme/rates v0.0.0\nreplace acme/rates => ../rates\n');
+  if (work === true) write(s.repo,'go.work','go 1.26\nuse (\n ./mod\n ./rates\n)\n');
+  else if (work === 'replace') {
+    write(s.repo,'go.work','go 1.26\nuse ./mod\nreplace acme/rates => ./rates\n');
+    fs.appendFileSync(path.join(s.repo,'mod/go.mod'),'\nrequire acme/rates v0.0.0\n');
+  } else fs.appendFileSync(path.join(s.repo,'mod/go.mod'),'\nrequire acme/rates v0.0.0\nreplace acme/rates => ../rates\n');
 }
 function cargo(s, inherited) {
   write(s.repo,'rust/crates/rates/Cargo.toml','[package]\nname="rates"\nversion="0.1.0"\nedition="2021"\n');
@@ -53,6 +56,7 @@ function app(s, jest) {
 export const rows = [
   { id: 'go-replace', fixture: 'go-module', shape: s => go(s,false) },
   { id: 'go-work', fixture: 'go-module', shape: s => go(s,true) },
+  { id: 'go-work-replace', fixture: 'go-module', shape: s => go(s,'replace') },
   { id: 'cargo-path', fixture: 'rust-workspace', shape: s => cargo(s,false) },
   { id: 'cargo-workspace-dep', fixture: 'rust-workspace', shape: s => cargo(s,true) },
   { id: 'ts-workspace', fixture: 'ts-vitest', shape: linked },

@@ -11,7 +11,7 @@ import { mutants, mutate } from './mutants.mjs';
 const SYNC = '353d110', FLOOR = 7, here = path.relative(root, import.meta.dirname);
 const keep = process.env.KEEP === '1', win = process.platform === 'win32';
 function result(s, row) {
-  const p = s.cli(['run', row.test, '--sync', '--json']);
+  const p = s.cli(['run', row.test, ...row.args || [], '--sync', '--json']);
   let parsed;
   try { parsed = JSON.parse(p.stdout); } catch { throw Error('no JSON Result: ' + (p.error || p.stderr || p.stdout)); }
   const r = [parsed].flat().find(x => x.target === row.target);
@@ -27,7 +27,7 @@ function compare(row, skill) {
   function make() {
     const s = scratch(src, { skill, session: 'history', env: { MUTAGATE_OFFLINE: '1', MUTAGATE_GO_RUNNER: 'gomutants',
       GOPROXY: 'off', GOTOOLCHAIN: 'local', npm_config_offline: 'true', DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true' } });
-    dirs.push(s); prepare(s, src, row); return s;
+    dirs.push(s); prepare(s, src, row); row.setup?.(s); return s;
   }
   function fresh() {
     const s = make();
@@ -36,6 +36,7 @@ function compare(row, skill) {
   }
   try {
     const s = make();
+    row.beforeHistory?.(s);
     let history;
     const scores = [];
     for (const stage of row.stages) {
@@ -47,6 +48,7 @@ function compare(row, skill) {
       if (stage.build) {
         const [exe, ...args] = stage.build;
         command(win && exe === './gradlew' ? 'gradlew.bat' : exe, args, s.repo, s.env);
+        if (stage.verify) { stage.verify(s); continue; }
         const classes = row.fixture === 'java-maven' ? 'target/classes' : 'build/classes/java/main';
         if (!fs.readFileSync(path.join(s.repo,classes,'acme/UserService.class')).includes('extra'))
           throw Error('agent build did not compile the extra method');
@@ -63,7 +65,7 @@ function compare(row, skill) {
       history = next; scores.push(next.score);
     }
     const clean = fresh();
-    if (/\/(helper|callee)(-pkg)?$/.test(row.id) && !(scores[0] > clean.score))
+    if (/\/(build-file|helper|callee)(-pkg)?$/.test(row.id) && !(scores[0] > clean.score))
       throw Error('fixture edit must lower the fresh score: initial ' + scores[0] + ', clean ' + clean.score);
     if (/\/(test|edit)-undo$/.test(row.id) && !(scores[1] < scores[0] && scores[0] === clean.score))
       throw Error('expected strong, weak, strong fixture scores; got ' + [scores[0],scores[1],clean.score].join(', '));
@@ -89,7 +91,7 @@ function main() {
   const start = Date.now(), filter = new RegExp(process.env.ROWS || '.'), killing = args.includes('--mutants');
   let holds = 0, gaps = 0, skips = 0, failed = 0, count = 0;
   for (const mutant of killing ? mutants : [null]) {
-    const rows = [...defaults,...(args.includes('--full') ? full : [])].filter(r => filter.test(r.id) && (!mutant || mutant.rows.includes(r.id)));
+    const rows = [...defaults,...(args.includes('--full') || killing ? full : [])].filter(r => filter.test(r.id) && (!mutant || mutant.rows.includes(r.id)));
     if (!rows.length) continue;
     const skill = mutant ? fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-history-mutant-')) : root;
     try {
@@ -103,7 +105,9 @@ function main() {
           const r = compare(row,skill);
           let state = r.state;
           if (mutant) {
-            const expected = row.id.endsWith('/build-undo') ? r.staleClasses : r.history?.score > r.clean?.score;
+            let expected = r.history?.score > r.clean?.score;
+            if (/\/(build-undo|linked-directory)$/.test(row.id)) expected = r.staleClasses;
+            if (row.id.endsWith('/project-jar')) expected = r.history?.survivors.some(m => m.method === 'other') && !r.clean.survivors.some(m => m.method === 'other');
             if (state === 'BROKEN' && expected) { state = 'BROKEN (mutant caught)'; holds++; }
             else { state += ' (expected mutant mismatch)'; failed++; }
           } else if (state === 'BROKEN' && row.id === 'java-maven/undo-keep-mtime' && r.staleClasses) {

@@ -42,7 +42,11 @@ export function missing(row, skill) {
     if (row.fixture.startsWith('java-')) {
       const version = command(runners().javaExe(src), ['-version'], src).match(/version "(?:1\.)?(\d+)/)?.[1];
       if (!(Number(version) >= 11)) return 'requires Java 11+';
-      if (row.fixture === 'java-maven') command('mvn', ['-o', '--version'], src);
+      if (row.fixture === 'java-maven') {
+        command('mvn', ['-o', '--version'], src);
+        if (row.id?.includes('/linked-')) command('javac', ['-version'], src);
+        if (row.id?.endsWith('/build-file')) command('jar', ['--version'], src);
+      }
       else {
         const bin = gradleBin(src);
         if (!bin) return 'wrapper distribution missing in the Gradle cache';
