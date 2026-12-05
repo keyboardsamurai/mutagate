@@ -85,9 +85,10 @@ test('classpath stamp hashes a project JAR reached through a case alias of the r
   const { c, put } = fixture(t), upper = path.join(path.dirname(c.repo),path.basename(c.repo).toUpperCase()), time = new Date(1700000000000);
   if (!fs.existsSync(upper)) return t.skip('case-sensitive filesystem');
   const file = path.join(upper,'build/lib.jar');
-  const stamp = text => { put('build/lib.jar',text); fs.utimesSync(file,time,time); return m.runners().classpathStamp(c.repo,[file]); };
-  const first = stamp('abc');
+  const stamp = (text,repo = c.repo,jar = file) => { put('build/lib.jar',text); fs.utimesSync(file,time,time); return m.runners().classpathStamp(repo,[jar]); };
+  const first = stamp('abc'), lower = path.join(c.repo,'build/lib.jar');
   assert.ok(first); assert.notEqual(stamp('def'),first);
+  assert.notEqual(stamp('ghi',upper,lower),stamp('jkl',upper,lower),'the repo path is a case alias');
 });
 
 test('Go selects compact directives, directives after an empty block, quoted paths and modules reachable through undecodable paths', t => {
