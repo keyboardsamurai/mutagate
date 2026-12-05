@@ -146,6 +146,8 @@ export async function drive(m, tmp, name, order, fault) {
       }
       const result = await invoke(argv,stdin,cut,spawned);
       trace.push(result);
+      // The edit made the seed report stale: the uncut native write must drop it before the twin can queue a new one.
+      if (name === 'copilot-redelivery' && call === 'sync' && !cut && m.state(c).outbox?.length) failures.push('native write kept the stale outbox entry');
 
       if (call !== 'Stop') continue;
       const {answer} = result, blocked = answer.decision === 'block', reason = answer.reason || answer.systemMessage || answer.message || '';

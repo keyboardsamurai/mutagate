@@ -7,5 +7,7 @@ export const mutants = [
     [reached,''],['    if (blocked) blocks.push(text);',reached+'\n    if (blocked) blocks.push(text);']]},
   {id:'M5',name:'claude-test-edit-weak',i:1,kind:'kill',label:'publish',why:'weak Stop lacked below Result: {}',edits:[
     ['return updateState(c, s => {\n    const latest = s.targets[key];\n    if (!(latest','const ok = await updateState(c, s => {\n    const latest = s.targets[key];\n    if (!(latest'],
-    ['    atomic(resultFile(c, key), result);',''],['  });\n}\n// Run identity','  });\n  if (ok) atomic(resultFile(c, key), result);\n  return ok;\n}\n// Run identity']]}
+    ['    atomic(resultFile(c, key), result);',''],['  });\n}\n// Run identity','  });\n  if (ok) atomic(resultFile(c, key), result);\n  return ok;\n}\n// Run identity']]},
+  // drain disconnected: the twin's new entry would hide it from the Stop rows.
+  {id:'M6',name:'copilot-redelivery',file:'copilot.cjs',why:'native write kept the stale outbox entry',edits:[['deliveries: cp.drain,','deliveries: async () => [],']]}
 ];

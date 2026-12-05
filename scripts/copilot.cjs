@@ -51,9 +51,10 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
         s.outbox = (s.outbox || []).filter(e => {
           const k = checked.get(e.key);
           if (k?.run !== e.run) return true;
-          if (k.epoch !== outboxGeneration(s.targets[e.key])) return publishedRun(c, e.key, s.targets[e.key]) === e.run;
-          const r = k.fp && loadResult(c, e.key, s.targets[e.key], k.fp);
-          if (r && r.started_at === e.run && r.status !== 'pass' && deliver(s, e.key, e.text)) sent.push(e.text);
+          try { if (k.epoch !== outboxGeneration(s.targets[e.key])) return publishedRun(c, e.key, s.targets[e.key]) === e.run;
+            const r = k.fp && loadResult(c, e.key, s.targets[e.key], k.fp);
+            if (r && r.started_at === e.run && r.status !== 'pass' && deliver(s, e.key, e.text)) sent.push(e.text);
+          } catch { return true; } // a Result that cannot be read keeps the entry for a later delivery point; the write goes on
           return false;
         });
         return sent;
@@ -97,7 +98,8 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
       deliveries: cp.drain, // the outbox (ADR-0019)
       // No async hook: spawn the --mutate handler, raw payload on stdin (ADR-0019).
       rerun(c, keys, raw, seen) { if (!seen) detached(c.spawn || spawn, ['hook', 'PostToolUse', '--mutate', '--harness', 'copilot'], {}, JSON.stringify(raw)); },
-      survivor: async (c, key, r, text) => { await updateState(c, s => { if (currentRun(c, key, s.targets[key], r)) cp.queue(s, key, text, r.started_at); }); return null; },
+      // Queue only the current run's report; a Result that cannot be read queues it (drain checks it again).
+      survivor: async (c, key, r, text) => { await updateState(c, s => { try { if (!currentRun(c, key, s.targets[key], r)) return; } catch {} cp.queue(s, key, text, r.started_at); }); return null; },
       stop: (c, p) => cp.agentStop(c, p), // ADR-0018
       write: i => cp.write(i),
       tags: (c, p) => p.agentId ? { agent: p.agentId, ...(c.sid === p.agentId && { chain: 'unresolved' }) } : {} }),

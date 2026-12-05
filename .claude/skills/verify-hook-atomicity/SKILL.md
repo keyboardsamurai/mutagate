@@ -36,8 +36,8 @@ PIT and cargo-mutants have runner stand-ins. The Java mutation survives a missin
 | Run | Observed on macOS, Node 22 |
 | --- | --- |
 | Default | 483 cuts across 11 scenario/order pairs. 363 pass, 118 reproduce known gaps, and two cut the native call before it starts. The additional real lock-timeout row reproduces B3. |
-| Mutants | All three reproduce their designated failure. |
-| Anchors | All 12 resolve. |
+| Mutants | All four reproduce their designated failure. |
+| Anchors | All 13 resolve. |
 
 Allow about three minutes for the full check and a few seconds for the mutants.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
@@ -54,10 +54,10 @@ The checker removes its temporary repositories, caches and patched engine copies
 | claude-new-strong | The uncut control passes. No cut produces a below-threshold block. |
 | copilot-new-weak | A native write can lose Registration before mutagate.mjs#handleHook spawns the handler. |
 | copilot-inline-weak | The first native write adds a weak Rust inline test. Each write through the first Registration has its own cut. |
-| copilot-redelivery | A native write drains a prior report and the gate still judges the Target. |
+| copilot-redelivery | The test edit makes the prior report stale. The uncut native write must remove it from the outbox through copilot.cjs#drain. The gate still judges the Target. M6 disconnects the drain. |
 
 M4 calls mutagate.mjs#reached before adding the claimed block to the gate answer. A busy report write then consumes an invisible round.
-The checker reads the persistent claims and counts the blocks in actual Stop answers. Each mutant must break its own named row.
+The checker reads the persistent claims and counts the blocks in actual Stop answers. Each mutant must break its own named row. M6 has no cut: it breaks the uncut run.
 
 ## Known gaps and scope
 

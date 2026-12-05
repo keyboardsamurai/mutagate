@@ -103,7 +103,7 @@ Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirm
 | Target iteration mutagate.mjs#gate:"Object.entries(state(c).targets)" | `Decide` stores the first decision in `acc`. Only the reference model checks Target 1 again. |
 | copilot.cjs#agentStop:"p.stop_hook_active", copilot.cjs#watchdog:"deadline: true", mutagate.mjs#claimBlock:"s.stopStreak = streak + 1" | `StartStop`, `Watchdog`, `GateEffects`. Mutants 9–11 remove the limit, streak update or progress warning. |
 | mutagate.mjs#gate:"if (schedulePending", mutagate.mjs#main:"cmd === 'worker'" | `WorkerWakes`. Mutant 12 makes the scheduled worker unreachable. |
-| copilot.cjs#queue:"s.outbox.push", copilot.cjs#drain:"k.epoch !== outboxGeneration", mutagate.mjs#publish:"deliver(s, key, null)" | `HandlerQueues`, `DrainChecks`, `DrainSends`. Two handlers can queue in either order. The handler checks mutagate.mjs#currentRun under the lock in copilot.cjs#survivor. A CLI retry or generation bump can intervene during drain. |
+| copilot.cjs#queue:"s.outbox.push", copilot.cjs#drain:"k.epoch !== outboxGeneration", mutagate.mjs#publish:"deliver(s, key, null)" | `HandlerQueues`, `DrainChecks`, `DrainSends`. Two handlers can queue in either order. The handler checks mutagate.mjs#currentRun under the lock in copilot.cjs#survivor. A CLI retry or generation bump can intervene during drain. A Result that cannot be read keeps the drain entry and lets the handler queue its report: not modeled. |
 | Claude `stop` and `write`, harness.cjs#stop, harness.cjs#write | `Decide`'s `stop`: block, warning, or nothing |
 | `DEFAULTS.maxRounds` mutagate.mjs#DEFAULTS:"maxRounds" | `MaxRounds = 2` |
 

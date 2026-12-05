@@ -10,7 +10,7 @@ import { mutants } from './mutants.mjs';
 import { scrubEnv } from '../../../test/scratch.mjs';
 
 const root = path.resolve(import.meta.dirname,'../../..'), here = path.relative(root,import.meta.dirname);
-const SYNC = '9301bd3', FLOOR = 12, covered = ['mutagate.mjs','harness.cjs','copilot.cjs'];
+const SYNC = '9301bd3', FLOOR = 13, covered = ['mutagate.mjs','harness.cjs','copilot.cjs'];
 const git = spawnSync('git',['--version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mg-hook-atomicity-')), started = Date.now();
 Error.stackTraceLimit = 40;
@@ -40,14 +40,14 @@ function registrationGap(name, cut, commits) {
 function lost(r, name) {
   return r.missing && r.failures.length && r.failures.every(f => f === (name.endsWith('strong') ? 'strong test lost its pass' : 'weak Stop lacked below Result: {}'));
 }
-async function engine(id, edits = []) {
+async function engine(id, edits = [], target = 'mutagate.mjs') {
   let dir = path.join(root,'scripts');
   if (edits.length) {
     const dest = path.join(tmp,id,'scripts');
     fs.cpSync(path.join(root,'references'),path.join(tmp,id,'references'),{recursive:true});
     fs.cpSync(dir,dest,{recursive:true});
     dir=dest;
-    const file = path.join(dir,'mutagate.mjs'); let text=fs.readFileSync(file,'utf8');
+    const file = path.join(dir,target); let text=fs.readFileSync(file,'utf8');
     for (const [before,after] of edits) {
       if (text.split(before).length !== 2) throw Error('STALE MUTANT '+id+': '+before);
       text=text.replace(before,()=>after);
@@ -82,12 +82,15 @@ async function main() {
     if (!rows.length) throw Error('no mutants selected');
     for (const row of rows) {
       if (!git && row.name.startsWith('copilot')) { console.log(row.id+' SKIPPED: git unavailable'); skipped++; continue; }
-      const mutant=await engine(row.id,row.edits), order=orders(row.name)[0];
+      const mutant=await engine(row.id,row.edits,row.file), order=orders(row.name)[0];
       const probe=await drive(mutant,tmp,row.name,order);
-      if (probe.failures.length) throw Error(row.id+' uncut control: '+probe.failures);
-      const cut=points(probe.trace).find(p=>p.i===row.i && p.kind===row.kind && p.label===row.label);
-      if (!cut) throw Error('STALE MUTANT '+row.id+': missing cut '+JSON.stringify(points(probe.trace)));
-      const r=await drive(mutant,tmp,row.name,order,cut);
+      let r=probe, cut='uncut'; // a row without a cut kind must break the uncut run
+      if (row.kind) {
+        if (probe.failures.length) throw Error(row.id+' uncut control: '+probe.failures);
+        cut=points(probe.trace).find(p=>p.i===row.i && p.kind===row.kind && p.label===row.label);
+        if (!cut) throw Error('STALE MUTANT '+row.id+': missing cut '+JSON.stringify(points(probe.trace)));
+        r=await drive(mutant,tmp,row.name,order,cut);
+      }
       if (r.failures.includes(row.why)) console.log(row.id,'mutant caught',row.name,JSON.stringify(cut),r.failures[0]);
       else { failed++; console.error(row.id,'FAIL expected',row.why,'got',r.failures); }
     }

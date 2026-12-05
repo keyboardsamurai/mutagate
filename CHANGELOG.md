@@ -26,11 +26,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
-- Stop checks each Target once. A change to an earlier passing Target during a later run can go undetected until the next Stop.
-- Copilot drops a queued error when a retry publishes a pass while delivery waits for the state lock. A late handler preserves a newer report when the runs differ in generation or start time.
+- Copilot drops a queued error when a retry publishes a pass while delivery waits for the state lock. A late handler that can read the current Result preserves a newer report when the runs differ in generation or start time.
 - The Fingerprint includes local Go replacements in `go.mod` and `go.work`, workspace modules, Cargo path dependencies, and linked TypeScript packages in the repo. Go selection handles compact and empty directive blocks and quoted paths with escapes. The Fingerprint includes relative tsconfig bases. It includes a linked `build.gradle`, `build.gradle.kts`, `pom.xml`, `pyproject.toml`, `setup.cfg`, `package.json`, `go.mod`, `go.work`, `tsconfig*.json` or, for Rust, `Cargo.toml` when the link resolves to a file inside the repo; a linked `.csproj` or `.fsproj` stays out. The selector checks manifest paths before reading them and ignores manifests linked outside the repo. It includes unused Cargo workspace dependency paths and competing root Jest, Vitest and Vite configs. Editing any of them can cause an extra run. Go comments no longer select modules, and blank lines in a workspace file no longer slow Stop disproportionately. Cached Results run again once after the update.
 - Stop shows a claimed block even if the state lock is busy when it records the delivered report. Before, it could consume a block round and show only a warning.
-
 - A config file whose JSON is not an object, for example `[1,2]`, `"abc"`, `5`, `true` or `null`, is now an invalid config, as a file that does not parse (`invalid config: <file>`): mutagate warns once per session and uses only the defaults. Before, mutagate ignored such a file with no message.
 - A source file with a long run of blank lines no longer makes a hook slow. The scans for the package clause (Java, Kotlin, Go), for imports and for Go test functions took quadratic time on blank lines: 120 KB of them cost a test edit about 7 s. Now they take about 1 ms.
 - Two processes could hold one cache lock at once, and one write of the session state was lost: a test registration was gone, and the gate did not see the target. It needed a system sleep or a process stop of over 60 s inside a window of a few syscalls. Now a lock file holds its pid and token from the first instant (a hard link), only the holder of `<lock>.break` removes a lock file, at a takeover and at a release, and a `.break` file goes only when its pid is dead, or, when it has no pid (an empty file, only with no hard links), when it is over 60 s old (ADR-0023). On a filesystem with no hard links, a smaller window stays.
@@ -41,6 +39,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `install` and `uninstall` with an unknown `--agent` or `--scope` value exit 2, as a usage error. Before, they exited 3, the code of an infrastructure error (ADR-0028).
 - A test that asserts through a helper no longer passes on the kills of an earlier run. PIT and Stryker kept a history for each Target, and it did not see a change of a helper. The gomutants cache did not see a change in another package. Before, when the helper became a no-op, the next run used the old kills: pass, score 1.00. Now each run tests all mutants: below, score 0.00. A run after a test edit takes longer, 0.2 to 0.4 s on the Gradle fixtures. Cached Results run again one time, because the Fingerprint hashes `scripts/runners.cjs` (ADR-0031).
 - Java and Kotlin compile reuse now checks the bytes of project JARs and files in classpath directories, including linked files. Project JARs reached through a directory alias or a letter-case variant of the repo path count by their bytes. A cache hit preserves the stamp from compilation. A concurrent build can still change the classes that PIT tests after validation. An incomplete read or a directory link makes the Worker invoke the build tool again. External JARs still count by path, size and mtime. Maven can still accept stale classes when source timestamps are restored (ADR-0031).
+
+### Known limitations
+
+- Stop checks each Target once. A change to an earlier passing Target during the run of a later one can go undetected until the next Stop.
 
 ## [0.9.5] - 2026-11-15
 

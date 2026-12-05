@@ -88,8 +88,8 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   - `runTarget` calls `execute`, which passes each Runner outcome through `classify` (ADR-0029);
     `normalize` turns it into the Result, and `report` into survivor text.
   - Target lifecycle (ADR-0030): one section owns the session state;
-    `blankState` and `newTarget` declare it, its transitions alone write it (not
-    the Copilot outbox or `stopStreak`), `situation` gives `verdict` and run facts to `gate`,
+    `blankState` and `newTarget` declare it, only its transitions and `copilot.cjs`
+    (outbox, `stopStreak`) write it, `situation` gives `verdict` and run facts to `gate`,
     the async hook, the worker and `status`; `exitCode` folds codes for `gate`
     and `run --sync`.
   - `gate` implements the gate (options `wait`, `hook`, `budget`, `streak`,
@@ -201,8 +201,8 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   config keys and defaults, commands and flags, exit codes, the result schema and
   the install files. Edit a list only on purpose, with a CHANGELOG entry.
 - Only the Target lifecycle section of `mutagate.mjs` writes the session state
-  or reads its lifecycle fields, apart from the Copilot outbox and `stopStreak`
-  (`test/protocol.test.mjs`, ADR-0030).
+  or reads its lifecycle fields, apart from the outbox and `stopStreak` writes of
+  `copilot.cjs` (`test/protocol.test.mjs`, ADR-0030).
 - `scripts/hooks.json` is generated from `hookConfig('codex')`. Regenerate it
   after changing hook wiring.
 - `scripts/mutagate.mjs` must stay under 1,400 lines
