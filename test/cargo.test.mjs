@@ -1,6 +1,7 @@
 // The Rust Runner (cargo-mutants, issue #64) without cargo: the parser on recorded real output (test/recorded/cargo-mutants, only
 // outcomes.json and mutants.json of the spike runs), the exit-code table and the paths through fake tools, the tool path, the
-// SIGTERM-first kill of `command`, the cargo-mutants mutator names and the Rust public rule.
+// SIGTERM-first kill of `command`, the cargo-mutants mutator names, the Rust public rule and the 0-mutant decision (cargoNoMutants)
+// on in-memory lists.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,8 +24,8 @@ function fixture(t) {
   const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true }); fs.writeFileSync(path.join(repo, file), text); };
   return { c, put };
 }
-// A fake cargo (locate-project names <repo>/<ws>/Cargo.toml) and a fake cargo-mutants in the tools dir. A run records its argv, cwd and
-// env, copies the outcome files of a recorded run into <output>/mutants.out, prints the given lines and exits with the given code;
+// A fake cargo (locate-project names <repo>/<ws>/Cargo.toml) and a fake cargo-mutants in the tools dir. Every call, a list too, records its argv, cwd and
+// env; a run copies the outcome files of a recorded run into <output>/mutants.out, prints the given lines and exits with the given code;
 // `hang` waits for SIGTERM and exits 1 ("ERROR interrupted"), as cargo-mutants does; `hang: 'deaf'` ignores it. --list prints `list`,
 // --list-files the workspace-relative paths `files` (`all` with --no-config), --list with --no-config prints `listAll`.
 function fakeCargo(t, { ws = '', run, code = 0, stdout = '', stderr = '', list = [], listAll = list, files = ['src/lib.rs'], all = files, hang = false } = {}) {
@@ -34,9 +35,9 @@ function fakeCargo(t, { ws = '', run, code = 0, stdout = '', stderr = '', list =
   const exe = path.join(c.root, 'tools', `cargo-mutants@${m.runners().TOOLS['cargo-mutants']}`, 'bin', 'cargo-mutants');
   fs.mkdirSync(path.dirname(exe), { recursive: true });
   fs.writeFileSync(exe, `#!${process.execPath}\nconst fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(record)},JSON.stringify({argv:a,cwd:process.cwd(),TMPDIR:process.env.TMPDIR,target:process.env.CARGO_TARGET_DIR??null})+'\\n');
 if(a.includes('--list-files')){console.log(JSON.stringify((a.includes('--no-config')?${JSON.stringify(all)}:${JSON.stringify(files)}).map(p=>({package:'x',path:p}))));return;}
 if(a.includes('--list')){console.log(a.includes('--no-config')?${JSON.stringify(JSON.stringify(listAll))}:${JSON.stringify(JSON.stringify(list))});return;} // return, not exit: a list longer than the pipe buffer flushes first
-fs.appendFileSync(${JSON.stringify(record)},JSON.stringify({argv:a,cwd:process.cwd(),TMPDIR:process.env.TMPDIR,target:process.env.CARGO_TARGET_DIR??null})+'\\n');
 const out=path.join(a[a.indexOf('--output')+1],'mutants.out');fs.mkdirSync(out,{recursive:true});
 for(const f of ['outcomes','mutants']){const p=path.join(${JSON.stringify(RECORDED)},${JSON.stringify(run || '')},f+'.json');if(${JSON.stringify(!!run)}&&fs.existsSync(p))fs.copyFileSync(p,path.join(out,f+'.json'));}
 process.stdout.write(${JSON.stringify(stdout)});process.stderr.write(${JSON.stringify(stderr)});
@@ -47,6 +48,14 @@ if(${!!hang}){process.on('SIGTERM',()=>{if(${hang === 'deaf'})return;process.std
   const go = async (tt, extra = {}) => { const dir = path.join(c.data, 'reports', String(Math.random())), log = path.join(c.repo, 'runner.log'); fs.mkdirSync(dir, { recursive: true });
     return { dir, log, result: await m.runners().cargoRunner(c, tt, dir, { cwd: c.repo, env, log, deadline: Date.now() + 60000, ...extra }) }; };
   return { ...f, env, calls, go };
+}
+// cargoNoMutants on in-memory lists with the defaults of fakeCargo: `list` for --list, `listAll` for --list --no-config, the workspace-relative
+// paths `files` for --list-files and `all` for --list-files --no-config. A string is printed as it is. `asked` has each list call in order.
+async function decide(t, { src = '', list = [], listAll = list, files = ['src/lib.rs'], all = files, ws = '/r', file = t.file } = {}) {
+  const paths = x => typeof x === 'string' ? x : x.map(p => ({ package: 'x', path: p })), asked = [];
+  const out = { '--list': list, '--list --no-config': listAll, '--list-files': paths(files), '--list-files --no-config': paths(all) };
+  const decision = await m.runners().cargoNoMutants(t, { src, file, repo: '/r', ws, list: async (...arg) => { asked.push(arg.join(' ')); const v = out[arg.join(' ')]; return typeof v === 'string' ? v : JSON.stringify(v); } });
+  return { decision, asked };
 }
 const inline = { file: 'src/lib.rs', target: 'src/lib.rs', language: 'rust', module: '', tests: ['src/lib.rs'], testNames: ['src/lib.rs'] };
 
@@ -216,10 +225,30 @@ test('runTarget: on exit 4 a build failure blocks only for a compiler error in a
   assert.deepEqual([own.agent_caused, own.error.split('; ').at(-2)], [true, '--> src/lib.rs:2'], own.error);
 });
 
+test('runTarget gives the Runner the --target choice of each test of its Target as data (choices), only for tests that still exist', async t => {
+  const { c, put } = fixture(t);
+  Object.assign(c, { session: 'test', sid: 'test', harness: 'claude', profile: m.harness().profiles.claude, args: {}, errors: [] });
+  put('Cargo.toml', '[package]\nname = "x"\n'); put('src/lib.rs', 'pub const A: u32 = 1;\n'); put('tests/calc.rs', '#[test]\nfn t() {}\n'); put('tests/lib.rs', '#[test]\nfn t() {}\n');
+  await m.register(c, 'tests/calc.rs', 'src/lib.rs');
+  const [target] = (await m.register(c, 'tests/lib.rs')).targets;
+  await m.updateState(c, s => { s.choices['tests/other.rs'] = 'src/other.rs'; });
+  const seen = [], run = async (cc, tt) => { seen.push(tt.choices); return { raw: [] }; };
+  await m.runTarget(c, m.targetKey(target), run);
+  assert.deepEqual(seen[0], { 'tests/calc.rs': 'src/lib.rs' });
+  fs.rmSync(path.join(c.repo, 'tests/calc.rs'));
+  await m.runTarget(c, m.targetKey(target), run);
+  assert.deepEqual(seen.at(-1), {});
+});
+
 test('cargoRunner: exit 0 without outcomes.json is no mutants only when cargo-mutants lists none in the Target', { skip: !posix }, async t => {
   const tested = { ...inline, tests: ['tests/lib.rs'], testNames: ['tests/lib.rs'] };
-  assert.deepEqual((await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(tested)).result, { raw: [] });
-  await assert.rejects(fakeCargo(t, { run: 'file-no-match', list: recorded('rust-inline-weak', 'mutants') }).go(tested), /tested no mutant for --file src\/lib\.rs but lists 17 in src\/lib\.rs/);
+  const first = fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] });
+  assert.deepEqual((await first.go(tested)).result, { raw: [] });
+  const calls = first.calls();
+  assert.deepEqual(calls.map(x => x.argv.filter(y => y.startsWith('--') && !['--output', '--jobs'].includes(y)).join(' ')), ['--file=src/lib.rs --colors', '--list --json --colors', '--list-files --json --colors'], 'the run, then --list, then --list-files');
+  assert.deepEqual(calls.map(x => [x.argv[0], x.cwd]), calls.map(() => ['mutants', first.c.repo]), 'each in the module root');
+  const plain = await fakeCargo(t, { run: 'file-no-match', list: recorded('rust-inline-weak', 'mutants') }).go(tested).catch(e => e);
+  assert.deepEqual([plain.message, plain.unscored, plain.noMutants, plain.infra], ['cargo-mutants tested no mutant for --file src/lib.rs but lists 17 in src/lib.rs', undefined, undefined, undefined], 'a plain error: no flag');
   // A file that is its own test and has no mutant: its tests check other files, so the weak test is no pass but unscored.
   const own = await fakeCargo(t, { run: 'file-no-match', list: [{ file: 'src/other.rs' }] }).go(inline).catch(e => e);
   assert.deepEqual([own.message, own.unscored, own.noMutants], ['cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>', true, true], 'noMutants: after --target, verdict passes it');
@@ -250,59 +279,72 @@ test('cargoRunner reads the whole --list output: 10,000 mutants (7.7 MB, more th
   assert.deepEqual([bad.message, bad.infra], ['cargo-mutants mutants --list --json printed no JSON list; see the runner log', true]);
 });
 
-test('G1: 0 mutants is No mutants to test only for a file that cargo-mutants visits (--list-files) and that holds no tests', { skip: !posix }, async t => {
-  const tested = { ...inline, tests: ['tests/k.rs'], testNames: ['tests/k.rs'] }, k = { ...tested, file: 'src/k.rs', target: 'src/k.rs' };
-  const go = async (text, files, all = files) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put('src/k.rs', text); return f.go(k).then(r => r.result, e => [e.message, e.unscored]); };
-  const consts = 'pub const LIMIT: u32 = 18;\npub struct P;\n';
-  assert.deepEqual(await go(consts, ['src/lib.rs', 'src/k.rs']), { raw: [] }, 'listed, no tests, no code to mutate: the honest pass');
-  const unvisited = 'cargo-mutants does not mutate src/k.rs: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run tests/k.rs --target <file>';
-  assert.deepEqual(await go(consts, ['src/lib.rs']), [unvisited, true], 'no mod, or only #[cfg(test)] mod k;, reaches it');
-  assert.deepEqual(await go(consts, ['src/lib.rs'], ['src/lib.rs', 'src/k.rs']), { raw: [] }, 'excluded by .cargo/mutants.toml (listed with --no-config): a pass like #[mutants::skip]');
-  assert.deepEqual(await go('fn seed() -> i32 {\n    18\n}\n#[test]\nfn weak() {\n    let _ = seed();\n}\n', ['src/lib.rs']), [unvisited, true], 'a helper and a test under #[cfg(test)] mod k;');
-  assert.deepEqual(await go(consts + '#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n', ['src/lib.rs', 'src/k.rs']),
-    ['cargo-mutants finds no mutant in src/k.rs, so its own tests check the code of other files; name one with mutagate run tests/k.rs --target <file>', true], 'listed, with inline tests');
-  // A4: the user excluded the file on purpose; its inline tests do not make the opt-out a mod problem.
-  const inlineK = consts + '#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n';
-  assert.deepEqual(await go(inlineK, ['src/lib.rs'], ['src/lib.rs', 'src/k.rs']), { raw: [] }, 'excluded by .cargo/mutants.toml, with inline tests');
-  assert.deepEqual(await fakeCargo(t, { run: 'file-no-match', files: [], all: ['src/lib.rs'] }).go(inline).then(r => r.result), { raw: [] }, 'excluded, its own test');
-  const only = 'src/k.rs holds only test code, so it is no Target; name one with mutagate run tests/k.rs --target <file>';
-  assert.deepEqual(await go('#![cfg(test)]\n\nconst LIMIT: i32 = 18;\n\n#[test]\nfn weak2() {}\n', ['src/lib.rs', 'src/k.rs']), [only, true], '#![cfg(test)] (listed by cargo-mutants)');
-  assert.deepEqual(await go('use crate::calc::{\n    double,\n};\n\n#[test]\nfn weak4() {}\n', ['src/lib.rs']), [only, true], 'a use over several lines');
+test('cargoRunner on 0 mutants: a --no-config list comes third, after --list and --list-files, and the choices of the Target reach cargoNoMutants', { skip: !posix }, async t => {
+  const lists = f => f.calls().slice(1).map(x => x.argv);
+  const ex = fakeCargo(t, { run: 'file-no-match', files: [], all: ['src/lib.rs'] });
+  assert.deepEqual((await ex.go(inline)).result, { raw: [] });
+  assert.deepEqual(lists(ex), [['mutants', '--list', '--json', '--colors', 'never'], ['mutants', '--list-files', '--json', '--colors', 'never'], ['mutants', '--list-files', '--no-config', '--json', '--colors', 'never']]);
+  const lib = { ...inline, tests: ['tests/calc.rs'], testNames: ['tests/calc.rs'] }, re = fakeCargo(t, { run: 'file-no-match', listAll: [{ file: 'src/lib.rs' }] });
+  re.put('src/lib.rs', 'pub fn f() -> u32 {\n    1\n}\n');
+  const e = await re.go(lib).catch(e => e);
+  assert.deepEqual([e.message, e.unscored, e.noMutants], ['src/lib.rs has no mutant that .cargo/mutants.toml leaves to test, and tests/calc.rs matches it only as the one source file of its crate; name the file that the tests check with mutagate run tests/calc.rs --target <file>', true, true]);
+  assert.deepEqual(lists(re), [['mutants', '--list', '--json', '--colors', 'never'], ['mutants', '--list-files', '--json', '--colors', 'never'], ['mutants', '--list', '--no-config', '--json', '--colors', 'never']]);
+  assert.deepEqual((await re.go({ ...lib, choices: { 'tests/calc.rs': 'src/lib.rs' } })).result, { raw: [] }, 'the choice on the Target reaches the decision');
 });
 
-test('B1: 0 mutants is no pass for a Target that no test names: the one source file of the crate, src/tests.rs to the crate root; a --target choice and an excluded file pass', { skip: !posix }, async t => {
-  const lib = { ...inline, tests: ['tests/calc.rs'], testNames: ['tests/calc.rs'] }, of = tests => ({ ...lib, tests, testNames: tests });
-  const go = async (tt, { files = ['src/lib.rs'], all = files, choice } = {}) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put('src/lib.rs', 'pub const A: u32 = 1;\n'); // no mod x; (B2)
-    if (choice) await m.updateState(f.c, s => { s.choices[tt.tests[0]] = choice; });
-    return f.go(tt).then(r => r.result, e => [e.message, e.unscored]); };
-  const unnamed = (test, how) => [`src/lib.rs has no code that cargo-mutants can mutate, and ${test} matches it only as ${how}; name the file that the tests check with mutagate run ${test} --target <file>`, true];
+test('G1: cargoNoMutants: 0 mutants is No mutants to test only for a file that cargo-mutants visits (--list-files) and that holds no tests', async () => {
+  const tested = { ...inline, tests: ['tests/k.rs'], testNames: ['tests/k.rs'] }, k = { ...tested, file: 'src/k.rs', target: 'src/k.rs' };
+  const go = async (src, files, all = files) => (await decide(k, { src, files, all })).decision, U = text => ({ kind: 'unscored', text }), pass = { kind: 'pass' };
+  const consts = 'pub const LIMIT: u32 = 18;\npub struct P;\n';
+  assert.deepEqual(await go(consts, ['src/lib.rs', 'src/k.rs']), pass, 'listed, no tests, no code to mutate: the honest pass');
+  const unvisited = 'cargo-mutants does not mutate src/k.rs: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run tests/k.rs --target <file>';
+  assert.deepEqual(await go(consts, ['src/lib.rs']), U(unvisited), 'no mod, or only #[cfg(test)] mod k;, reaches it');
+  assert.deepEqual(await go(consts, ['src/lib.rs'], ['src/lib.rs', 'src/k.rs']), pass, 'excluded by .cargo/mutants.toml (listed with --no-config): a pass like #[mutants::skip]');
+  assert.deepEqual(await go('fn seed() -> i32 {\n    18\n}\n#[test]\nfn weak() {\n    let _ = seed();\n}\n', ['src/lib.rs']), U(unvisited), 'a helper and a test under #[cfg(test)] mod k;');
+  assert.deepEqual(await go(consts + '#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n', ['src/lib.rs', 'src/k.rs']),
+    U('cargo-mutants finds no mutant in src/k.rs, so its own tests check the code of other files; name one with mutagate run tests/k.rs --target <file>'), 'listed, with inline tests');
+  // A4: the user excluded the file on purpose; its inline tests do not make the opt-out a mod problem.
+  const inlineK = consts + '#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n';
+  assert.deepEqual(await go(inlineK, ['src/lib.rs'], ['src/lib.rs', 'src/k.rs']), pass, 'excluded by .cargo/mutants.toml, with inline tests');
+  assert.deepEqual((await decide(inline, { src: 'pub fn a() {}\n', files: [], all: ['src/lib.rs'] })).decision, pass, 'excluded, its own test');
+  const only = U('src/k.rs holds only test code, so it is no Target; name one with mutagate run tests/k.rs --target <file>');
+  assert.deepEqual(await go('#![cfg(test)]\n\nconst LIMIT: i32 = 18;\n\n#[test]\nfn weak2() {}\n', ['src/lib.rs', 'src/k.rs']), only, '#![cfg(test)] (listed by cargo-mutants)');
+  assert.deepEqual(await go('use crate::calc::{\n    double,\n};\n\n#[test]\nfn weak4() {}\n', ['src/lib.rs']), only, 'a use over several lines');
+});
+
+test('B1: cargoNoMutants: 0 mutants is no pass for a Target that no test names: the one source file of the crate, src/tests.rs to the crate root; a --target choice and an excluded file pass', async () => {
+  const lib = { ...inline, tests: ['tests/calc.rs'], testNames: ['tests/calc.rs'] }, of = tests => ({ ...lib, tests, testNames: tests }), pass = { kind: 'pass' };
+  const go = async (tt, { files = ['src/lib.rs'], all = files, choice } = {}) => (await decide(choice ? { ...tt, choices: { [tt.tests[0]]: choice } } : tt, { src: 'pub const A: u32 = 1;\n', files, all })).decision; // no mod x; (B2)
+  const unnamed = (test, how) => ({ kind: 'unscored', text: `src/lib.rs has no code that cargo-mutants can mutate, and ${test} matches it only as ${how}; name the file that the tests check with mutagate run ${test} --target <file>` });
   assert.deepEqual(await go(lib), unnamed('tests/calc.rs', 'the one source file of its crate'), 'src/calc.rs dropped: the fallback Target');
   assert.deepEqual(await go(of(['src/tests.rs'])), unnamed('src/tests.rs', 'its crate root'));
   // A stored choice of another file (the old Target keeps the test): no rule is certain, so the text names none.
-  assert.deepEqual(await go(lib, { choice: 'src/calc.rs' }), ['src/lib.rs has no code that cargo-mutants can mutate, and no test names it or chose it with --target; name the file that the tests check with mutagate run tests/calc.rs --target <file>', true], 'a choice of another file');
+  assert.deepEqual(await go(lib, { choice: 'src/calc.rs' }), { kind: 'unscored', text: 'src/lib.rs has no code that cargo-mutants can mutate, and no test names it or chose it with --target; name the file that the tests check with mutagate run tests/calc.rs --target <file>' }, 'a choice of another file');
   assert.deepEqual(await go(of(['tests/calc.rs', 'src/tests.rs']), { choice: 'src/calc.rs' }), unnamed('src/tests.rs', 'its crate root'), 'the test with no choice names the rule');
-  assert.deepEqual(await go(lib, { choice: 'src/lib.rs' }), { raw: [] }, 'chosen with --target');
-  assert.deepEqual(await go(of(['tests/lib.rs'])), { raw: [] }, 'named by its stem: a constants-only Target');
-  assert.deepEqual(await go(of(['tests/calc.rs', 'tests/lib_edges.rs'])), { raw: [] }, 'one of its tests names it (prefix)');
-  assert.deepEqual(await go(lib, { files: [], all: ['src/lib.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
+  assert.deepEqual(await go(lib, { choice: 'src/lib.rs' }), pass, 'chosen with --target');
+  assert.deepEqual(await go(of(['tests/lib.rs'])), pass, 'named by its stem: a constants-only Target');
+  assert.deepEqual(await go(of(['tests/calc.rs', 'tests/lib_edges.rs'])), pass, 'one of its tests names it (prefix)');
+  assert.deepEqual(await go(lib, { files: [], all: ['src/lib.rs'] }), pass, 'excluded by .cargo/mutants.toml');
   // H8: exclude_re drops the mutants of a file that cargo-mutants still visits: the fallback Target stays unscored, and the text names the config.
-  const re = fakeCargo(t, { run: 'file-no-match', listAll: [{ file: 'src/lib.rs' }] }); re.put('src/lib.rs', 'pub fn f() -> u32 {\n    1\n}\n');
-  const e = await re.go(lib).catch(e => e);
-  assert.deepEqual([e.message, e.unscored], ['src/lib.rs has no mutant that .cargo/mutants.toml leaves to test, and tests/calc.rs matches it only as the one source file of its crate; name the file that the tests check with mutagate run tests/calc.rs --target <file>', true]);
+  assert.deepEqual((await decide(lib, { src: 'pub fn f() -> u32 {\n    1\n}\n', listAll: [{ file: 'src/lib.rs' }] })).decision,
+    { kind: 'unscored', text: 'src/lib.rs has no mutant that .cargo/mutants.toml leaves to test, and tests/calc.rs matches it only as the one source file of its crate; name the file that the tests check with mutagate run tests/calc.rs --target <file>' });
 });
 
-test('B2: 0 mutants is no pass for a named Target that only declares modules: the files of its module directory hold the code', { skip: !posix }, async t => {
-  const go = async (file, tests, files, { all = files, choice, text = 'mod ops;\npub use ops::*;\n' } = {}) => { const f = fakeCargo(t, { run: 'file-no-match', files, all }); f.put(file, text);
-    if (choice) await m.updateState(f.c, s => { s.choices[tests[0]] = choice; });
-    return f.go({ ...inline, file, target: file, tests, testNames: tests }).then(r => r.result, e => [e.message, e.unscored]); };
-  const facade = (file, test, kids) => [`${file} has no code that cargo-mutants can mutate, and its modules ${kids} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`, true];
+test('B2: cargoNoMutants: 0 mutants is no pass for a named Target that only declares modules: the files of its module directory hold the code', async () => {
+  const go = async (file, tests, files, { all = files, choice, text = 'mod ops;\npub use ops::*;\n' } = {}) =>
+    (await decide({ ...inline, file, target: file, tests, testNames: tests, ...choice ? { choices: { [tests[0]]: choice } } : {} }, { src: text, files, all })).decision, pass = { kind: 'pass' };
+  const facade = (file, test, kids) => ({ kind: 'unscored', text: `${file} has no code that cargo-mutants can mutate, and its modules ${kids} hold the code; name the file that the tests check with mutagate run ${test} --target <file>` });
   assert.deepEqual(await go('src/calc/mod.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc/mod.rs', 'src/calc/ops.rs']), facade('src/calc/mod.rs', 'tests/calc.rs', 'src/calc/ops.rs'), 'mod.rs');
   assert.deepEqual(await go('src/calc.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc.rs', 'src/calc/ops.rs']), facade('src/calc.rs', 'tests/calc.rs', 'src/calc/ops.rs'), 'calc.rs with src/calc/');
   assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'src/calc.rs']), facade('src/lib.rs', 'tests/lib.rs', 'src/calc.rs'), 'a lib.rs facade');
   assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'src/calc.rs'], { choice: 'src/lib.rs' }), facade('src/lib.rs', 'tests/lib.rs', 'src/calc.rs'), 'chosen with --target');
+  assert.deepEqual(await go('src/calc/mod.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc/mod.rs', 'src/calc/a.rs', 'src/calc/b.rs', 'src/calc/c.rs', 'src/calc/d.rs']),
+    facade('src/calc/mod.rs', 'tests/calc.rs', 'src/calc/a.rs, src/calc/b.rs, src/calc/c.rs, ...'), 'more than 3 module files: the text names 3 and "..."');
+  assert.deepEqual(await go('lib.rs', ['tests/lib.rs'], ['lib.rs', 'main.rs', 'bin/x.rs'], { text: 'pub const A: u32 = 1;\n' }), pass, 'a crate root at the module root: main.rs and bin/ are no modules');
+  assert.deepEqual(await go('lib.rs', ['tests/lib.rs'], ['lib.rs', 'calc.rs', 'main.rs', 'bin/x.rs']), facade('lib.rs', 'tests/lib.rs', 'calc.rs'), 'a crate root at the module root: the other crate roots and bin/ are no modules');
   const consts = { text: 'pub const A: u32 = 1;\n' };
-  assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'src/main.rs', 'src/bin/x.rs'], consts), { raw: [] }, 'other crate roots are no modules');
-  assert.deepEqual(await go('src/calc.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc.rs', 'src/calculus.rs'], consts), { raw: [] }, 'a sibling with the same prefix is no module');
+  assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs', 'src/main.rs', 'src/bin/x.rs'], consts), pass, 'other crate roots are no modules');
+  assert.deepEqual(await go('src/calc.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc.rs', 'src/calculus.rs'], consts), pass, 'a sibling with the same prefix is no module');
   // H6: a mod x; declaration outside test code, in any directory (#[path]): the module file holds the code.
   const real = { text: '#[path = "imp/real.rs"]\npub mod real;\npub use real::*;\n' };
   assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'], real), facade('src/api.rs', 'tests/api.rs', 'mod real'), '#[path] module in another directory');
@@ -311,15 +353,53 @@ test('B2: 0 mutants is no pass for a named Target that only declares modules: th
   for (const text of ['#[path = "imp/real.rs"]\npub mod r#real;\npub use r#real::*;\n', '#[path = "imp/real.rs"]\npub mod\n    real;\npub use real::*;\n', '#[path = "imp/real.rs"]\npub mod // the code\n\n    real\n    ;\n'])
     assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'], { text }), facade('src/api.rs', 'tests/api.rs', 'mod real'), JSON.stringify(text));
   for (const text of ['pub const A: u32 = 1;\n#[cfg(test)]\nmod tests;\n', 'pub const A: u32 = 1;\npub mod inner {\n}\n// mod ops;\n', 'pub const A: u32 = 1;\npub mod inner\n{\n}\n'])
-    assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs'], { text }), { raw: [] }, `no module file: ${JSON.stringify(text)}`);
-  assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/imp/real.rs'], { ...real, all: ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
-  assert.deepEqual(await go('src/calc/mod.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc/ops.rs'], { all: ['src/lib.rs', 'src/calc/mod.rs', 'src/calc/ops.rs'] }), { raw: [] }, 'excluded by .cargo/mutants.toml');
+    assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/api.rs'], { text }), pass, `no module file: ${JSON.stringify(text)}`);
+  assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], ['src/lib.rs', 'src/imp/real.rs'], { ...real, all: ['src/lib.rs', 'src/api.rs', 'src/imp/real.rs'] }), pass, 'excluded by .cargo/mutants.toml');
+  assert.deepEqual(await go('src/calc/mod.rs', ['tests/calc.rs'], ['src/lib.rs', 'src/calc/ops.rs'], { all: ['src/lib.rs', 'src/calc/mod.rs', 'src/calc/ops.rs'] }), pass, 'excluded by .cargo/mutants.toml');
   // The module file of mod x; is excluded by .cargo/mutants.toml (exclude_globs): the user dropped that code, so 0 mutants passes.
   const gen = { text: 'mod gen;\npub use gen::*;\n' }, api = ['src/lib.rs', 'src/api.rs'];
-  for (const kid of ['src/api/gen.rs', 'src/api/gen/mod.rs']) assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], api, { ...gen, all: [...api, kid] }), { raw: [] }, `${kid} excluded`);
-  assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs'], { ...gen, all: ['src/lib.rs', 'src/gen.rs'] }), { raw: [] }, 'src/gen.rs of a crate root excluded');
+  for (const kid of ['src/api/gen.rs', 'src/api/gen/mod.rs']) assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], api, { ...gen, all: [...api, kid] }), pass, `${kid} excluded`);
+  assert.deepEqual(await go('src/lib.rs', ['tests/lib.rs'], ['src/lib.rs'], { ...gen, all: ['src/lib.rs', 'src/gen.rs'] }), pass, 'src/gen.rs of a crate root excluded');
   assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], api, { ...gen, all: [...api, 'src/gen.rs', 'src/api/other.rs'] }), facade('src/api.rs', 'tests/api.rs', 'mod gen'), 'another excluded file');
   assert.deepEqual(await go('src/api.rs', ['tests/api.rs'], [...api, 'src/imp/real.rs'], { ...real, all: [...api, 'src/imp/real.rs', 'src/api/other.rs'] }), facade('src/api.rs', 'tests/api.rs', 'mod real'), 'a #[path] module with another excluded file');
+});
+
+test('cargoNoMutants: --list decides first: mutants listed in the Target file are an error that names the --file path (list paths read from the workspace root); its own test or a file with only test code is unscored', async () => {
+  const tested = { ...inline, tests: ['tests/lib.rs'], testNames: ['tests/lib.rs'] };
+  assert.deepEqual((await decide(tested, { list: recorded('rust-inline-weak', 'mutants') })).decision, { kind: 'error', text: 'cargo-mutants tested no mutant for --file src/lib.rs but lists 17 in src/lib.rs' });
+  const below = { ...tested, file: 'rust/a/src/lib.rs', target: 'rust/a/src/lib.rs', module: 'rust/a', tests: ['rust/a/tests/lib.rs'] };
+  assert.deepEqual((await decide(below, { ws: '/r/rust', file: 'a/src/lib.rs', list: [{ file: 'a/src/lib.rs' }, { file: 'a/src/lib.rs' }, { file: 'a/src/other.rs' }] })).decision,
+    { kind: 'error', text: 'cargo-mutants tested no mutant for --file a/src/lib.rs but lists 2 in rust/a/src/lib.rs' }, 'a workspace below the repo');
+  assert.deepEqual((await decide(inline, { src: 'pub fn a() {}\n', list: [{ file: 'src/other.rs' }] })).decision,
+    { kind: 'unscored', text: 'cargo-mutants finds no mutant in src/lib.rs, so its own tests check the code of other files; name one with mutagate run src/lib.rs --target <file>' });
+  assert.deepEqual((await decide({ ...tested, file: 'src/checks.rs', target: 'src/checks.rs', tests: ['tests/checks.rs'] }, { src: 'use crate::a;\n\n#[test]\nfn t() {\n    a();\n}\n' })).decision,
+    { kind: 'unscored', text: 'src/checks.rs holds only test code, so it is no Target; name one with mutagate run tests/checks.rs --target <file>' });
+});
+
+test('cargoNoMutants: a list that is no JSON array is an infrastructure error that names its arguments; an error of a list call passes through unchanged', async () => {
+  const tested = { ...inline, tests: ['tests/lib.rs'], testNames: ['tests/lib.rs'] }, k = { ...inline, file: 'src/k.rs', target: 'src/k.rs', tests: ['tests/k.rs'], testNames: ['tests/k.rs'] };
+  const bad = arg => ({ kind: 'error', text: `cargo-mutants mutants ${arg} --json printed no JSON list; see the runner log`, infra: true });
+  assert.deepEqual((await decide(tested, { list: 'no list' })).decision, bad('--list'));
+  assert.deepEqual((await decide(tested, { list: '{}' })).decision, bad('--list'), 'JSON, but no array');
+  assert.deepEqual((await decide(tested, { files: 'oops' })).decision, bad('--list-files'));
+  assert.deepEqual((await decide(k, { src: 'pub const A: u32 = 1;\n', files: ['src/lib.rs'], all: 'oops' })).decision, bad('--list-files --no-config'));
+  const boom = Error('budget exceeded waiting x');
+  await assert.rejects(m.runners().cargoNoMutants(tested, { src: '', file: 'src/lib.rs', repo: '/r', ws: '/r', list: async () => { throw boom; } }), e => e === boom);
+});
+
+test('cargoNoMutants asks for a list only where D6 needs it: --list, then --list-files, then at most one --no-config list', async () => {
+  const k = { ...inline, file: 'src/k.rs', target: 'src/k.rs', tests: ['tests/k.rs'], testNames: ['tests/k.rs'] }, lib = { ...inline, tests: ['tests/calc.rs'], testNames: ['tests/calc.rs'] }, consts = 'pub const A: u32 = 1;\n';
+  const seen = async (t, o) => { const { decision, asked } = await decide(t, o); return [decision.kind, asked]; };
+  assert.deepEqual(await seen({ ...lib, tests: ['tests/lib.rs'] }, { list: [{ file: 'src/lib.rs' }] }), ['error', ['--list']], 'lists a mutant in the file');
+  assert.deepEqual(await seen({ ...k, file: 'src/checks.rs', target: 'src/checks.rs' }, { src: 'use crate::a;\n\n#[test]\nfn t() {\n    a();\n}\n' }), ['unscored', ['--list']], 'only test code');
+  assert.deepEqual(await seen(k, { src: consts, files: ['src/lib.rs'] }), ['unscored', ['--list', '--list-files', '--list-files --no-config']], 'not visited');
+  assert.deepEqual(await seen(k, { src: consts, files: ['src/lib.rs'], all: ['src/lib.rs', 'src/k.rs'] }), ['pass', ['--list', '--list-files', '--list-files --no-config']], 'excluded by config');
+  assert.deepEqual(await seen(inline, { src: 'pub fn a() {}\n' }), ['unscored', ['--list', '--list-files']], 'its own test');
+  assert.deepEqual(await seen(lib, { src: consts }), ['unscored', ['--list', '--list-files', '--list --no-config']], 'unnamed fallback');
+  assert.deepEqual(await seen({ ...lib, tests: ['tests/lib.rs'] }, { src: consts }), ['pass', ['--list', '--list-files']], 'named, no module');
+  assert.deepEqual(await seen({ ...lib, file: 'src/calc/mod.rs', target: 'src/calc/mod.rs' }, { src: 'mod ops;\n', files: ['src/lib.rs', 'src/calc/mod.rs', 'src/calc/ops.rs'] }), ['unscored', ['--list', '--list-files']], 'module directory files');
+  assert.deepEqual(await seen({ ...lib, file: 'src/api.rs', target: 'src/api.rs', tests: ['tests/api.rs'] }, { src: 'mod gen;\npub use gen::*;\n', files: ['src/lib.rs', 'src/api.rs'] }),
+    ['unscored', ['--list', '--list-files', '--list-files --no-config']], 'mod gen; with no module directory files');
 });
 
 test('G2: a module root whose Cargo.toml has no [package] is unscored before the run: cargo-mutants would test every member', { skip: !posix }, async t => {
