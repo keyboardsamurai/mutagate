@@ -510,6 +510,16 @@ await cut.then(mark, mark);`;
   assert.deepEqual([fs.existsSync(settled), fs.existsSync(started)], [false, false], 'no settle (no Result), no new tool');
 });
 
+test('Rust inputs follow local paths in the workspace and in each selected crate', t => {
+  const { c, put } = fixture(t);
+  put('Cargo.toml', '[workspace.dependencies]\nrates = { path = "rates" }');
+  put('app/Cargo.toml', '[dependencies]\nrates.workspace = true'); put('app/src/lib.rs','');
+  put('rates/Cargo.toml', "[dependencies]\nbase = { path = '../base' }"); put('rates/src/lib.rs','');
+  put('base/Cargo.toml',''); put('base/src/lib.rs','');
+  const files = inputFiles(c,{ language:'rust', file:'app/src/lib.rs' });
+  for (const f of ['rates/src/lib.rs','base/src/lib.rs']) assert.ok(files.includes(f),f);
+});
+
 test('Rust inputs: the module and the workspace manifests, Cargo.lock, .cargo config and toolchain files; no mutants.out', t => {
   const { c, put } = fixture(t);
   for (const f of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/a/Cargo.toml', 'crates/a/src/lib.rs', 'crates/a/.cargo/mutants.toml', 'crates/a/mutants.out/outcomes.json', 'crates/a/mutants.out.old/outcomes.json', 'crates/b/Cargo.toml', 'crates/b/src/lib.rs']) put(f, 'x');

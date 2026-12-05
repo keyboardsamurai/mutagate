@@ -107,9 +107,28 @@ function inputFiles(c, t) {
     const directory = path.resolve(c.repo, root);
     if (inside(c.repo, directory)) selected.add(directory);
   }
+  const ts = t.language === 'typescript', goModule = t.language === 'go';
+  const real = file => {
+    try { const p = !file.includes('\0') && inside(c.repo, file) && fs.realpathSync(file); return p && inside(c.repo, p) && !path.relative(c.repo, p).split(path.sep).includes('node_modules') && p; }
+    catch (e) { if (!unreadable.has(e.code)) throw e; }
+  };
+  const select = (dir, rel, manifest) => {
+    const p = real(path.resolve(dir, rel));
+    if (p && fs.existsSync(path.join(p, manifest))) selected.add(p);
+  };
   if (!selected.size) selected.add(c.repo);
   for (const dir of selected) {
     if (!fs.existsSync(dir)) continue;
+    if (goModule) for (const m of read(path.join(dir, 'go.mod')).matchAll(/=>\s*(?:"([^"]+)"|([^\s]+))/g)) select(dir, m[1] || m[2], 'go.mod');
+    let pkg;
+    if (ts) try { pkg = JSON.parse(read(path.join(dir, 'package.json')) || '{}'); } catch { /* incomplete package.json */ }
+    const deps = pkg ? Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies }) : [];
+    if (rust || goModule || deps.length) for (let parent = dir; inside(c.repo, parent); parent = path.dirname(parent)) {
+      if (rust) for (const m of read(path.join(parent, 'Cargo.toml')).matchAll(/\bpath\s*=\s*["']([^"']+)["']/g)) select(parent, m[1], 'Cargo.toml');
+      if (goModule) for (const m of read(path.join(parent, 'go.work')).matchAll(/^\s*(?:use\s+)?(?:"(\.{1,2}(?:\/[^"]*)?)"|(\.{1,2}(?:\/[^\s]*)?))\s*(?:\/\/.*)?$/gm)) select(parent, m[1] || m[2], 'go.mod');
+      for (const dep of deps) if (/^(?:@[^/\\]+\/)?[^/\\.][^/\\]*$/.test(dep)) select(parent, path.join('node_modules', dep), 'package.json');
+      if (parent === c.repo) break;
+    }
     for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.csproj'))) {
       for (const match of read(path.join(dir, name)).matchAll(/<ProjectReference\b[^>]*\bInclude\s*=\s*['"]([^'"]+)['"]/g)) {
         const project = path.resolve(dir, match[1].replaceAll('\\', '/'));
@@ -163,6 +182,18 @@ function inputFiles(c, t) {
       for (const name of ['gradle', 'buildSrc', '.mvn']) visit(path.join(parent, name), parent);
       if (parent === c.repo) break;
       parent = path.dirname(parent);
+    }
+  }
+  if (ts) {
+    for (const name of ['jest.config.cjs', 'jest.config.js', 'jest.config.json', 'vitest.config.ts', 'vitest.config.mts', 'vitest.config.js', 'vite.config.ts', 'vite.config.js']) {
+      const file = real(path.join(c.repo, name)); if (file && fs.statSync(file).isFile()) found.add(file);
+    }
+    const configs = new Set([...found].filter(f => /^tsconfig(?:\..+)?\.json$/.test(path.basename(f))));
+    for (const cfg of configs) for (const ext of read(cfg).matchAll(/"extends"\s*:\s*("[^"]+"|\[[^\]]*\])/g)) {
+      for (const m of ext[1].matchAll(/"(\.{1,2}\/[^"]+)"/g)) {
+        const base = path.resolve(path.dirname(cfg), m[1]), file = real(base) || real(base + '.json');
+        if (file && fs.statSync(file).isFile()) { configs.add(file); found.add(file); }
+      }
     }
   }
   for (const file of [t.file, ...(t.tests || [])].filter(Boolean)) {

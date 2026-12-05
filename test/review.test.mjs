@@ -51,6 +51,20 @@ test('data-class filtering proves the exact owner and retains user implementatio
   assert.equal(check('Outer$Generated', 'copy'), undefined);
 });
 
+test('TypeScript inputs follow local package links, parent runner config and relative tsconfig bases', t => {
+  const { c, put } = fixture(t);
+  put('app/package.json','{"dependencies":{"@acme/rates":"*"}}'); put('app/x.ts','');
+  put('rates/package.json','{}'); put('rates/index.ts','');
+  fs.mkdirSync(path.join(c.repo,'node_modules/@acme'),{recursive:true});
+  fs.symlinkSync(path.join(c.repo,'rates'),path.join(c.repo,'node_modules/@acme/rates'),'junction');
+  put('jest.config.cjs',''); put('vitest.config.ts','');
+  put('app/tsconfig.json','{"extends":["../configs/build","../configs/test.json"]}');
+  put('configs/test.json','{}'); put('configs/build.json','{"extends":"./root"}'); put('configs/root.json','{}');
+  const files = inputFiles(c,{ language:'typescript', file:'app/x.ts' });
+  for (const f of ['rates/index.ts','jest.config.cjs','vitest.config.ts','configs/build.json','configs/root.json','configs/test.json'])
+    assert.ok(files.includes(f),f);
+});
+
 test('fingerprints ignore unrelated modules and documentation but track dependencies and resources', t => {
   const { c, put } = fixture(t);
   for (const module of ['app', 'dependency', 'unrelated']) {

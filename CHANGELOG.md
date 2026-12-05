@@ -26,6 +26,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The Fingerprint now includes local Go replacements and workspace modules, Cargo path dependencies, and linked TypeScript packages in the repo. It also includes relative tsconfig bases and the root Jest or Vitest config. Before, editing one of these files could leave a stale Result current. Existing cached Results run again once after the update because the Fingerprint hashes the changed input selector.
 - Both write hooks register the test before recording the event. If the first call stops or meets a busy state lock, its twin can still register the Target. A native Copilot write starts its handler when Registration meets a busy lock.
 - Stop shows a claimed block even if the state lock is busy when it records the delivered report. Before, it could consume a block round and show only a warning.
 

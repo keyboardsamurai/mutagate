@@ -1,9 +1,7 @@
 // Each stage writes its files and then runs the CLI, unless it asks for an agent build.
 import fs from 'node:fs';
 import path from 'node:path';
-import { root } from '../../../test/scratch.mjs';
-
-export const fixtures = path.join(root, 'test/fixtures');
+import { fixtures } from './tools.mjs';
 const read = (fixture, file) => fs.readFileSync(path.join(fixtures, fixture, file), 'utf8');
 const jt = 'src/test/java/acme/UserServiceTest.java', js = 'src/main/java/acme/UserService.java';
 const ts = 'pricing.test.ts', go = 'mod/pricing/pricing_test.go', cs = 'Acme.Tests/PricingTests.cs';

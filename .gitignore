@@ -26,6 +26,7 @@ __pycache__/
 !/.claude/skills/verify-cache-lock/
 !/.claude/skills/verify-run-history/
 !/.claude/skills/verify-hook-atomicity/
+!/.claude/skills/verify-fingerprint-closure/
 /.mcp.json
 /.ignore
 
