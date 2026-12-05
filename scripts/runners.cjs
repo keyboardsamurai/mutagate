@@ -443,10 +443,11 @@ async function cargoNoMutants(t, { src, file, repo, ws, list }) {
   try {
     const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
     if (found) return { kind: 'error', text: `cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}` };
-    if (L.testCode(t.file, src)) return unscored(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${test} --target <file>`);
+    const inl = L.inline(t.file, () => src); // the answer of the rust hook inline (ADR-0026 D1)
+    if (inl.only) return unscored(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${test} --target <file>`);
     const visited = await listed('--list-files'), excluded = !visited.includes(t.file);
     if (excluded && !(await listed('--list-files', '--no-config')).includes(t.file)) return unscored(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run ${test} --target <file>`);
-    if (!excluded && (t.tests.includes(t.file) || L.ownTests(t.file, src).length)) return unscored(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`);
+    if (!excluded && (t.tests.includes(t.file) || inl.own)) return unscored(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`);
     // No test names it or chose it: a test with no choice got it by the fallback rule; a test whose choice is another file names no rule.
     const fallback = t.tests.find(x => !choices[x]), how = fallback ? `${fallback} matches it only as ${/(^|\/)src\/tests\.rs$/.test(fallback) ? 'its crate root' : 'the one source file of its crate'}` : 'no test names it or chose it with --target';
     // .cargo/mutants.toml can drop the mutants of a file that cargo-mutants still visits (exclude_re): then the text names it.
@@ -456,8 +457,8 @@ async function cargoNoMutants(t, { src, file, repo, ws, list }) {
     // except one whose file <dir>/x.rs or <dir>/x/mod.rs .cargo/mutants.toml excludes (listed only with --no-config).
     const root = /(^|\/)(?:lib|main)\.rs$/.test(t.file), home = root || /(^|\/)mod\.rs$/.test(t.file) ? path.posix.dirname(t.file) : t.file.slice(0, -3), pre = home === '.' ? '' : home + '/';
     const files = excluded ? [] : visited.filter(f => f !== t.file && f.startsWith(pre) && !(root && /^(?:(?:lib|main)\.rs$|bin\/)/.test(f.slice(pre.length)))),
-      mods = files.length || excluded ? [] : L.mods(t.file, src), dropped = mods.length ? new Set((await listed('--list-files', '--no-config')).filter(f => !visited.includes(f))) : new Set(),
-      kids = files.length ? files : mods.filter(x => !dropped.has(`${pre}${x}.rs`) && !dropped.has(`${pre}${x}/mod.rs`)).map(x => 'mod ' + x);
+      modules = files.length || excluded ? [] : inl.modules, dropped = modules.length ? new Set((await listed('--list-files', '--no-config')).filter(f => !visited.includes(f))) : new Set(),
+      kids = files.length ? files : modules.filter(x => !dropped.has(`${pre}${x}.rs`) && !dropped.has(`${pre}${x}/mod.rs`)).map(x => 'mod ' + x);
     return kids.length ? unscored(`${t.file} has no code that cargo-mutants can mutate, and its modules ${kids.slice(0, 3).join(', ')}${kids.length > 3 ? ', ...' : ''} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`) : { kind: 'pass' };
   } catch (e) { if (e?.[NO_LIST]) return { kind: 'error', text: e[NO_LIST], infra: true }; throw e; }
 }

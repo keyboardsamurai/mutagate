@@ -226,15 +226,15 @@ function resolveTargets(c, test, explicit) {
   test = slash(path.relative(c.repo, abs));
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   const src = read(abs); // a file with inline tests (profile hook inline) is its own test
-  if (!isTest(test, c.config) && !languages.ownTests(test, src).length || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
+  if (!isTestFile(c, test, src) || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
   const chosen = explicit || state(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
     read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
     message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
 
-  const own = chosen && !isTest(test, c.config) && !r.targets.some(t => t.file === test) && languages.ownTests(test, src).length && !languages.testCode(test, src) ? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
-  return { test, targets: [...r.targets, ...own.map(t => ({ ...t, own: true }))] };
+  const own = alsoOwn(c, test, src, chosen, r.targets) ? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
+  return { test, targets: r.targets, own };
 }
 const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
 function extractPaths(p) {
@@ -266,7 +266,7 @@ const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mu
 
 
 const untargeted = c => { const s = state(c), l = (s.edited || []).filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !Object.values(s.targets).some(t => t.file === f || t.tests.includes(f)) && exists(path.join(c.repo, f)) &&
-    !(languages.profile(f)?.inline && languages.testCode(f, readOrEmpty(path.join(c.repo, f)))));
+    !onlyTestCode(c, f));
   return l.length ? `mutagate: not mutation-tested, no test targets them: ${l.slice(0, 8).join(', ')}${l.length > 8 ? ` (+${l.length - 8} more)` : ''}. Write tests for them to gate them.` : ''; };
 const foreign = t => !languages.byId(t.language), gone = (c, t) => foreign(t) || !exists(path.join(c.repo, t.file)); // foreign: a stored Target whose language has no Language profile, of a newer mutagate in the same session state (ADR-0025)
 function status(c, json) {
@@ -287,42 +287,18 @@ function status(c, json) {
 }
 
 const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)) atomic(f, c.repo); };
-async function register(c, test, explicit) {
-  const r = resolveTargets(c, test, explicit);
-  const id = language(test);
-  if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
-
-  const others = s => s.warnings.filter(w => !w.startsWith(`mutagate: target unresolved for ${test}.`));
-  if (r.ambiguous) { await updateState(c, s => { s.warnings = [...others(s), r.message]; }); return r; }
-  markRepo(c);
 
 
-  const empty = new Map(explicit ? Object.entries(state(c).targets).filter(([, o]) => o.file === r.test).map(([k, o]) => [k, (x => x?.status === 'unscored' && !x.tests_deleted && (x.no_mutants || x.error?.startsWith(NO_MUTANTS)))(loadResult(c, k, o)) && o.generation]) : []);
-  await updateState(c, s => {
-    s.config = c.config;
-    s.warnings = others(s);
-    const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
-    if (explicit) for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => !t.own && targetKey(t) === k) && o.tests.length > 1 && empty.get(k) === o.generation) {
-      o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
-      if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
-    }
 
-    r.targets = r.targets.filter(t => !t.own || !s.targets[targetKey(t)] || s.targets[targetKey(t)].tests.includes(r.test));
-    for (const { own, ...t } of r.targets) {
-      const key = targetKey(t), old = s.targets[key];
-      if (own && old) continue;
-      const tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
+const inlineOf = (c, f, text) => languages.inline(f, () => text ?? readOrEmpty(path.join(c.repo, f)));
 
-        same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]) && !(rechosen && languages.byId(t.language)?.readsChoice);
-      s.targets[key] = {
-        ...old, ...t, tests, testNames,
-        secondary: old ? old.secondary && t.secondary : t.secondary, generation: (old?.generation || 0) + (same ? 0 : 1), changedAt: same ? old.changedAt : Date.now(),
-        blocks: old ?.blocks || 0, rerun_requested: inFlight(c, key)
-      };
-    }
-  });
-  return r;
-}
+const isTestFile = (c, f, text) => isTest(f, c.config) || !!inlineOf(c, f, text)?.own;
+
+const onlyTestCode = (c, f) => !!inlineOf(c, f)?.only;
+
+const testsGone = (c, f) => !isTest(f, c.config) && inlineOf(c, f)?.own === false;
+
+const canOwn = (c, f) => !isTest(f, c.config) && c.config.languages.includes(language(f)) && !!languages.profile(f).inline;
 const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
@@ -333,6 +309,60 @@ const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.s
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
+
+
+const ownWrite = (c, f) => { const x = inlineOf(c, f); return !!x?.own && testsChanged(c, f, x.ranges); };
+
+
+const alsoOwn = (c, test, src, chosen, targets) => !!chosen && !targets.some(t => t.file === test) && languages.ownTarget(test, () => src, c.config.testGlobs);
+
+const ownStays = (s, r) => r.own.filter(t => !s.targets[targetKey(t)] || s.targets[targetKey(t)].tests.includes(r.test));
+
+
+
+const unregisterSelf = (c, r) => {
+  const empty = new Map(Object.entries(state(c).targets).filter(([, o]) => o.file === r.test).map(([k, o]) => [k, (x => x?.status === 'unscored' && !x.tests_deleted && (x.no_mutants || x.error?.startsWith(NO_MUTANTS)))(loadResult(c, k, o)) && o.generation]));
+  return s => { for (const [k, o] of Object.entries(s.targets)) if (o.file === r.test && o.tests.includes(r.test) && !r.targets.some(t => targetKey(t) === k) && o.tests.length > 1 && empty.get(k) === o.generation) {
+    o.tests = o.tests.filter(x => x !== r.test); o.testNames = o.testNames.filter(x => x !== r.test);
+    if (o.tests.length) { o.generation++; o.changedAt = Date.now(); } else delete s.targets[k];
+  } };
+};
+
+
+const elsewhere = (c, t, r) => { if (!(r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS)) || !t.tests.every(x => x === t.file)) return false;
+  const ch = state(c).choices[t.file]; return !!ch && ch !== t.file && ch !== t.target && ch; };
+async function register(c, test, explicit) {
+  const r = resolveTargets(c, test, explicit);
+  const id = language(test);
+  if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
+
+  const others = s => s.warnings.filter(w => !w.startsWith(`mutagate: target unresolved for ${test}.`));
+  if (r.ambiguous) { await updateState(c, s => { s.warnings = [...others(s), r.message]; }); return r; }
+  markRepo(c);
+  const unself = explicit && unregisterSelf(c, r); // D2: reads the Results before the state lock
+  let targets;
+  await updateState(c, s => {
+    s.config = c.config;
+    s.warnings = others(s);
+    const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
+    if (unself) unself(s);
+    const own = ownStays(s, r);
+    targets = [...r.targets, ...own];
+    for (const t of targets) {
+      const key = targetKey(t), old = s.targets[key];
+      if (old && own.includes(t)) continue; // an own Target registered with the file stays as it is
+      const tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
+
+        same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]) && !(rechosen && languages.byId(t.language)?.readsChoice);
+      s.targets[key] = {
+        ...old, ...t, tests, testNames,
+        secondary: old ? old.secondary && t.secondary : t.secondary, generation: (old?.generation || 0) + (same ? 0 : 1), changedAt: same ? old.changedAt : Date.now(),
+        blocks: old ?.blocks || 0, rerun_requested: inFlight(c, key)
+      };
+    }
+  });
+  return { test: r.test, targets };
+}
 const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
@@ -459,7 +489,7 @@ async function runTarget(c, key, runner) {
         const timeout = Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000),
           opts = { cwd: c.repo, timeout, deadline: Math.min(c.deadline || Infinity, Date.now() + timeout), log };
 
-        const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && (isTest(f, c.config) || !languages.profile(f)?.inline || languages.ownTests(f, readOrEmpty(path.join(c.repo, f))).length));
+        const tests = t.tests.filter(f => exists(path.join(c.repo, f)) && !testsGone(c, f));
         if (!tests.length) throw Object.assign(Error(`its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`), { deleted: true });
         const run = runner ||
           runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
@@ -520,10 +550,8 @@ function loadResult(c, key, t, expectedFingerprint) {
 }
 
 
-
-const elsewhere = (c, t, ch = state(c).choices[t.file]) => t.tests.every(x => x === t.file) && !!ch && ch !== t.file && ch !== t.target && ch; // the choice
 function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const away = r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS) && elsewhere(c, t); // its text names the choice, with no advice
+  const away = elsewhere(c, t, r); // its text names the choice, with no advice
   const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
   return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? { ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` } : r, code, obligation, once };
@@ -643,7 +671,7 @@ async function handleHook(c, p, event, raw = p) {
     if (!paths.length) return msgs.length ? { context: joinReports(msgs, 1800) } : {};
     const src = c.args.mutate ? [] : paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(languages.watched(f)) && !languages.matches(f, 'generated') && !languages.matches(f, 'config'));
     if (src.length) await updateState(c, s => { s.edited = [...new Set([...(s.edited || []), ...src])].slice(-200); });
-    const inlined = paths.filter(f => !isTest(f, c.config) && c.config.languages.includes(language(f)) && languages.profile(f).inline); // can carry their own tests
+    const inlined = paths.filter(f => canOwn(c, f)); // can carry their own tests
     const tests = paths.filter(f => isTest(f, c.config) && named(c, f));
     if (!Object.keys(state(c).targets).length && !tests.length && !inlined.length) return {};
     const token = p.tool_use_id || hash(JSON.stringify([paths, p.tool_input]));
@@ -665,10 +693,7 @@ async function handleHook(c, p, event, raw = p) {
     let wake = false;
     const keys = [], own = [];
 
-    for (const f of inlined) {
-      const abs = path.join(c.repo, f), text = known.has(f) || seen || !exists(abs) ? '' : readOrEmpty(abs), ranges = languages.inline(f, text); // a file with only bare declarations under #[cfg(test)] holds no test
-      if (known.has(f)) keys.push(known.get(f)); else if (languages.ownTests(f, text).length && testsChanged(c, f, ranges)) own.push(f);
-    }
+    for (const f of inlined) if (known.has(f)) keys.push(known.get(f)); else if (!seen && ownWrite(c, f)) own.push(f);
     for (const file of [...tests.filter(f => language(f) && !languages.matches(f, 'support') && exists(path.join(c.repo, f))), ...own]) {
       let r;
       if (!seen) r = await register(c, file);

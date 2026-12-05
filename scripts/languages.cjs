@@ -20,7 +20,10 @@
 //   inTestProject  optional: (repo) => (file) => true when the file belongs to a test project
 //   optIn          optional: true when the default of config.languages leaves the language out; a project names it
 //   readsChoice    optional: true when the Runner reads the --target choice of a test (`named`); a new choice runs the Target again
-//   inline         optional: (source) => the 1-based line ranges [first, last] of the inline test code of a file, or []
+//   inline         optional: (source) => what the text of a file holds of inline tests (ADR-0026 D1), one answer:
+//                  { ranges: the 1-based line ranges [first, last] of its test code, or []; own: true when a range holds a test;
+//                    only: true when it has test code and no other code; modules: the names of its mod x; declarations outside
+//                    the test code }. Callers ask it only through `inline(file, read)`.
 //
 // Target resolution rules (resolve), optional; the defaults in `rules` hold for every profile that omits one:
 //   targets        (file, read) => the Target names a production file declares (default: the file itself)
@@ -41,6 +44,7 @@
 const baseName = (file) => file.slice(file.lastIndexOf('/') + 1).replace(/\.\w+$/, '');
 // The shared test stem rule of all languages: FooTest, FooSpec, FooIT, test_foo, foo_test, foo.test, foo.spec -> the name of the Target.
 const stemOf = (test) => baseName(test).replace(/(?:Integration)?(?:Tests?|Spec|IT)$/, '').replace(/^test_/, '').replace(/_test$/, '').replace(/\.(test|spec)$/, '');
+// Rust text (ADR-0026 D1): only the hook inline of the rust profile reads Rust syntax; nothing in this section is exported.
 // Rust /* */ comments nest: the index after the comment open at k in s with depth st.d, or -1 when it goes on.
 const CM = /\/\*|\*\//g, skip = (s, k, st) => { for (CM.lastIndex = k; st.d;) { const m = CM.exec(s); if (!m) return -1; st.d += m[0] === '/*' ? 1 : -1; } return CM.lastIndex; };
 // The code of a Rust line, without strings, chars and comments; a string ends at the line end at the latest, also after a
@@ -48,6 +52,50 @@ const CM = /\/\*|\*\//g, skip = (s, k, st) => { for (CM.lastIndex = k; st.d;) { 
 const TOKEN = /"(?:\\[^]|[^"\\])*(?:"|\\?$)|'(?:\\.|[^'\\])'|\/\/.*|\/\*/g, strip = (l, st) => { let out = '', k = st.d ? skip(l, 0, st) : 0, m;
   while (k >= 0) { TOKEN.lastIndex = k; m = TOKEN.exec(l); out += l.slice(k, m?.index); if (!m || m[0].startsWith('//')) break; k = m[0] === '/*' ? skip(l, TOKEN.lastIndex, (st.d = 1, st)) : TOKEN.lastIndex; }
   return out; };
+// The test code: each item under #[cfg(test)] or #[test], from the attribute to the line that closes its body, or to its
+// line that ends with ';' (mod tests;, use); a file with #![cfg(test)] above its first item is all test code.
+// ponytail: braces in strings that span lines or in raw strings miscount; then the item gives no range.
+const testRanges = (source) => {
+  const lines = source.split('\n'), ranges = [], st = {d: 0}, head = /\s+|\/\/[^\n]*|\/\*|#!\[cfg\(test\)\]|#!\[[^\]]*\]/y;
+  // One linear pass over the comments and inner attributes of the head.
+  for (let m; (m = head.exec(source));) if (m[0] === '#![cfg(test)]') return [[1, lines.length]]; else if (m[0] === '/*' && (head.lastIndex = skip(source, head.lastIndex, {d: 1})) < 0) break;
+  for (let i = 0; i < lines.length; i++) {
+    if (st.d || !/^\s*#\[(?:cfg\(test\)|test)\]/.test(lines[i])) { strip(lines[i], st); continue; }
+    let j = i, depth = 0, open = false;
+    for (; j < lines.length; j++) {
+      const code = strip(lines[j], st);
+      for (const ch of code) if (ch === '{') { depth++; open = true; } else if (ch === '}') depth--;
+      if (open ? depth <= 0 : /;\s*$/.test(code)) break;
+    }
+    if (j === lines.length) break; // no end: code below it stays code
+    ranges.push([i + 1, j + 1]);
+    i = j;
+  }
+  return ranges;
+};
+// The code of a stripped Rust line after its leading attributes (#[...], #![...], brackets counted); '' when one does not close on the line.
+const ATTR = /\s*#!?\[/y, attrs = code => { let k = 0;
+  while ((ATTR.lastIndex = k, ATTR.test(code))) { let d = 1; for (k = ATTR.lastIndex; d && k < code.length; k++) d += code[k] === '[' ? 1 : code[k] === ']' ? -1 : 0; if (d) return ''; }
+  return code.slice(k); };
+// True when the ranges (sorted) hold all code of the source: each other line is blank, a comment, attributes with nothing after them, or in a use declaration.
+const USE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/, testOnly = (source, ranges) => { let use = false, r = 0; const st = {d: 0}; // in a use declaration, to the first ';' outside a comment
+  return source.split('\n').every((l, i) => { let code = strip(l, st), end;
+    if (use || USE.test(code)) { while ((end = code.indexOf(';')) >= 0 && USE.test(code = code.slice(end + 1))); use = end < 0; if (use || !code.trim()) return true; } // code after the last use is code
+    while (ranges[r]?.[1] <= i) r++;
+    return ranges[r]?.[0] <= i + 1 || !attrs(code).trim(); }); };
+// True when a range holds a test: not only a bare mod x; or use declaration under #[cfg(test)] (test code with no test).
+const BARE = /^(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+\w+|use\s[^;]*);$/, ownIn = (source, ranges) => { const lines = source.split('\n');
+  return ranges.some(([a, b]) => !BARE.test(lines.slice(a - 1, b).join('\n').replace(/\/\/.*|#!?\[[^[\]]*\]/g, '').trim())); };
+// The modules that a Rust file declares outside its test code: mod x; with or without pub and attributes (#[path] too), not an inline mod x { }.
+// A raw identifier (mod r#type;) gives type. A declaration over more lines: the open end of a line (mod, mod x) goes on with the next line that is not blank.
+const MOD = /\bmod\s+(?:r#)?(\w+)\s*;/g, OPEN = /\bmod(?:\s+(?:r#)?\w+)?\s*$/, modsOf = (source, ranges) => { const st = {d: 0}, out = []; let r = 0, open = '';
+  source.split('\n').forEach((l, i) => { const code = strip(l, st); while (ranges[r]?.[1] <= i) r++; if (ranges[r]?.[0] <= i + 1) return void (open = ''); if (!code.trim()) return;
+    const text = open + ' ' + code; for (const m of text.matchAll(MOD)) out.push(m[1]); open = OPEN.exec(text)?.[0].replace(/\s+/g, ' ') ?? ''; });
+  return out; };
+// The answer of the rust hook inline: ranges at once; own, only and modules when a caller first reads them, then kept.
+const rustInline = (source) => { const ranges = testRanges(source); let own, only, modules;
+  return { ranges, get own() { return own ??= ownIn(source, ranges); }, get only() { return only ??= ranges.length > 0 && testOnly(source, ranges); },
+    get modules() { return modules ??= modsOf(source, ranges); } }; };
 // The package of a JVM (or Go) source; '' when it has none. runners.cjs gets it through the engine. The indent is white space of one line:
 // \s after ^ with the m flag crosses line ends, and blank lines then cost quadratic time (the same in importsOf and goTests).
 const pkg = (source) => source.match(/^[^\S\r\n\u2028\u2029]*package\s+([\w.]+)/m)?.[1] || '';
@@ -135,27 +183,7 @@ const PROFILES = {
     support: /(^|\/)tests\/common\/.*\.rs$/,
     optIn: true,
     readsChoice: true, // 0 mutants is no pass for a Target that the test does not name (ADR-0026 D6)
-    // The test code: each item under #[cfg(test)] or #[test], from the attribute to the line that closes its body, or to its
-    // line that ends with ';' (mod tests;, use); a file with #![cfg(test)] above its first item is all test code.
-    // ponytail: braces in strings that span lines or in raw strings miscount; then the item gives no range.
-    inline: (source) => {
-      const lines = source.split('\n'), ranges = [], st = {d: 0}, head = /\s+|\/\/[^\n]*|\/\*|#!\[cfg\(test\)\]|#!\[[^\]]*\]/y;
-      // One linear pass over the comments and inner attributes of the head.
-      for (let m; (m = head.exec(source));) if (m[0] === '#![cfg(test)]') return [[1, lines.length]]; else if (m[0] === '/*' && (head.lastIndex = skip(source, head.lastIndex, {d: 1})) < 0) break;
-      for (let i = 0; i < lines.length; i++) {
-        if (st.d || !/^\s*#\[(?:cfg\(test\)|test)\]/.test(lines[i])) { strip(lines[i], st); continue; }
-        let j = i, depth = 0, open = false;
-        for (; j < lines.length; j++) {
-          const code = strip(lines[j], st);
-          for (const ch of code) if (ch === '{') { depth++; open = true; } else if (ch === '}') depth--;
-          if (open ? depth <= 0 : /;\s*$/.test(code)) break;
-        }
-        if (j === lines.length) break; // no end: code below it stays code
-        ranges.push([i + 1, j + 1]);
-        i = j;
-      }
-      return ranges;
-    },
+    inline: rustInline, // the inline tests (ADR-0026 D1): the Rust text section above
     main: (file, mainRoots) => /(^|\/)src\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
     // src/calc/tests.rs -> calc; src/tests.rs -> src/lib.rs or src/main.rs: the one that exists, else that declares mod tests;
     stem: (test, files = [], read) => { const at = s => test.replace(/tests\.rs$/, s + '.rs'), root = ['lib', 'main'].filter(s => files.includes(at(s)));
@@ -182,29 +210,9 @@ const profile = (file) => PROFILES[language(file)];
 const byId = (id) => Object.hasOwn(PROFILES, id) ? PROFILES[id] : undefined;
 // True when the profile of the file has the pattern `field` (support, config, generated) and it matches the file.
 const matches = (file, field) => !!profile(file)?.[field]?.test(file);
-// The line ranges of the test code in a file (the profile hook `inline`), or [].
-const inline = (file, source) => profile(file)?.inline?.(source) ?? [];
-// The code of a stripped Rust line after its leading attributes (#[...], #![...], brackets counted); '' when one does not close on the line.
-const ATTR = /\s*#!?\[/y, attrs = code => { let k = 0;
-  while ((ATTR.lastIndex = k, ATTR.test(code))) { let d = 1; for (k = ATTR.lastIndex; d && k < code.length; k++) d += code[k] === '[' ? 1 : code[k] === ']' ? -1 : 0; if (d) return ''; }
-  return code.slice(k); };
-// True when the ranges (sorted) hold all code of the source: each other line is blank, a comment, attributes with nothing after them, or in a use declaration.
-const USE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/, testOnly = (source, ranges) => { let use = false, r = 0; const st = {d: 0}; // in a use declaration, to the first ';' outside a comment
-  return source.split('\n').every((l, i) => { let code = strip(l, st), end;
-    if (use || USE.test(code)) { while ((end = code.indexOf(';')) >= 0 && USE.test(code = code.slice(end + 1))); use = end < 0; if (use || !code.trim()) return true; } // code after the last use is code
-    while (ranges[r]?.[1] <= i) r++;
-    return ranges[r]?.[0] <= i + 1 || !attrs(code).trim(); }); };
-// True when the file has inline tests and no other code.
-const testCode = (file, source) => { const r = inline(file, source); return r.length > 0 && testOnly(source, r); };
-// The inline ranges that make a file its own test: not a bare mod x; or use under #[cfg(test)] (test code with no test).
-const ownTests = (file, source) => { const lines = source.split('\n');
-  return inline(file, source).filter(([a, b]) => !/^(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+\w+|use\s[^;]*);$/.test(lines.slice(a - 1, b).join('\n').replace(/\/\/.*|#!?\[[^[\]]*\]/g, '').trim())); };
-// The modules that a Rust file declares outside its test code: mod x; with or without pub and attributes (#[path] too), not an inline mod x { }.
-// A raw identifier (mod r#type;) gives type. A declaration over more lines: the open end of a line (mod, mod x) goes on with the next line that is not blank.
-const MOD = /\bmod\s+(?:r#)?(\w+)\s*;/g, OPEN = /\bmod(?:\s+(?:r#)?\w+)?\s*$/, mods = (file, source) => { const ranges = inline(file, source), st = {d: 0}, out = []; let r = 0, open = '';
-  source.split('\n').forEach((l, i) => { const code = strip(l, st); while (ranges[r]?.[1] <= i) r++; if (ranges[r]?.[0] <= i + 1) return void (open = ''); if (!code.trim()) return;
-    const text = open + ' ' + code; for (const m of text.matchAll(MOD)) out.push(m[1]); open = OPEN.exec(text)?.[0].replace(/\s+/g, ' ') ?? ''; });
-  return out; };
+// The inline tests of a file (ADR-0026 D1): the answer of its profile hook inline ({ ranges, own, only, modules }), or null when the profile
+// has no hook (also for a file with no language). read(file) gives the text ('' when unreadable); it runs only for a profile with the hook.
+const inline = (file, read) => { const hook = profile(file)?.inline; return hook ? hook(read(file)) : null; };
 // True when the test matches the Target by name (the stem, prefix or guess rule of resolve): not as the lone source file of its
 // package (packageScoped), and not by a stem that reads other files (src/tests.rs -> the crate root).
 const named = (test, target) => { const r = { ...rules, ...profile(test) }, stem = r.stem(test, [], () => ''), name = r.name(target);
@@ -216,6 +224,8 @@ const TESTS = [...new Set(all.flatMap(p => p.tests))];
 let glob;
 // True when the repo-relative path matches the test globs (config.testGlobs, else the default globs of all profiles).
 const isTest = (file, testGlobs = []) => (testGlobs.length ? testGlobs : TESTS).some(g => (glob ??= require('./glob.cjs').glob)(g).test(file));
+// True when a file is its own Target (ADR-0026 D1): no test-glob path, tests of its own (inline own) and code beside them (not only).
+const ownTarget = (file, read, testGlobs = []) => { if (isTest(file, testGlobs)) return false; const x = inline(file, read); return !!x?.own && !x.only; };
 
 const modules = [...new Set(all.filter(p => !p.optIn).flatMap(p => p.module ?? []))], suffixes = all.flatMap(p => p.moduleSuffix ?? []);
 // True when dir is a module root for a file of language id: it holds a build file of a profile that is not opt-in or of
@@ -257,7 +267,7 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   const { testGlobs = [], mainRoots = [] } = config;
   // Candidates: production files of the same Runner, never generated (never a test project file as the target).
   // A file with only inline test code (src/foo_test.rs) is no Target and no candidate.
-  const own = !isTest(test, testGlobs) && ownTests(test, src).length > 0 && !testCode(test, src), stem = r.stem(test, files, read);
+  const own = ownTarget(test, () => src, testGlobs), stem = r.stem(test, files, read);
   // The module of a candidate: the nearest directory above it with a `module` file of the profile in the file list.
   const roots = r.local === 'module' && new Set(files.filter(f => p.module.includes(posix.basename(f))).map(f => posix.dirname(f))),
     inModule = x => { let d = x.file; do d = posix.dirname(d); while (d !== '.' && !roots.has(d)); return (d === '.' ? '' : d) === module; };
@@ -265,9 +275,9 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   const readable = x => r.local !== 'module' || inModule(x) || x.file === chosen || x.target === chosen;
   const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f))
     .flatMap(file => r.targets(file, read).map(target => ({ file, target }))).filter(x => r.main(x.file, mainRoots));
-  // testCode reads a file: once, only when a step needs it, and for local 'module' only in the module of the test or chosen.
-  const code = new Map(), ok = x => x.file === test ? own : !profile(x.file).inline || !readable(x) ||
-    (code.has(x.file) ? code.get(x.file) : code.set(x.file, !testCode(x.file, read(x.file))).get(x.file));
+  // The test-code check (inline only) reads a file: once, only when a step needs it, and for local 'module' only in the module of the test or chosen.
+  const code = new Map(), ok = x => x.file === test ? own : !readable(x) ||
+    (code.has(x.file) ? code.get(x.file) : code.set(x.file, !inline(x.file, read)?.only).get(x.file));
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length === n) break; if (ok(x)) out.push(x); } return out; };
   const alongside = x => posix.dirname(x.file) === dir,
     near = x => pkg(read(x.file)) === pkg(src) && (!module || x.file.startsWith(module + '/')),
@@ -301,11 +311,7 @@ module.exports = {
   byId,
   matches,
   inline,
-  strip,
-  testOnly,
-  testCode,
-  ownTests,
-  mods,
+  ownTarget,
   named,
   DEFAULT_LANGUAGES,
   isTest,

@@ -133,7 +133,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   keep hook latency low. Per helper: what it owns, its symbols, its ADR.
   `languages.cjs`, loaded on every call (no I/O, no `require` at load): one
   Language profile per language and the disk-free Target resolution (`PROFILES`,
-  `language`, `watched`, `profile`, `byId`, `matches`, `inline`, `isTest`, `resolve`,
+  `language`, `watched`, `profile`, `byId`, `matches`, `inline`, `ownTarget`, `isTest`, `resolve`,
   `pkg`, `RUNNER`, `DETECT`, `DEFAULT_LANGUAGES`, `isModule`; ADR-0025, ADR-0026). `inputs.cjs`: the repo file list
   and project inputs for detect, resolution and fingerprints (`files`,
   `inputFiles`, `dirEntries`, `read`, `fileDigest`, `stamp`; ADR-0016).
