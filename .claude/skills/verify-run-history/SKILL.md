@@ -39,7 +39,7 @@ Measured on macOS with the fixture dependencies installed and other checks runni
 | Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 152.8 s |
 | Anchors | 12 citations | All resolve | <1 s |
 
-## Coverage at sync commit `448dd9a`
+## Coverage at sync commit `1ebbb70`
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.
@@ -100,7 +100,7 @@ Repair would require forcing recompilation in the agent's build directory or iso
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.
 - Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Neither has a row here.
 - See Known gaps for Maven source mtime restoration and compiled bytes restored with their stamp.
-- A byte stamp read failure forces a compile. A write stamp read failure discards the attempt; a second failure gives an infrastructure error. Linked directories remain ineligible for compile reuse, but the write stamp follows them with cycle detection.
+- A byte stamp read failure forces a compile. A write stamp read failure discards the attempt; a second failure gives an infrastructure error. Linked directories remain ineligible for compile reuse, but the write stamp follows them with cycle detection. A link to nothing counts by its own stat key.
 - The matrix excludes gremlins and Kotlin. Kotlin shares the PIT runner.
 - The check assumes content-correct host tool caches. It covers sequential edits and one concurrent replacement of a project JAR.
 - Files outside the Fingerprint input set belong to fingerprint-closure verification.
