@@ -16,6 +16,9 @@ export function intercept(c, fault, spawned, noBaseLinks = false) {
   const { writeFileSync, appendFileSync, openSync, closeSync, renameSync, linkSync, rmSync } = fs;
   const commits = [], locks = [], handles = new Map();
   let killed = fault?.kind === 'kill' && fault.n === 0, hit = killed, linkCount = 0;
+  // The exhaustive sweep uses ordinals. A named replay selects the first matching boundary.
+  const at = (kind, points) => !hit && fault?.kind === kind &&
+    (fault.n === undefined ? points.at(-1) === fault.label : points.length === fault.n);
   const baseFile = path.join(c.data, 'base', c.session + '.json');
   const baseTemp = file => typeof file === 'string' && file.startsWith(baseFile + '.') && /^\d+\.[a-f0-9]{8}$/.test(file.slice(baseFile.length + 1));
   function checkAlive() { if (killed) throw Error('hook cut'); }
@@ -33,7 +36,7 @@ export function intercept(c, fault, spawned, noBaseLinks = false) {
   function committed(file, point = name(file)) {
     if (!point) return;
     commits.push(point);
-    if (fault?.kind === 'kill' && commits.length === fault.n) { killed = hit = true; checkAlive(); }
+    if (at('kill',commits)) { killed = hit = true; checkAlive(); }
   }
   fs.openSync = (file, ...args) => { const fd = openSync(file, ...args); handles.set(fd,file); return fd; };
   fs.closeSync = fd => { handles.delete(fd); return closeSync(fd); };
@@ -42,7 +45,7 @@ export function intercept(c, fault, spawned, noBaseLinks = false) {
     const dest = handles.get(file) ?? file;
     if (String(dest).startsWith(c.stateFile + '.lock.')) {
       locks.push(label());
-      if (fault?.kind === 'busy' && locks.length === fault.n) { hit = true; throw Error('session state busy'); }
+      if (at('busy',locks)) { hit = true; throw Error('session state busy'); }
     }
     writeFileSync(file, ...args);
     committed(dest);

@@ -55,6 +55,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Known limitations
 
+- A write hook that dies or meets a busy lock can lose a Registration. The next root Stop or `check` can recover an eligible changed test with a Session base from SessionStart. Without an early base, use `mutagate run <test> --sync`.
 - A file can still change after the gate’s final check and before the harness receives its answer.
 
 ## [0.9.5] - 2026-11-15

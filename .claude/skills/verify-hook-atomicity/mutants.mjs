@@ -1,3 +1,4 @@
+import { recoveryAssertion, registrationRows, rootRecovers } from './registration.mjs';
 const reached = '    if (r) await reached(c, key, r, sent && text, !hook);';
 export const mutants = [
   // The shipped pre-fix B3 order and missing native busy recovery are now explicit gap witnesses (formerly M1, M3).
@@ -15,4 +16,6 @@ export const mutants = [
   {id:'M9',name:'worker-clear',why:'found mark was not cleared',edits:[['delete t.found','void t.found']]},
   {id:'M10',name:'copilot-register',why:'found mark was not cleared',edits:[['found: found || undefined','found: found || old?.found']]},
   {id:'M11',name:'base-timeout',why:'Stop recorded a Session base after the timeout marker',edits:[['if (exists(baseOff(c))) return null;','']]},
+  {id:'M12',names:registrationRows.filter(rootRecovers).map(row=>row.name),why:recoveryAssertion,
+    edits:[['more = await discover(c)','more = []']]},
 ];
