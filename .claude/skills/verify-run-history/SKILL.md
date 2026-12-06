@@ -39,7 +39,9 @@ Measured on macOS with the fixture dependencies installed and other checks runni
 | Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 89.5 s |
 | Anchors | 12 citations | All resolve | <1 s |
 
-## Coverage at sync commit `99d8272`
+## Coverage at sync commit `3f01b1e`
+
+This sync changes only directory identity in the PIT write walk: BigInt stats keep large Windows inode IDs distinct, including link targets. The native and large-ID depth tests require the bound constant. The affected linked-directory and build-output-race rows hold (2 rows, 0 skipped, 20.3 s); M7 and M9 are caught (2 rows, 0 skipped, 14.0 s). The full baseline above is from the prior sync.
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.

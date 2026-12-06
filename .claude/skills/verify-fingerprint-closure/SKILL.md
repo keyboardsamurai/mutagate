@@ -43,7 +43,9 @@ An unexpected difference, missing Result or surviving mutant exits 1. Inspect th
 | Mutants | 9 single-file witnesses across all 6 mutants | 0 | 62.6 s |
 | Anchors | 9 resolve | 0 | <1 s |
 
-## Coverage at sync commit `99d8272`
+## Coverage at sync commit `3f01b1e`
+
+This sync changes only directory identity in the PIT write walk; input selection is unchanged. The Maven and Gradle multi-module controls match (2 rows with no file to blank, 0 skipped, 9.8 s). The full baseline and input-selection mutant witnesses above are from the prior sync.
 
 | Row | File whose bytes changed the pre-fix outcome | Mutant required to open the row |
 | --- | --- | --- |
