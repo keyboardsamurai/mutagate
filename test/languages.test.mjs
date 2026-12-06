@@ -231,6 +231,69 @@ test('resolve: a JVM test targets the class of its stem, and an imported class o
   assert.deepEqual(resolve(app, 'src/test/java/acme/FooTest.java', {config: {testGlobs: [], mainRoots: ['app']}}).targets.map(x => x.target), ['acme.Foo']);
 });
 
+// #82: the JVM class scan reads only top-level declarations outside comments and string literals.
+test('resolve: a JVM Target is a top-level class; a class word in a comment or a string and a nested class are no Target', () => {
+  const at = (files, test) => resolve(Object.fromEntries([...Object.entries(files).map(([f, s]) => ['src/main/java/a/' + f, 'package a;\r\n' + s]),
+    ['src/test/java/a/' + test + '.java', `package a;\nclass ${test} {}`]]), 'src/test/java/a/' + test + '.java');
+  const target = r => r.targets?.map(x => x.target) ?? r;
+  assert.deepEqual(target(at({'Foo.java': 'class Foo {}', 'Bar.java': '// Bar calls the class Foo\nclass Bar {}'}, 'FooTest')), ['a.Foo']);
+  assert.deepEqual(target(at({'Foo.java': 'class Foo {}', 'Bar.java': 'class Bar { String s = "class Foo"; char c = \'{\'; }'}, 'FooTest')), ['a.Foo']);
+  assert.deepEqual(at({'Bar.java': '/** This class handles input. An object that parses. */\nclass Bar {}'}, 'ParserTest'), {candidates: ['a.Bar']});
+  // a nested class gives no Target: the Target of its outer class covers it (pitTargets adds a.Order$*)
+  const order = {'Order.java': 'public class Order {\r\n  public static class Builder {\r\n    interface Step {}\r\n  }\r\n}\r\nclass Line {}\r\n'};
+  assert.deepEqual(at(order, 'BuilderTest'), {candidates: ['a.Order', 'a.Line']});
+  assert.deepEqual(target(at(order, 'OrderTest')), ['a.Order']);
+  assert.deepEqual(target(at(order, 'OrderBuilderTest')), ['a.Order']);
+  // a file with only nested declarations at the top of its body falls back to its base name; an enum is no declaration of the scan
+  assert.deepEqual(target(at({'Color.java': 'public enum Color { RED; static class Helper {} }'}, 'ColorTest')), ['a.Color']);
+  // Kotlin: nested /* */ comments, a raw string, a char literal, a companion object and a nested data class
+  const kt = {'src/main/kotlin/a/Shop.kt': 'package a\n/* outer /* class Ghost */ still a comment class Ghost2 */\nclass Shop {\n  val s = """\nclass Raw {\n"""\n  val c = \'}\'\n  companion object Factory\n  data class Item(val n: Int)\n}\nobject Registry\n',
+    'src/test/kotlin/a/ItemTest.kt': 'package a\nclass ItemTest'};
+  assert.deepEqual(resolve(kt, 'src/test/kotlin/a/ItemTest.kt'), {candidates: ['a.Shop', 'a.Registry']});
+});
+
+// #82 review: no literal or comment hides the declarations after it.
+test('resolve: the JVM class scan reads a text block escape, a raw string end, a `name`, and a literal or a // comment ends at a CR or LF', () => {
+  const at = (file, source) => { const test = file.replace('/main/', '/test/').replace(/\/\w+(\.\w+)$/, '/BarTest$1'), r = resolve({[file]: source, [test]: 'package a\nclass BarTest'}, test); return r.targets?.map(x => x.target) ?? r; };
+  // Java: \""" is text in a text block. Kotlin: a raw string has no escapes, and its end is the last 3 quotes of a run.
+  assert.deepEqual(at('src/main/java/a/S.java', 'package a;\nclass S {\n  String s = """\n    a \\""" class Ghost { """;\n}\nclass Bar {}\n'), ['a.Bar']);
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nval s = """say "hi""""\nclass Bar\n'), ['a.Bar']);
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nval p = """C:\\dir\\"""\nclass Bar\nval q = """x"""\n'), ['a.Bar']);
+  // a ' in a Kotlin `name`; a template with a string in it: the " after it ends at the line end
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nclass Foo {\n  fun `it\'s ok`() {}\n}\nclass Bar\n'), ['a.Bar']);
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nval s = "${"\\""}"\nclass Bar\nval t = "x"\n'), ['a.Bar']);
+  // CR line ends
+  assert.deepEqual(at('src/main/java/a/S.java', 'package a;\r// note\rclass Foo {}\rclass Bar {}\r'), ['a.Bar']);
+});
+
+// #82 final review: a Java /* comment ends at the first */ (only Kotlin comments nest), and Foo::class is no declaration.
+test('resolve: a /* in a Java comment does not nest, a Kotlin one does; a Kotlin Foo::class before class Foo gives a.Foo', () => {
+  const at = (file, source, name) => { const test = file.replace('/main/', '/test/').replace(/\/\w+(\.\w+)$/, `/${name}Test$1`), r = resolve({[file]: source, [test]: `package a\nclass ${name}Test`}, test); return r.targets?.map(x => x.target) ?? r; };
+  // JDK java/io/FilePermission.java: a "/*" in the Javadoc of a class hid the class after it
+  const perm = 'package a;\npublic final class FilePermission {\n  /**\n   * "/*" names all files of a directory.\n   */\n  int mask;\n}\nfinal class FilePermissionCollection {}\n';
+  assert.deepEqual(at('src/main/java/a/FilePermission.java', perm, 'FilePermissionCollection'), ['a.FilePermissionCollection']);
+  assert.deepEqual(at('src/main/java/a/Api.java', 'package a;\ninterface Mapper { }\n/** Maps /api/* */\npublic class ApiServlet {}\n', 'ApiServlet'), ['a.ApiServlet']);
+  // the same text in Kotlin: the comment nests and goes on to the end of the file, so the scan finds Mapper only
+  assert.deepEqual(at('src/main/kotlin/a/Api.kt', 'package a\ninterface Mapper\n/** Maps /api/* */\nclass ApiServlet\n', 'ApiServlet'), {candidates: ['a.Mapper']});
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\n/* a /* class Ghost */ class Ghost2 */\nclass Bar\n', 'Bar'), ['a.Bar']);
+  assert.deepEqual(at('src/main/kotlin/a/S.kt', 'package a\nval k = Foo::class\nclass Foo\n', 'Foo'), ['a.Foo']);
+  assert.deepEqual(at('src/main/java/a/S.java', 'package a;\nclass S { Object k = Foo.class\n; }\nclass Foo {}\n', 'Foo'), ['a.Foo']);
+});
+
+// Hook latency: a test edit strips (kotlinCode) only the JVM files that can give a Target of the test, not each JVM file of the repo.
+test('resolve: the JVM class scan strips the files of the package of the test and the files with a wanted name, not the others', () => {
+  const repo = n => { const r = {'src/main/java/a/Foo.java': 'package a;\nclass Foo {}', 'src/main/java/a/Help.java': 'package a;\nclass Help {}',
+    'src/main/java/b/Bar.java': 'package b;\nclass Bar {}', 'src/main/java/c/FooImpl.java': '/* class Foo */ package c;\nclass FooImpl {}',
+    'src/test/java/a/FooTest.java': 'package a;\nimport b.Bar;\nclass FooTest {}'};
+    for (let i = 0; i < n; i++) r[`src/main/java/p${i}/C${i}.java`] = `package p${i};\nimport a.Foo;\n/** The class C${i} calls a Foo. */\npublic class C${i} { String s = "a Foo"; Foo foo; }\n`;
+    return r; };
+  const strips = n => { const real = kotlin.kotlinCode; let calls = 0; kotlin.kotlinCode = (...a) => (calls++, real(...a));
+    try { const r = resolve(repo(n), 'src/test/java/a/FooTest.java'); return [calls, r.targets.map(x => x.target)]; } finally { kotlin.kotlinCode = real; } };
+  // a.Foo and a.Help (package a), b.Bar (import) and c.FooImpl (guess); 0 and 500 other files strip the same 4
+  assert.deepEqual(strips(0), [4, ['a.Foo', 'b.Bar']]);
+  assert.deepEqual(strips(500), strips(0));
+});
+
 test('resolve: a Python test targets the module of its stem; a dotted import names a Secondary target', () => {
   const repo = {'matrix/api.py': '', 'matrix/core.py': '', 'matrix/__init__.py': '', 'tests/test_api.py': 'from matrix.api import get\nimport matrix.core\n'};
   const r = resolve(repo, 'tests/test_api.py');
@@ -247,6 +310,29 @@ test('resolve: a Go test targets the lone source file of its package and has no 
   const repo = {'mod/go.mod': '', 'mod/only.go': 'package foo', 'mod/zz_generated.go': 'package foo', 'lib/other.go': '', 'mod/thing_test.go': "package foo\n// from 'lib/other.go' would name a Secondary target in another language"};
   assert.deepEqual(resolve(repo, 'mod/thing_test.go', {module: 'mod'}).targets, [
     {file: 'mod/only.go', target: 'mod/only.go', language: 'go', module: 'mod', tests: ['mod/thing_test.go'], testNames: ['mod/thing_test.go'], secondary: false}]);
+});
+
+// #83: gomutants runs only the tests of the package of the Target, so a Go name match in another directory is no Target.
+test('resolve: a Go test resolves only to a file of its own directory: a name match in another package is dropped', () => {
+  const go = (repo, test) => { const r = resolve({'go.mod': '', ...repo}, test); return r.targets?.map(x => x.file) ?? r; };
+  // a prefix match (matrix_api -> matrix.go) and an exact match (service -> service.go) in another package: the lone file of the package
+  assert.deepEqual(go({'cmd/matrixd/main.go': 'package main', 'internal/matrix/matrix.go': 'package matrix', 'cmd/matrixd/matrix_api_test.go': 'package main'}, 'cmd/matrixd/matrix_api_test.go'), ['cmd/matrixd/main.go']);
+  assert.deepEqual(go({'cmd/x/main.go': 'package main', 'internal/matrix/service.go': 'package matrix', 'cmd/x/service_test.go': 'package main'}, 'cmd/x/service_test.go'), ['cmd/x/main.go']);
+  // a match in the same directory still wins, also a prefix match over an exact match in another directory
+  assert.deepEqual(go({'cmd/x/main.go': 'package main', 'cmd/x/service.go': 'package main', 'internal/matrix/service.go': 'package matrix', 'cmd/x/service_test.go': 'package main'}, 'cmd/x/service_test.go'), ['cmd/x/service.go']);
+  assert.deepEqual(go({'cmd/x/main.go': 'package main', 'cmd/x/service.go': 'package main', 'internal/api/service_api.go': 'package api', 'cmd/x/service_api_test.go': 'package main'}, 'cmd/x/service_api_test.go'), ['cmd/x/service.go']);
+  // a prefix match of the same package name in another directory does not count either
+  assert.deepEqual(go({'cmd/a/main.go': 'package main', 'cmd/a/util.go': 'package main', 'cmd/b/service.go': 'package main', 'cmd/a/service_api_test.go': 'package main'}, 'cmd/a/service_api_test.go'), {candidates: ['cmd/a/main.go', 'cmd/a/util.go']});
+  // ADR-0010: a test with several source files and no name match in its package stays unresolved, also with a match elsewhere
+  assert.deepEqual(go({'internal/api/controller.go': 'package api', 'internal/api/page.go': 'package api', 'internal/api/api_test.go': 'package api'}, 'internal/api/api_test.go'), {candidates: ['internal/api/controller.go', 'internal/api/page.go']});
+  assert.deepEqual(go({'internal/api/controller.go': 'package api', 'internal/api/page.go': 'package api', 'cmd/api/api.go': 'package main', 'internal/api/api_test.go': 'package api'}, 'internal/api/api_test.go'), {candidates: ['internal/api/controller.go', 'internal/api/page.go']});
+  // --target takes a file of the directory, never one in another directory: gomutants does not run the test there (inPackage)
+  const x = {'go.mod': '', 'cmd/x/main.go': '', 'cmd/x/util.go': '', 'internal/matrix/service.go': '', 'cmd/x/service_test.go': ''};
+  assert.deepEqual(resolve(x, 'cmd/x/service_test.go', {chosen: 'cmd/x/util.go'}).targets.map(x => x.file), ['cmd/x/util.go']);
+  assert.deepEqual(resolve(x, 'cmd/x/service_test.go', {chosen: 'internal/matrix/service.go'}), {unmatched: true, inPackage: true});
+  assert.deepEqual(resolve(x, 'cmd/x/service_test.go', {chosen: 'cmd/x/none.go'}), {unmatched: true});
+  // no source file in the directory: no candidate, and no --target can help
+  assert.deepEqual(resolve({'go.mod': '', 'internal/matrix/service.go': '', 'cmd/x/service_test.go': ''}, 'cmd/x/service_test.go'), {candidates: [], inPackage: true});
 });
 
 test('resolve: an unresolved C# test lists the production files of every project; exclude drops test project files', () => {
@@ -535,6 +621,12 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     // mod x; over more lines: the open end of a line goes on with the next line that is not blank
     'mod lines': rep('pub mod\n'), 'mod r# lines': rep('mod r#\n'), 'mod and name lines': rep('mod\n    a\n'), 'mod, blank lines, then a name': 'mod' + rep('\n', N - 10) + '\n  a;\n',
     'mod and a long name, then lines': 'mod ' + 'a'.repeat(N / 2) + rep('\n  b', N / 2), 'mod and spaces, then lines of words': 'mod' + ' '.repeat(N / 2) + rep('\nmod a', N / 2),
+    // the JVM class scan: declarations, braces, raw strings and class literals
+    'class lines': rep('class A {\n'), 'class and spaces lines': rep('class' + ' '.repeat(200) + '\n'), 'class literal lines': rep('A.class x\n'), 'triple quotes': rep('"""'), 'unterminated """': '"""' + rep('a'),
+    // literals and comments that end at a line end, text block escapes, quote runs and Kotlin `names`
+    '""" and escapes': '"""' + rep('\\"'), 'quote run lines': rep('""""\n'), 'open literal lines': rep('"a\\\n\'b\n'), '// lines': rep('// a\n'), 'backtick lines': rep('fun `a\'\n'), 'backticks': rep('`'),
+    // a Java /* in a comment, a keyword before a comment, ::class
+    '/* in /** lines': '/**' + rep(' /* a\n'), 'class /* lines': rep('class /*\n'), '::class lines': rep('A::class\n'),
     // patch headers with no path after the colon (#81)
     'patch headers and spaces': rep('*** Add File:' + ' '.repeat(100) + '\n'), 'a patch header, then spaces': '*** Update File:' + ' '.repeat(N), 'patch header runs': rep('*** Move to:'), 'patch headers and tabs': rep('*** Delete File:\t\n')
   };
@@ -548,7 +640,10 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
     rustPublic: s => { const l = s.split('\n'); return outcome.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
     cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage,
     // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
-    pkg: languages.pkg, importsOf: languages.importsOf, goTests,
+    pkg: languages.pkg, importsOf: languages.importsOf, goTests, 'JVM targets': s => languages.PROFILES.java.targets('src/main/java/a/A.java', () => s),
+    'Kotlin targets': s => languages.PROFILES.kotlin.targets('src/main/kotlin/a/A.kt', () => s),
+    // the raw name scan of resolve that skips a file with no wanted name (a want that takes no name scans all names)
+    'JVM targets, no wanted name': s => languages.PROFILES.java.targets('src/main/java/a/A.java', () => s, () => false),
     // the package clause of the Kotlin filter
     facadeClass: s => kotlin.facadeClass('A.kt', s), dataClassRule: s => kotlin.dataClassRule({file: 'A.kt', method: 'equals', class: 'a.B'}, s),
     continuationRule: s => kotlin.continuationRule({file: 'A.kt', method: 'invokeSuspend', class: 'a.B$c$1', line: 0}, s),
@@ -626,7 +721,8 @@ test('resolve: a Rust name match in another crate is dropped: the test is unreso
   assert.deepEqual(resolve(ws, 'crates/itests/tests/calc_edges.rs', at), {candidates: ['crates/itests/src/lib.rs']}, 'by prefix');
   assert.deepEqual(resolve({...ws, 'crates/itests/src/calc.rs': ''}, 'crates/itests/tests/calc.rs', at).targets.map(x => x.file), ['crates/itests/src/calc.rs']);
   assert.deepEqual(resolve(ws, 'crates/itests/tests/calc.rs', {...at, chosen: 'crates/core/src/calc.rs'}).targets.map(x => [x.file, x.module]), [['crates/core/src/calc.rs', 'crates/itests']], 'an explicit choice still holds');
-  assert.deepEqual(resolve({'pkg/a.go': 'package pkg', 'other/a_test.go': 'package other'}, 'other/a_test.go').targets.map(x => x.file), ['pkg/a.go'], 'other languages keep a name match outside their locality');
+  assert.deepEqual(resolve({'pkg/a.py': '', 'other/test_a.py': ''}, 'other/test_a.py').targets.map(x => x.file), ['pkg/a.py'], 'other languages keep a name match outside their locality');
+  assert.deepEqual(resolve({'pkg/a.go': 'package pkg', 'other/a_test.go': 'package other'}, 'other/a_test.go'), {candidates: [], inPackage: true}, 'except Go (#83)');
 });
 
 test('D2: a write to a Rust file with only test code registers no Target of its own; it gives the target-unresolved hint', async t => {
