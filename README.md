@@ -130,7 +130,7 @@ npx skills add keyboardsamurai/mutagate#skill -a github-copilot --copy
 .agents/skills/mutagate/scripts/mutagate doctor
 ```
 
-OpenCode and Pi have no native way to block the agent from finishing. mutagate sends the survivors as a new message instead, and the session continues.
+OpenCode and Pi have no native way to block the agent from finishing. mutagate sends the survivors as a new message instead, and the session continues. An async report first arrives as context. If it has a wake hint and the session is idle, mutagate runs the Stop gate and starts a turn only if the gate blocks; `maxRounds` and `mode: advise` apply. If a Stop is already running, the hint requests one more Stop only when all overlapping Stops allow. Busy sessions get context only. OpenCode child sessions and sessions whose parent status cannot be found within 2 s get no wake.
 </details>
 
 **Share it with your team.** Commit the skill dir, the harness config (`.claude/settings.json`, `.codex/hooks.json`, `.opencode/plugins/mutagate.js`, `.pi/extensions/mutagate.ts` or `.github/hooks/mutagate.json`) and `.mutagate/config.json`. On macOS and Linux the hook commands use paths relative to the repo, so every clone gets the same gate. Each teammate needs Node 22+ and the toolchain. Without them, the hooks do nothing and never block.
