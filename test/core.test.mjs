@@ -512,6 +512,52 @@ test('runHook, codex profile: a waiver edit is denied in hookSpecificOutput; a b
  assert.deepEqual(await profileRun(t,f,'PreToolUse',waiverEdit(f),{CODEX_HOME:'/codex'}),{code:0,stdout:JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:reason}})+'\n',stderr:''});
  f.put('.mutagate/config.json','{"gateBudgetSec":0}');assert.equal((await profileRun(t,f,'PostToolUse',{tool_use_id:'a',tool_name:'Write',tool_input:{file_path:path.join(f.c.repo,f.test)}},{CODEX_HOME:'/codex'})).code,0);
  const r=await profileRun(t,f,'Stop',{},{CODEX_HOME:'/codex'}),reasonText=JSON.parse(r.stdout).reason;assert.equal(r.code,2);assert.match(reasonText,/acme\.Foo results pending/);assert.equal(r.stdout,JSON.stringify({decision:'block',reason:reasonText})+'\n');assert.equal(r.stderr,reasonText+'\n');});
+// #96: the waiver guard on each write tool of each profile, through runHook. Codex 0.154.0 (run as apply_patch) takes a header line with blanks or U+0085
+// before "***" and trims the line with the Rust White_Space set, so also a U+0085 at its end; Copilot 1.0.107 (patchParse) takes blanks before "***".
+test('the waiver guard denies a patch header with blanks or U+0085 before ***, a header path with U+0085 at its end, the waiver path in another case (macOS, Windows) and the waiver path through a symlinked .mutagate, on each write tool of each profile; Registration stays strict (#96)',async t=>{
+ const caseless=/^(darwin|win32)$/.test(process.platform),patch=h=>`*** Begin Patch\n${h}\n+{}\n*** End Patch\n`,home=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-home-'));t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+ sessionEnv(t,{COPILOT_HOME:home},[...SESSION_ENV,'CLAUDE_PLUGIN_DATA','COPILOT_HOME','COPILOT_AGENT_JOB_ID','COPILOT_AGENT_CALLBACK_URL','MUTAGATE_HARNESS']);
+ const tools={ // the PreToolUse payloads of the write tools of each profile for the path f, or the patch header h
+  claude:f=>({Write:{tool_name:'Write',tool_input:{file_path:f,content:'{}'}},Edit:{tool_name:'Edit',tool_input:{file_path:f,old_string:'[]',new_string:'{}'}}}),
+  codex:(f,h)=>({Write:{tool_name:'Write',tool_input:{file_path:f,content:'{}'}},Edit:{tool_name:'Edit',tool_input:{file_path:f,new_string:'{}'}},apply_patch:{tool_name:'apply_patch',tool_input:{command:patch(h)}}}),
+  opencode:(f,h)=>({write:{harness:'opencode',tool_name:'Write',tool_input:{filePath:f,content:'{}',file_path:f}},edit:{harness:'opencode',tool_name:'Edit',tool_input:{filePath:f,oldString:'[]',newString:'{}',file_path:f}},
+   apply_patch:{harness:'opencode',tool_name:'apply_patch',tool_input:{patchText:patch(h)}},patch:{harness:'opencode',tool_name:'patch',tool_input:{patchText:patch(h)}}}),
+  pi:f=>({write:{harness:'pi',tool_name:'Write',tool_input:{path:f,content:'{}',file_path:f}},edit:{harness:'pi',tool_name:'Edit',tool_input:{path:f,oldText:'[]',newText:'{}',file_path:f}}}),
+  copilot:(f,h)=>({str_replace_editor:{toolName:'str_replace_editor',toolArgs:JSON.stringify({command:'str_replace',path:f,new_str:'{}'})},create:{toolName:'create',toolArgs:{path:f,file_text:'{}'}},edit:{toolName:'edit',toolArgs:{path:f,old_str:'[]',new_str:'{}'}},apply_patch:{toolName:'apply_patch',toolArgs:patch(h)}})};
+ const decide=async(f,harness,p)=>{process.env.CLAUDE_PLUGIN_DATA=f.c.root;fs.mkdirSync(path.join(f.c.root,'repos'),{recursive:true});fs.writeFileSync(path.join(f.c.root,'repos/.pruned'),'');
+  const r=harness==='copilot'?await m.runHook(['hook','PreToolUse','--harness','copilot'],JSON.stringify({sessionId:'s1',timestamp:1,cwd:f.c.repo,...p})):await m.runHook(['hook','PreToolUse'],JSON.stringify({cwd:f.c.repo,session_id:'s1',...p}),{claude:{CLAUDE_PROJECT_DIR:f.c.repo},codex:{CODEX_HOME:'/codex'}}[harness]??{});
+  assert.deepEqual([r.code,r.stderr],[0,'']);const o=JSON.parse(r.stdout||'{}');return o.hookSpecificOutput?.permissionDecision??o.permissionDecision??'allow';};
+ const wrong=[],check=async(f,paths,headers,deny)=>{for(const harness of Object.keys(tools)){const want=deny?harness==='claude'?'ask':'deny':'allow';
+  for(const file of paths)for(const [tool,p] of Object.entries(tools[harness](file,`*** Add File: ${file}`))){const got=await decide(f,harness,p);if(got!==want)wrong.push(`${harness} ${tool} ${JSON.stringify(file)}: ${got}`);}
+  for(const h of headers)for(const [tool,p] of Object.entries(tools[harness]('x',h)).filter(([tool])=>/patch/.test(tool))){const got=await decide(f,harness,p);if(got!==want)wrong.push(`${harness} ${tool} ${JSON.stringify(h)}: ${got}`);}}};
+ const f=fixture(t),waivers='.mutagate/waivers.json';
+ await check(f,[waivers],['  *** Add File: '+waivers+'\u0085'],true); // missing directory and file
+ f.put(waivers,'{"schema":1,"waivers":[]}');
+ await check(f,[waivers],['*** Add File: '+waivers],true);await check(f,['src/x.json'],['  *** Add File: src/x.json'],false); // the plain path and another path
+ await check(f,[],[`  *** Add File: ${waivers}`,`\t*** Update File: ${waivers}`,` *** Delete File: ${waivers}`,`\u0085*** Add File: ${waivers}`,`*** Update File: src/a.py\n  *** Move to: ${waivers}`,` \r*** Add File: ${waivers}`],true); // gap 1: blanks before ***
+ await check(f,[],[`*** Add File: ${waivers}\u0085`,`*** Update File: ${waivers} \u0085 \u0085\r`,`  *** Add File: ${waivers}\u0085`],true); // gap 2: U+0085 at the end
+ // Rust White_Space plus the JS BOM: each parser's trailing trim set is covered. U+180E and U+200B are not whitespace.
+ const blanks='\t\v\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+ await check(f,[],[...blanks].flatMap(b=>[`${b}*** Add File: ${waivers}`,`*** Add File: ${waivers}${b}`]),true);
+ await check(f,[],[`*** Add File: ${waivers}\u180e`,`*** Add File: ${waivers}\u200b`],false); // neither parser trims these characters
+ await check(f,['.mutagate/WAIVERS.JSON','.MUTAGATE/waivers.json',path.join(f.c.repo,'.Mutagate/Waivers.json'),'.mutagate/waiverſ.json'],[],caseless); // gap 3: case (APFS takes ſ for s)
+ for(const outside of [false,true]){const g=fixture(t),dir=outside?fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-cfg-'))):path.join(g.c.repo,'cfg');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'waivers.json'),'{"schema":1,"waivers":[]}');fs.symlinkSync(dir,path.join(g.c.repo,'.mutagate'),'junction');
+  await check(g,[waivers,path.join(g.c.repo,waivers),...outside?[]:['cfg/waivers.json']],[`*** Add File: ${waivers}`,`  *** Update File: ${waivers}`],true);fs.unlinkSync(path.join(dir,'waivers.json'));await check(g,[waivers,path.join(dir,'waivers.json')],[`  *** Add File: ${waivers}\u0085`],true);} // gap 4: a symlinked .mutagate, in the repo and outside it
+ const absent=fixture(t),platform=Object.getOwnPropertyDescriptor(process,'platform');
+ try { for(const value of ['darwin','win32','linux']){Object.defineProperty(process,'platform',{...platform,value});
+  await check(absent,['.MUTAGATE/WAIVERS.JSON','.mutagate/waiverſ.json'],[],value!=='linux');} }
+ finally {Object.defineProperty(process,'platform',platform);}
+ f.put('.mutagate/config.json','{"allowAgentWaivers":true}');
+ await check(f,[waivers],['  *** Add File: '+waivers+'\u0085'],false);
+ assert.deepEqual(wrong,[]);
+ // Registration stays strict: a header with blanks before *** is a context line of a hunk; the path of a strict header keeps a U+0085 at its end
+ const loose=patch('  *** Update File: src/test/java/acme/FooTest.java\n*** Add File: a.py\u0085');
+ assert.deepEqual(m.extractPaths({tool_name:'apply_patch',tool_input:{command:loose}}),['a.py\u0085']);assert.deepEqual(m.extractPaths({tool_name:'apply_patch',tool_input:{command:loose}},true),['src/test/java/acme/FooTest.java','a.py']);
+ assert.deepEqual(await m.handleHook(f.c,{tool_use_id:'u',tool_name:'apply_patch',tool_input:{command:loose}},'PostToolUse'),{});assert.deepEqual(m.state(f.c).targets,{});
+ const cwd=path.join(f.c.repo,'sub'),q=m.copilot().normalize({toolName:'apply_patch',toolArgs:'\t*** Add File: ../.mutagate/waivers.json\u0085',cwd}); // Copilot resolves such a header against cwd too
+ assert.deepEqual([m.extractPaths(q),m.extractPaths(q,true)],[[],[path.join(f.c.repo,'.mutagate/waivers.json')]]);
+});
 test('runHook, opencode and pi (one profile, two names): SessionStart says the banner as a systemMessage; the context keeps the harness name',async t=>{const f=fixture(t);
  for(const harness of ['opencode','pi']){const r=await profileRun(t,f,'SessionStart',{harness},{});assert.deepEqual([r.code,r.stderr],[0,'']);assert.equal(r.stdout.split('\n').length,2);assert.match(JSON.parse(r.stdout).systemMessage,new RegExp(`^mutagate ${m.VERSION.replace(/\./g,'\\.')} active\\. .*install --agent ${harness}`));}
  assert.equal(m.harness().profiles.opencode,m.harness().profiles.pi);assert.equal(m.context({},{harness:'pi'},{}).harness,'pi');});

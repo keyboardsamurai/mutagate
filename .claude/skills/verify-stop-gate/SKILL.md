@@ -60,11 +60,11 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 - **F3.** Fixed in `bdfd14f`. After a wait or run, the gate rechecks passing Targets before allowing completion. A changed pass goes through the same gate rules. The replays cover the gate deadline, an in-flight wait and an edit during a recheck. They count reads of unchanged passes and check run identity, Waiver edits, a pass with no mutants to test and the Copilot block count.
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot. Mutant 14 omits the generation check. Queue-order replays require delivery of the current error exactly once. A replay uses the same start time in two generations during queue, drain and CLI report delivery.
 
-## Coverage at sync commit `db984f1`
+## Coverage at sync commit `98cf753`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `db984f1` | Model |
+| Code at `98cf753` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs#fingerprint, `inputFiles` inputs.cjs#inputFiles | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `ShellWriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
@@ -103,6 +103,8 @@ Assumptions; the result says nothing when one is false:
 
 - A hooked write and its mark-clearing hook are one step. The ordinary profiles clear on the first write call. Native Copilot clears in its spawned handler, and an ordinary test Registration clears its own mark. The marked worker’s pending and mark checks after quiet and its lock acquisition are one step. A real worker can wait for the lock between them. In `RunStartsOver`, the retry mark check (`c.settle` in `runTarget`), the stamp and the Fingerprint of the second attempt form one model step. If a hooked write clears the mark after the check and before the stamp, the Worker starts its second attempt without the mark. The publication guard prevents that attempt from publishing a Result.
 - Discovery and the gate’s first read form one step. The scan assumes an eligible, unambiguous test in the Git Repo file list. Git selects R from the base commit, HEAD or the empty tree. If a rebase, reset or branch switch leaves HEAD without the base commit in its history, R is HEAD and the scan misses a test that the commits of HEAD hold (a reset that takes the test out of the commits leaves it changed, and the scan finds it). The scan also compares with the old base commit if available. A dirty file counts only when its saved SHA-1 changes. The model abstracts that comparison as equality of bytes. It omits nested repos, ignored files, out-of-repo symlinks, ambiguity and oldest-warning order, the 20-attempt cap and overflow hints, and unreadable or unsaved dirty files beyond the size or 1,000-path limits.
+- Discovery compares known test paths without case on macOS and Windows (mutagate.mjs#sessionFacts:"t.tests.map(fold)", mutagate.mjs#discover:"known.has(fold(f))"). A non-regular file has no base digest (base.cjs#sha1:"!st.isFile()") and reads as empty (inputs.cjs#read:"fs.fstatSync(fd).isFile()"). The model assumes a regular test file. These file-selection limits do not add a transition.
+- The waiver guard at mutagate.mjs#handleHook:"event === 'PreToolUse'" uses loose patch headers and real paths. This guard is outside the model. Registration uses strict headers in mutagate.mjs#extractPaths:"m[1][0] === '*'"; a hunk context line gives no Registration.
 - Root Stop performs discovery. SubagentStop and TaskCompleted skip the scan. The model excludes the CLI check envelope and the unknown profile, whose unrelated synchronous write can leave a mark intact.
 - The fingerprint covers every byte the runner reads (`inputFiles`). A runner that reads a file outside it is not modeled.
 - Every write to a fingerprinted file changes its stat key (size, mtime, ctime, inode). Ceiling: a filesystem whose timestamps are too coarse to see an edit and its undo, and a tool that restores the timestamps; there an edit and its undo during a run can again publish the result of the other bytes (F1).
