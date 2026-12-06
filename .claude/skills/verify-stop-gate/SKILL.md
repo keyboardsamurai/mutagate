@@ -15,7 +15,7 @@ One bounded TLA+ model checks the gate at the instant it answers and checks each
 - **P6 `StreakBounded`.** The observed number of consecutive native blocks stays at or below the cap.
 - **P7 `WorkerOnlyWithMark`.** A hooked write clears the found marks on registered Targets. A marked worker needs the mark at the start of each attempt and at publication. The `marked` and `late` ghosts record those events.
 
-- **P8 `DroppedBlocksBeforeStop`.** A usable pass with fewer mutants after a below Result gets its one block before Stop allows, unless the Copilot streak limit applies. A pending Result or watchdog warning can still allow under its own rule.
+- **P8 `DroppedBlocksBeforeStop`.** A usable pass with fewer mutants after a below Result, also with error Results between them, gets its one block before Stop allows, unless the Copilot streak limit applies. A pending Result or watchdog warning can still allow under its own rule.
 
 The clean-Stop goal requires a pass on the last Target. TLC checks goals and expected counterexamples separately from the grouped safety properties. The drop-block goal also requires a reachable block for fewer mutants. The skill replays the witnesses against the engine in `repro.mjs`; `test/mutants-dropped.test.mjs` covers all six Runner shapes and all five Harnesses.
 
@@ -34,19 +34,19 @@ BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-Measured with the five default configurations and `--mutants`; the Copilot row includes the final recheck of report delivery after a drop claim. All 23 mutants give their 26 expected outcomes, and all 26 real-code replays pass.
+Measured with the five default configurations and `--mutants` in one run of 569 s on macOS. All 24 mutants give their 27 expected outcomes, and all 26 real-code replays pass.
 
 | Configuration | Targets | Input edits / Stops | Properties that hold | Expected P1 counterexample | Distinct safety states | Time with mutants |
 | --- | ---: | --- | --- | --- | ---: | ---: |
-| revert | 1 | 5 / 5 | P1–P4, P7–P8 | — | 2,355,621 | 82.8 s |
-| noRevert | 1 | 5 / 5 | P1–P4, P7–P8 | — | 3,176,799 | 117.5 s |
-| lateBase | 1 | 5 / 5 | P1 with L1, P2–P4, P7–P8 | L1 | 3,365,354 | 111.9 s |
-| two | 2 | 3 / 2 | P1–P4, P8 | — | 1,001,055 | 53.3 s |
-| copilot | 1 | 2 / 3 | P1–P6, P8 | — | 1,229,448 | 57.4 s |
+| revert | 1 | 5 / 5 | P1–P4, P7–P8 | — | 3,086,977 | 114.8 s |
+| noRevert | 1 | 5 / 5 | P1–P4, P7–P8 | — | 4,074,596 | 161.2 s |
+| lateBase | 1 | 5 / 5 | P1 with L1, P2–P4, P7–P8 | L1 | 4,493,494 | 161.7 s |
+| two | 2 | 3 / 2 | P1–P4, P8 | — | 1,110,313 | 59.4 s |
+| copilot | 1 | 2 / 3 | P1–P6, P8 | — | 1,439,392 | 66.8 s |
 
 The combined configuration remains opt-in and was not rerun for the mutant-drop change. Each configuration reaches a clean Stop. Copilot also reaches a streak-limit warning, a delivery and an ordinary worker run. `revert` and `lateBase` permit a write to restore earlier bytes. All other configurations give each edit new bytes. `BOUNDS` sets the bounds for the three single-Target discovery configurations, `TWO_BOUNDS` for both pair configurations and `COPILOT_BOUNDS` for native Copilot. `ONLY=combined` runs the combined check alone.
 
-M1–M6 change freshness and block guards, including F1 and F2. M7 removes the final pass and brings back F3. M8–M12 change Copilot delivery, streak, watchdog or scheduling. M13 changes the block on a newly low score in the final pass. M14 changes the generation check in drain. M15–M21 disable discovery, base recording, mark clearing on a Target edit, the worker’s initial check, its retry check, its publication check and mark clearing on an unrelated write, respectively. M22 omits the drop obligation; M23 leaves its claim unconsumed. Both must fail. `--mutants` lists each expected property outcome and the TLC trace directory.
+M1–M6 change freshness and block guards, including F1 and F2. M7 removes the final pass and brings back F3. M8–M12 change Copilot delivery, streak, watchdog or scheduling. M13 changes the block on a newly low score in the final pass. M14 changes the generation check in drain. M15–M21 disable discovery, base recording, mark clearing on a Target edit, the worker’s initial check, its retry check, its publication check and mark clearing on an unrelated write, respectively. M22 omits the drop obligation; M23 leaves its claim unconsumed; M24 loses the below total at an error Result. Each must fail. `--mutants` lists each expected property outcome and the TLC trace directory.
 
 Read every TLC result with the pstack `/statechart` skill: it tells each violation as its shortest path in plain words and shows which violations a change fixes; on a pass it draws how the target moves between states. Its inputs are here: `Target.tla`, `Target.cfg` (the `revert` configuration, smaller bounds) and `Target.map.mjs` (the labels in this repo's words). Expected broken there: `GoalNeverStopsClean` only.
 
@@ -63,7 +63,7 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 - **F3.** Fixed in `bdfd14f`. After a wait or run, the gate rechecks passing Targets before allowing completion. A changed pass goes through the same gate rules. The replays cover the gate deadline, an in-flight wait and an edit during a recheck. They count reads of unchanged passes and check run identity, Waiver edits, a pass with no mutants to test and the Copilot block count.
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot. Mutant 14 omits the generation check. Queue-order replays require delivery of the current error exactly once. A replay uses the same start time in two generations during queue, drain and CLI report delivery.
 
-## Coverage at sync commit `38ce2dc`
+## Coverage at sync commit `8071063`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
@@ -87,7 +87,7 @@ Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirm
 | mutagate.mjs#gate:"if (schedulePending", mutagate.mjs#main:"cmd === 'worker'", copilot.cjs#gateOptions | `WorkerWakes`. Mutant 12 makes the scheduled worker unreachable. |
 | copilot.cjs#queue:"s.outbox.push", copilot.cjs#drain:"k.epoch !== outboxGeneration", mutagate.mjs#publish:"deliver(s, key, null)" | `HandlerQueues`, `DrainChecks`, `DrainSends`. Two handlers can queue in either order. The handler checks mutagate.mjs#currentRun under the lock in copilot.cjs#survivor. A CLI retry or generation bump can intervene during drain. A Result that cannot be read keeps the drain entry and lets the handler queue its report: not modeled. |
 | Claude `stop` and `write`, harness.cjs#stop, harness.cjs#write | `Decide`'s `stop`: block, warning, or nothing |
-| mutagate.mjs#publish:"latest.mutantsDropped", mutagate.mjs#dropResult, mutagate.mjs#mutantCount, mutagate.mjs#claimBlock | `Published` stores a drop only after the prior stored below Result. `View` projects it as `dropped`; `Claims` and `Decide` consume it without a round. Totals 1 and 0 represent an equal total and fewer mutants (including No mutants to test). `dropBlocks` counts its claims; `judged.dropDue` records the obligation at the answer, so a later publication does not change it. |
+| mutagate.mjs#publish:"latest.mutantsDropped", mutagate.mjs#publish:"latest.belowMutants", mutagate.mjs#dropResult, mutagate.mjs#mutantCount, mutagate.mjs#claimBlock | `Published` stores a drop after the last below Result: the stored Result, or `carried` (`belowMutants`) while error Results replace it. The ghosts `belowLast` and `fewerAfterBelow` give P8 the history without the code's facts. `View` projects it as `dropped`; `Claims` and `Decide` consume it without a round. Totals 1 and 0 represent an equal total and fewer mutants (including No mutants to test). `dropBlocks` counts its claims; `judged.dropDue` records the obligation by that history at the answer, so a later publication does not change it. |
 | `DEFAULTS.maxRounds` mutagate.mjs#DEFAULTS:"maxRounds" | `MaxRounds = 2` |
 
 `check.mjs` prints each hunk of `scripts/mutagate.mjs`, `scripts/harness.cjs`, `scripts/inputs.cjs`, `scripts/base.cjs` and `scripts/copilot.cjs` that changed since the sync commit. A hunk inside a row above needs a model review; a hunk elsewhere does not. The comments in `Target.tla` and this file cite code by anchor: `<file>#<symbol>` or `<file>#<symbol>:"<marker>"` (the file is in `scripts/`). A symbol resolves to its first definition, and its span runs to the next definition at the same or a smaller indent; a marker is a short exact text of that span. `check.mjs` resolves every anchor (`--anchors` alone, with no TLC) and exits 1 on one that does not resolve, on a citation with a bare line number (`<file>:<line>`) and on fewer anchors than its `FLOOR`. A moved line needs no change. A renamed or removed symbol or a changed marker needs a new anchor and a model review of its row.

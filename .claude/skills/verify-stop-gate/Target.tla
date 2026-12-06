@@ -40,7 +40,7 @@ IdleGate == [phase |-> "idle", retry |-> 0, had |-> FALSE, worked |-> FALSE]
 Init ==
   /\ content = [i \in Targets |-> 0]
   /\ target = [i \in Targets |-> [registered |-> FALSE, found |-> FALSE, generation |-> 0, resultGeneration |-> 0, fingerprint |-> None,
-               blocks |-> 0, pendingBlocked |-> FALSE, errorBlocked |-> FALSE, dropped |-> 0, dropBlocks |-> 0, belowBlocks |-> 0, allBlocks |-> 0]]
+               blocks |-> 0, pendingBlocked |-> FALSE, errorBlocked |-> FALSE, dropped |-> 0, carried |-> FALSE, belowLast |-> FALSE, fewerAfterBelow |-> FALSE, dropBlocks |-> 0, belowBlocks |-> 0, allBlocks |-> 0]]
   /\ result = [i \in Targets |-> NoResult]
   /\ lock = [i \in Targets |-> "free"]
   /\ run = [i \in Targets |-> NoRun]
@@ -190,9 +190,15 @@ NewResult(i, o) ==
                 ELSE IF run[i].cachedAttempts > 0 /\ run[i].cachedFp = run[i].fp THEN run[i].cachedAttempts + 1 ELSE 1,  \* mutagate.mjs#runTarget:"cached.attempts"
    agentCaused |-> o = "errorAgent",
    ranOn |-> run[i].ranOn, late |-> (run[i].by = "foundWorker" /\ ~target[i].found)]
-\* The previous stored below Result supplies the total; a drop stores one fact (mutagate.mjs#publish, mutagate.mjs#dropResult).
-Published(i, o) == [target[i] EXCEPT !.fingerprint = run[i].fp, !.resultGeneration = run[i].generation,
-                    !.dropped = IF @ = 0 /\ result[i].status = "below" /\ o = "fewer" THEN 1 ELSE @]  \* mutagate.mjs#publish:"resultGeneration ="
+\* The last below Result supplies the total: the stored Result, or carried (belowMutants) while error Results replace it; a drop stores one fact
+\* (mutagate.mjs#publish:"latest.belowMutants", mutagate.mjs#dropResult). Ghosts: belowLast, the last pass or below publication was below;
+\* fewerAfterBelow, the current fewer pass came after it.
+Published(i, o) == LET below == result[i].status = "below" \/ target[i].carried IN
+                   [target[i] EXCEPT !.fingerprint = run[i].fp, !.resultGeneration = run[i].generation,
+                    !.dropped = IF @ = 0 /\ below /\ o = "fewer" THEN 1 ELSE @,
+                    !.carried = target[i].dropped = 0 /\ below /\ o \in {"errorAgent", "errorInfra"},
+                    !.belowLast = IF o \in {"pass", "fewer", "below"} THEN o = "below" ELSE @,
+                    !.fewerAfterBelow = o = "fewer" /\ target[i].belowLast]  \* mutagate.mjs#publish:"resultGeneration ="
 
 \* The files changed during attempt 1: the result is not published, and runTarget runs again (mutagate.mjs#runTarget:"attempt < 2").
 RunStartsOver(i) ==
@@ -300,7 +306,7 @@ Decide(i, t, r, k) ==
   /\ cur' = IF more THEN i + 1 ELSE 1
   /\ acc' = IF more THEN answer ELSE IF revisit THEN "recheck" ELSE "allowed"
   /\ stop' = IF more \/ revisit THEN stop ELSE answer
-  /\ judged' = At(judged, i, [kind |-> k, ranOn |-> r.ranOn, content |-> content[i], limited |-> limited, dropDue |-> k # "pending" /\ t.dropped = 1 /\ r.status = "pass" /\ r.total = 0])
+  /\ judged' = At(judged, i, [kind |-> k, ranOn |-> r.ranOn, content |-> content[i], limited |-> limited, dropDue |-> k # "pending" /\ t.fewerAfterBelow /\ r.status = "pass" /\ r.total = 0])
   /\ gate' = IF more \/ revisit THEN [IdleGate EXCEPT !.phase = "wait", !.worked = more /\ gate.worked] ELSE IdleGate
 
 \* Report delivery after a successful claim precedes the next gate call (mutagate.mjs#reached:"if (text || pass)").

@@ -49,7 +49,7 @@ Use `--only` with a comma-separated list from the table below to replay a scenar
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `38ce2dc`
+## Coverage at sync commit `8071063`
 
 | Scenario | What it checks |
 | --- | --- |
@@ -66,7 +66,7 @@ The checker removes its temporary repositories, caches and patched engine copies
 | discover-stop, discover-check | Cut the root Stop or CLI check after a shell write. mutagate.mjs#rootGate runs mutagate.mjs#discover. The next Stop repeats a lost Registration once. A committed Registration keeps its generation and mark. |
 | copilot-discover | Native SessionStart and agentStop use recorded payloads. A pending found Target schedules an ordinary worker. The row checks the probe, Registration, claim, worker arguments and score. |
 | copilot-register | Cut a native test write after discovery. Its event preserves the mark until its ordinary Registration clears it. The original, unmarked native worker still runs. |
-| claude-mutants-dropped, copilot-mutants-dropped | A below Result is followed by No mutants to test. Cut every write, including the early drop fact at mutagate.mjs#publish:"atomic(c.stateFile, s)" and the replacement Result. The next Stop must still claim the drop once; a claim cut retains the existing kill-after-claimBlock limit. |
+| claude-mutants-dropped, copilot-mutants-dropped | A below Result is followed by No mutants to test. Cut every write, including the early drop fact at mutagate.mjs#publish:"atomic(c.stateFile, s)" and the replacement Result. The next Stop must still claim the drop once; a claim cut retains the existing kill-after-claimBlock limit. No row has an error Result between the below Result and the drop, so no cut hits the early write of the carried total (`belowMutants`). |
 | worker-publish | With a zero gate budget, Claude Stop schedules a Worker through mutagate.mjs#schedule. Run the captured `--found` worker in a child process. Cut its Result and state writes. A Result becomes usable at the state commit. |
 | worker-clear | Cut the PostToolUse of an unrelated README before the scheduled Worker wakes. mutagate.mjs#recordWrite:"delete t.found" commits the event and mark removal together. mutagate.mjs#main:"marked && !current.discovered" checks the mark when the worker wakes. |
 | worker-during | Deliver the README write inside the child’s PIT stand-in. With the mark gone, mutagate.mjs#publish:"(!c.marked || latest.found)" leaves no Result file and mutagate.mjs#runTarget:"!await c.settle()" prevents a retry. The write handler supplies the Result. |
@@ -88,7 +88,7 @@ M4 moves mutagate.mjs#reached ahead of mutagate.mjs#gate:"if (blocked) out.block
 
 ## Mutants
 
-Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cut. M6 through M11 must fail on an uncut run. M12 must fail at the first root Stop after each named write cut. A passing row or a different assertion fails the check. M13 removes the durable drop fact before replacing the Result and must lose the required block after a cut at `result`. M1 and M3 are retired. Their witnesses are in Known gaps.
+Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cut. M6 through M11 must fail on an uncut run. M12 must fail at the first root Stop after each named write cut. A passing row or a different assertion fails the check. M13 removes the early state write of the drop fact and of the carried below total before the Result is replaced, and must lose the required block after a cut at `result`. M1 and M3 are retired. Their witnesses are in Known gaps.
 
 | Mutant | Change in the copy | Required row and cut | Required assertion text |
 | --- | --- | --- | --- |
@@ -101,7 +101,7 @@ Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cu
 | M9 | Keep the mark on a hooked write. | `worker-clear` | `found mark was not cleared` |
 | M10 | Keep the old mark on ordinary Registration. | `copilot-register` | `found mark was not cleared` |
 | M11 | Ignore the session’s `.off` marker. | `base-timeout` | `Stop recorded a Session base after the timeout marker` |
-| M13 | Save the drop fact only after replacing the Result. | `claude-mutants-dropped`, kill at `result` | `mutant drop lost its block` |
+| M13 | Save the drop fact and the carried below total only after replacing the Result. | `claude-mutants-dropped`, kill at `result` | `mutant drop lost its block` |
 | M12 | Skip discovery in the root gate. | The eight early-base cut rows and the three intermediate-hook rows at the subsequent root Stop. | `root Stop did not register the lost Target` |
 
 ## Known gaps
