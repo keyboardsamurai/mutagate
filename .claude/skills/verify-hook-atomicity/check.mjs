@@ -6,17 +6,18 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { report } from '../verify-stop-gate/anchors.mjs';
 import { drive, orders, scenarios } from './rows.mjs';
+import { discoveryRows, replayDiscovery } from './discovery.mjs';
 import { mutants } from './mutants.mjs';
 import { scrubEnv } from '../../../test/scratch.mjs';
 
 const root = path.resolve(import.meta.dirname,'../../..'), here = path.relative(root,import.meta.dirname);
-const SYNC = 'ee348db', FLOOR = 13, covered = ['mutagate.mjs','harness.cjs','copilot.cjs'];
+const SYNC = 'fa4362a', FLOOR = 25, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs'];
 const git = spawnSync('git',['--version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mg-hook-atomicity-')), started = Date.now();
 Error.stackTraceLimit = 40;
 let failed = 0, skipped = 0;
 function points(trace) {
-  return trace.slice(0,4).flatMap(({commits,locks},i) => [
+  return trace.flatMap(({commits,locks},i) => [
     ...['start',...commits].map((label,n)=>({i,kind:'kill',n,label})),
     ...locks.map((label,j)=>({i,kind:'busy',n:j+1,label}))
   ]);
@@ -59,7 +60,7 @@ async function engine(id, edits = [], target = 'mutagate.mjs') {
 async function main() {
   const args=process.argv.slice(2), pos=args.indexOf('--only');
   const selected=pos < 0 ? null : args.splice(pos,2)[1]?.split(',');
-  if (pos>=0 && (!selected || selected.some(n=>![...scenarios,'b3-real-busy'].includes(n))) ||
+  if (pos>=0 && (!selected || selected.some(n=>![...scenarios,...discoveryRows,'b3-real-busy'].includes(n))) ||
       args.length>1 || args.some(a=>!['--mutants','--anchors'].includes(a))) throw Error('expected [--mutants|--anchors] [--only scenario,...]');
   failed+=report(root,[path.join(here,'SKILL.md')],FLOOR);
   if (args.includes('--anchors')) {
@@ -116,6 +117,21 @@ async function main() {
     }
     console.log(name,order.slice(0,2).join(','),cuts.length,'rows,',pass,'pass,',bad,'FAIL,',[...gaps].map(([gap,n])=>'KNOWN GAP '+gap+'='+n).join(', ')+',',scope,'SCOPE');
     failed+=bad;
+  }
+  for (const name of discoveryRows.filter(wants)) {
+    if (!git) { console.log(name,'SKIPPED: git unavailable'); skipped++; continue; }
+    const probe = await replayDiscovery(m,tmp,name);
+    const cuts = points(probe.trace);
+    let pass=0, claims=0;
+    const limits = new Map();
+    for (const cut of cuts) try {
+      const r = await replayDiscovery(m,tmp,name,cut);
+      if (r.knownGap) claims++;
+      else if (r.limit) limits.set(r.limit,(limits.get(r.limit)||0)+1);
+      else pass++;
+    } catch (e) { failed++; console.error('FAIL',name,JSON.stringify(cut),e); }
+    console.log(name,cuts.length,'rows,',pass,'pass,',claims,'KNOWN GAP kill-after-claimBlock,',
+      [...limits].map(([label,n])=>n+' '+label).join(', ') || '0 limits');
   }
   if (wants('b3-real-busy')) {
     const r=await drive(m,tmp,'claude-new-weak',orders('claude-new-weak')[0],{i:0,n:2,kind:'contention'});

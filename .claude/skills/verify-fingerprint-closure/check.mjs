@@ -10,7 +10,7 @@ import { missing, prepare, command } from '../verify-run-history/tools.mjs';
 import { rows } from './rows.mjs';
 import { mutants, mutate } from './mutants.mjs';
 
-const require = createRequire(import.meta.url), SYNC = 'ee348db', FLOOR = 6;
+const require = createRequire(import.meta.url), SYNC = 'fa4362a', FLOOR = 9;
 const manifests = new Set(['go.mod','Cargo.toml','package.json','pom.xml','pyproject.toml','build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts']);
 function outside(repo, inputs, dir = '') {
   const files = [];
@@ -67,7 +67,7 @@ function main() {
   if (args.length > 1 || args.some(a => !['--mutants','--anchors','--full'].includes(a))) throw Error('use [--full | --mutants | --anchors]');
   if (args.includes('--anchors')) {
     const errors = report(root,[path.relative(root,path.join(import.meta.dirname,'SKILL.md'))],FLOOR);
-    console.log(command('git',['diff','-U0',SYNC,'--','scripts/inputs.cjs','scripts/runners.cjs'],root).trim() || 'covered files unchanged since ' + SYNC);
+    console.log(command('git',['diff','-U0',SYNC,'--','scripts/inputs.cjs','scripts/runners.cjs','scripts/languages.cjs','scripts/kotlin-source.cjs'],root).trim() || 'covered files unchanged since ' + SYNC);
     return Number(!!errors);
   }
   const start = Date.now(), filter = new RegExp(process.env.ROWS || '.'), killing = args.includes('--mutants');
@@ -93,7 +93,7 @@ function main() {
     } finally { if (tmp) fs.rmSync(tmp,{recursive:true,force:true}); }
   }
   if (!count) throw Error('ROWS selected no rows');
-  console.log(`${count} rows, ${skips} skipped, ${failed} failed (${((Date.now()-start)/1000).toFixed(1)} s)`);
+  console.log(`${count} rows, ${count-skips-failed} ${killing ? 'mutant witnesses' : 'closed'}, ${skips} skipped, ${failed} failed (${((Date.now()-start)/1000).toFixed(1)} s)`);
   return Number(failed > 0);
 }
 try { process.exitCode = main(); } catch (e) { console.error(e.message); process.exitCode = 1; }

@@ -30,16 +30,16 @@ Exit 1 means an unexpected outcome, a stale mutant, a bad invocation or a broken
 
 ## Baseline
 
-Measured on macOS with the fixture dependencies installed.
+Measured on macOS with the fixture dependencies installed. No row was skipped in these runs.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 5 | 5 hold | 40.7 s |
-| Full | 21 | 19 hold, 2 known gaps (18 hold, 1 skipped on a case-sensitive filesystem) | 178.5 s |
-| Mutants | 10 | 10 reproducible mismatches across 8 mutants (M8 skipped on a case-sensitive filesystem) | 76.6 s |
-| Anchors | 7 citations | All resolve | <1 s |
+| Default | 5 | 5 hold | 65.3 s |
+| Full | 21 | 19 hold, 2 known gaps (18 hold, 1 skipped on a case-sensitive filesystem) | 259.1 s |
+| Mutants | 10 | 10 reproducible mismatches across 8 mutants (M8 skipped on a case-sensitive filesystem) | 88.1 s |
+| Anchors | 9 citations | All resolve | <1 s |
 
-## Rows
+## Coverage at sync commit `fa4362a`
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.
@@ -94,6 +94,8 @@ A cache hit preserves the stored stamp. The next forced rerun must agree with th
 
 ## Scope
 
+- Session base discovery selects a Registration. The marked Worker checks the mark before publication. These rows start a synchronous run for a named test and compare its Result.
+- JVM resolution uses languages.cjs#jvm:"targets: (file, read, want)" and kotlin-source.cjs#kotlinCode to find top-level declarations. The Java rows keep the same Target across the edit and the clean build.
 - JVM compile reuse lives in runners.cjs#pit:"cpStamp". JavaScript and Go exercise runners.cjs#stryker and runners.cjs#goRunner.
 - The CLI reaches mutagate.mjs#runTarget and consults mutagate.mjs#loadResult before invoking a Runner.
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.

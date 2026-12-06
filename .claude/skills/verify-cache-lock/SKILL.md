@@ -30,7 +30,13 @@ Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TO
 
 The configurations say what goes wrong besides the order of steps. `kill`: a signal ends up to two processes at any step (a hook timeout). `sleep`: the system sleeps once for over 60 s. `sleepKill`: one kill and one sleep. `freeze`: one process stops once for over 60 s while the others run (SIGSTOP, a paused VM). `mixed`: one kill, one sleep and one freeze. `kill4`: `kill` with four processes. A row that ends in `Short` (`sleepShort`, `sleepKillShort`, `freezeShort`, `mixedShort`) gives process 1 a short budget: the prune (0), a runner lock wait near the run deadline, or `runTarget` with little budget left.
 
-Baseline at the sync commit `ee348db` (exit 0):
+Measured at sync commit `fa4362a` with the pinned TLC jar on macOS.
+
+| Mode | Outcome | Time |
+| --- | --- | ---: |
+| Default | 21 expected model outcomes and 11 passing syscall replays | 86.4 s |
+| Mutants | All 34 variant outcomes across 14 mutants, plus the same 21 baseline outcomes and 11 replays | 132.7 s |
+| Anchors | 163 resolve, floor 160 | <1 s |
 
 ```
 kill           OneHolder             holds   ok
@@ -74,17 +80,17 @@ The model check found the no-file half of root 1 in the first design of the fix,
 
 Only four processes and two kills show that the token compare of a break lock (mutagate.mjs#breakLock:"n.token === o.token && abandonedBreak(b, n)") is necessary, so `kill4` is a row too. Without the compare: a breaker reads the owner of `.break`, a process that runs; that process removes its `.break`, takes the lock and is killed; the breaker then finds its pid dead and removes the `.break` that a fourth process made. The compare stops it, because the owner that the breaker judged dead before it took `.break.break` cannot remove or change the file after that. Variant 12 and the four-process replay keep this.
 
-Accepted, not fixed:
+### Known gaps
 
 - **F1 and F2 with no hard links (variant 7).** Where `linkSync` fails (FAT, exFAT, some network shares), `create` opens the lock file with `wx` and then writes it, as before the fix. The file is empty between the two syscalls. A kill, a sleep or a freeze between them can still give two holders: `sleepKill OneHolder` and `freeze HealthyHoldersExclude` break on variant 7, and the replay `finding F1 with no hard links` shows the lost update on the code. With kills only, the lock holds there too (variant 7, `kill` rows). ADR-0023 states this in Consequences.
 
 `freeze OneHolder` is broken by design: the frozen holder loses its lock and does not know (ADR-0023, Consequences). It is listed as the ceiling, not as a finding.
 
-## Coverage at sync commit `ee348db`
+## Coverage at sync commit `fa4362a`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `ee348db`, scripts/mutagate.mjs | Model |
+| Code at `fa4362a`, scripts/mutagate.mjs | Model |
 | --- | --- |
 | `json` mutagate.mjs#json, `cacheJson` mutagate.mjs#cacheJson, `state` mutagate.mjs#state | `ReadState`: one read of the state file |
 | `atomic` mutagate.mjs#atomic | `WriteState`: the successful rename (mutagate.mjs#atomic:"fs.renameSync(tmp, p)") is the step. On Windows each refused attempt leaves the state file as it was |
@@ -105,6 +111,8 @@ The anchors have the form `<file>#<symbol>` or `<file>#<symbol>:"<marker>"` (the
 
 ## Scope
 
+The Session base lives in `<data>/base/<session>.json` outside `updateState`. base.cjs#record:"fs.writeFileSync(tmp" writes a private file. base.cjs#record:"fs.linkSync(tmp, file)" publishes it once. EEXIST reads the winner. If hard links fail and the destination is absent, base.cjs#record:"fs.renameSync(tmp, file)" publishes the file. The hook atomicity skill cuts these operations. The lock model covers the session state file.
+
 Verified: every order of the syscalls of 3 processes that each call `updateState` once on one session state file, with the faults of each configuration. A waiter may give up at any poll, a release may give up at any try, and a file may get old as soon as its process is dead or frozen, so time is free choice. Distinct states: 34,456 under `kill`, 64,021 under `sleepKill`, 75,805 under `freeze`, 1,190,527 under `mixed`, 2,424,383 under `kill4`. Each `Short` row has the state count of its row without `Short`: after the fix a short budget adds no state. One run of each other configuration with `PROCS=4` at `25e9a95`: `sleep` holds over 242,805 states, `sleepKill` over 3,936,029, `freeze` (P3) over 3,469,385. `sleepShort`, `sleepKillShort` and `freezeShort` were last run with four processes at `02555d0`, and `mixedShort` never. One run each with four processes and a `Lock.cfg` by hand, at `02555d0` (the model with no `watch`): two kills and one sleep hold over 4,912,591 states (P1), one kill and one freeze over 19,423,457 (P3), one sleep and one freeze over 6,673,305 (P3), and one kill, one sleep and one freeze over 58,961,829 (P3).
 
 Assumptions; the result says nothing when one is false:
@@ -113,7 +121,7 @@ Assumptions; the result says nothing when one is false:
 - The write, the touch and the removal of the private file `<lock>.<token>` are no steps: no other process reads that file. The lock file gets the mtime of the private file, which the step before `create` sets; a sleep or a freeze between the two gives a state that the model reaches with `Sleep` or `Age` after `Open`.
 - At a break lock, `dead(o)` (`process.kill(pid, 0)`) is its own step in the model (`Stat` and `Recheck` above level 0). `repro.mjs` stops before `fs` calls; only with `ALIVE: '1'` it also stops before that call, so that a replay can put another process between the read and the answer.
 - A lock call has one token for its lock file and its break locks, and each process of the model makes one lock call. So the model does not tell two break locks of one process apart, as the code cannot.
-- The filesystem of the cache root has hard links. Without them: Findings, Accepted.
+- The filesystem of the cache root has hard links. See Known gaps for the fallback.
 - A pid names one process for every process: no pid is used again while a lock file names it, and all processes share one pid namespace. A sandbox with its own pid namespace that shares the cache root sees each outside holder as dead and breaks its lock at once. A dead holder of a break lock whose pid another process got looks alive: no process removes that break lock, and the lock stalls (ADR-0023, Consequences). The model checks no liveness, so it does not show this.
 - A lock file gets over 60 s old only when its process is dead or frozen, when its release left it, or after a system sleep. So a process that runs is never away for 60 s between two steps, and the wall clock and the file mtimes agree (no clock step, no network filesystem with another clock).
 - The wait of mutagate.mjs#lock:"seen.sum >= 15000" and mutagate.mjs#lock:"Math.min(now - seen.at, 1000)" is not modeled as time; the model assumes its effect: at level 0 a process that runs touches or releases its lock before the wait of a waiter ends. That is 15 s for every budget against the 10 s heartbeat; a waiter whose budget ends first gets no lock, and the model lets a waiter in `Short` break as the others, which is more than the code does. A poll adds at most 1 s, so up to the late heartbeat after a wake a waiter watches at most 11 s (10 s of run time and 1 s for the sleep), whether the clocks count sleep or not (ADR-0023, Rationale). It needs a holder whose event loop is free at least every 4 s (not measured for `runTarget`, which fingerprints with synchronous code), and one sleep before that heartbeat: each further sleep adds 1 s. `watch` decides nothing while `Capped` is TRUE. `check.mjs --mutants` variant 4 shows that the `sleep` rows break without this wait, variant 13 that the `Short` rows break with the wait of half the budget before F3, and variant 14 that the `sleep` rows break with the wait before F4.
