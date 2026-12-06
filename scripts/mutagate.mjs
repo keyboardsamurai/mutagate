@@ -507,13 +507,13 @@ const currentRun = (c, key, t, r) => t && t.generation === runGeneration.get(r) 
 // Retry errors once (e.g. concurrent builds).
 const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
 const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
-export function loadResult(c, key, t, expectedFingerprint) {
-  // Normalize once per process while the result file, the fingerprint and waivers.json are unchanged; stat keys are taken before the reads.
-  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json'))].join('|'), r = cacheJson(file);
+export function loadResult(c, key, t, expectedFingerprint, diff = true) {
+  // Normalize once per process and diff mode while the Result, Fingerprint and waivers are unchanged; take stat keys before reads. Outbox checks need no diff.
+  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json')), diff].join('|'), r = cacheJson(file);
   if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
     (expectedFingerprint ?? fingerprint(c, t))) return null;
   if (!r.raw) return identify(r, t.generation);
-  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }) });
+  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }, diff) });
   return identify(normalized.get(file).r, t.generation);
 }
 // The Target verdict, the one place for these rules. kind: pending (no usable Result; running while a run holds the target lock), retry (an error
@@ -565,7 +565,7 @@ export const reached = (c, key, r, text, printed) => { const s0 = state(c), pass
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
-export function normalize(raw, c, t, meta = {}) {
+export function normalize(raw, c, t, meta = {}, diff = true) {
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
   if (invalid) waivers = []; // an invalid file adds no waivers; it must not turn the gate off
@@ -578,7 +578,7 @@ export function normalize(raw, c, t, meta = {}) {
     waived = 0,
     error_mutants = 0;
   const lines = new Set();
-  for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
+  if (diff) for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
   const survivors = [],
     ids = new Set();
   // classify (outcome.cjs, ADR-0030) set short, severity, plain, public and the junk rule at run time; a mutant without them gets defaults.
@@ -855,7 +855,7 @@ export async function handleHook(c, p, event, raw = p) {
         // editedAt changes only with a newer event, which makes this handler yield: wait for quiet once, at most 6 s (clock jumps).
         for (let quiet = Math.min(6000, 6000 - (Date.now() - sessionFacts(c).editedAt)); ; quiet = 0) {
           if (!newest()) return false;
-          const due = Math.max(quiet, Date.now() < giveUp && buildRunning(c) ? 1000 : 0);
+          const due = quiet >= 1000 ? quiet : Math.max(quiet, Date.now() < giveUp && buildRunning(c) ? 1000 : 0); // scan only when a build can extend the wait
           if (due <= 0) return true;
           await sleep(due);
         }
