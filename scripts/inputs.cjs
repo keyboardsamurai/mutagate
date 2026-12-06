@@ -49,6 +49,14 @@ function dirEntries(dir, root = false) {
 // The files Git lists below repo (tracked and unignored untracked), or null outside Git or when it lists none (repo inside an
 // ignored directory). Deleted tracked files, tracked symlinks, submodules and nested repositories are left out.
 function gitFiles(repo) {
+  // Outside Git, avoid a failed child process on every Registration and spawned handler. Git keeps control of any environment
+  // override, .git entry (directory, gitfile or link), possible bare repo (HEAD), or probe error. Do not cache a negative: git init can follow.
+  if (!Object.keys(process.env).some(k => /^GIT_/i.test(k))) try {
+    for (let dir = fs.realpathSync(repo); ; dir = path.dirname(dir)) {
+      if (fs.lstatSync(path.join(dir, '.git'), {throwIfNoEntry: false}) || fs.lstatSync(path.join(dir, 'HEAD'), {throwIfNoEntry: false})) break;
+      if (dir === path.dirname(dir)) return null;
+    }
+  } catch {} // Let Git handle a path that could not be resolved.
   const git = spawnSync('git', ['ls-files', '-z', '-s', '-t', '-c', '-o', '--exclude-standard'], { cwd: repo, encoding: 'utf8', maxBuffer: 2 ** 28, timeout: 10000 });
   if (git.error || git.status !== 0 || !git.stdout) return null;
   const found = new Set();
