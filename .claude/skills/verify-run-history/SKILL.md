@@ -34,12 +34,12 @@ Measured on macOS with the fixture dependencies installed and other checks runni
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 5 | 5 hold | 128.8 s |
-| Full | 21 | 20 hold, 1 known gap (19 hold, 1 skipped on a case-sensitive filesystem) | 301.5 s |
-| Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 152.8 s |
+| Default | 5 | 5 hold | 42.3 s |
+| Full | 21 | 20 hold, 1 known gap (19 hold, 1 skipped on a case-sensitive filesystem) | 199.7 s |
+| Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 89.5 s |
 | Anchors | 12 citations | All resolve | <1 s |
 
-## Coverage at sync commit `1ebbb70`
+## Coverage at sync commit `e1ed548`
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.
