@@ -39,7 +39,7 @@ Measured on macOS with the fixture dependencies installed and other checks runni
 | Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 89.5 s |
 | Anchors | 12 citations | All resolve | <1 s |
 
-## Coverage at sync commit `e1ed548`
+## Coverage at sync commit `99d8272`
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.
