@@ -503,13 +503,13 @@ const currentRun = (c, key, t, r) => t && t.generation === runGeneration.get(r) 
 
 const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
 const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
-function loadResult(c, key, t, expectedFingerprint) {
+function loadResult(c, key, t, expectedFingerprint, diff = true) {
 
-  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json'))].join('|'), r = cacheJson(file);
+  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json')), diff].join('|'), r = cacheJson(file);
   if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
     (expectedFingerprint ?? fingerprint(c, t))) return null;
   if (!r.raw) return identify(r, t.generation);
-  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }) });
+  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }, diff) });
   return identify(normalized.get(file).r, t.generation);
 }
 
@@ -561,7 +561,7 @@ const reached = (c, key, r, text, printed) => { const s0 = state(c), pass = r.st
 const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
-function normalize(raw, c, t, meta = {}) {
+function normalize(raw, c, t, meta = {}, diff = true) {
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
   if (invalid) waivers = []; // an invalid file adds no waivers; it must not turn the gate off
@@ -574,7 +574,7 @@ function normalize(raw, c, t, meta = {}) {
     waived = 0,
     error_mutants = 0;
   const lines = new Set();
-  for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
+  if (diff) for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
   const survivors = [],
     ids = new Set();
 

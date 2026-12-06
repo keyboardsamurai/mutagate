@@ -37,13 +37,14 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
     queue(s, key, text, run) { if (!s.targets[key]) return; s.outbox = (s.outbox || []).filter(e => e.key !== key); if (text) s.outbox.push({ key, run, text }); else deliver(s, key, null); },
     // A delivery point (ADR-0019), a root-agent write or shell postToolUse, takes the outbox entries whose run still gives the current result
     // (a later run, a change or a pass makes an entry stale) that are not a pass now (a waiver can give one) and that are not the delivered report, and makes them the delivered report; stale entries leave too.
-    // Hash and normalize outside the state lock. Recheck the Result under the lock shared with publish; an entry added since stays.
+    // Hash and normalize outside the state lock. The queued text is the report: skip the Git diff for Survivor ordering, but rescore waivers.
+    // Recheck the Result under the lock shared with publish; an entry added since stays.
     async drain(c, p) {
       if (c.args.mutate || p.agentId || !DRAIN.has(p.toolName)) return [];
       const { outbox = [], targets } = state(c);
       if (!outbox.length) return [];
       const checked = new Map(outbox.map(e => {
-        const t = targets[e.key], fp = t && fingerprint(c, t), r = fp && loadResult(c, e.key, t, fp);
+        const t = targets[e.key], fp = t && fingerprint(c, t), r = fp && loadResult(c, e.key, t, fp, false);
         return [e.key, { run: e.run, epoch: outboxGeneration(t), fp: r && r.started_at === e.run && r.status !== 'pass' && fp }];
       }));
       return updateState(c, s => {
@@ -52,7 +53,7 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
           const k = checked.get(e.key);
           if (k?.run !== e.run) return true;
           try { if (k.epoch !== outboxGeneration(s.targets[e.key])) return publishedRun(c, e.key, s.targets[e.key]) === e.run;
-            const r = k.fp && loadResult(c, e.key, s.targets[e.key], k.fp);
+            const r = k.fp && loadResult(c, e.key, s.targets[e.key], k.fp, false);
             if (r && r.started_at === e.run && r.status !== 'pass' && deliver(s, e.key, e.text)) sent.push(e.text);
           } catch { return true; } // a Result that cannot be read keeps the entry for a later delivery point; the write goes on
           return false;

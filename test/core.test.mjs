@@ -13,6 +13,8 @@ import {tomlConfig,bridgeSource} from '../scripts/mutmut-bridge.cjs';
 import {scrubEnv,recordedPayload,rmTree} from './scratch.mjs';
 import {packageSkill} from './package.mjs';
 import {createRequire} from 'node:module';
+import {syncBuiltinESMExports} from 'node:module';
+import cp from 'node:child_process';
 // The skip reason of the runner tests whose fake java, gradlew, mvnw, go, python3, uv or dotnet-stryker is a #! script: Windows runs no #! script.
 const shebang=process.platform==='win32'&&'fake tools are #! scripts';
 // The file name that runners.cjs tool looks for in <tools>/<name>@<pin>/: gomutants.exe on Windows.
@@ -24,6 +26,15 @@ const hook=async(c,p,event,raw)=>{const i=await m.handleHook(c,p,event,raw);retu
 const raw=(status='SURVIVED',line=1)=>[{file:'Foo.java',class:'acme.Foo',line,method:'price',mutator:'CONDITIONALS_BOUNDARY',description:'changed conditional boundary',status}];
 test('clipped retry invalidates a prior error and stays pending',async t=>{const {c,test:file}=fixture(t,{gateBudgetSec:1});await m.register(c,file);const key=m.hash('acme.Foo');await m.runTarget(c,key,async()=>{throw Error('runner failed (1): missing JDK');});const before=m.situation(c,key).lastRunMs;let calls=0;const g=await m.gate(c,{hook:true,runner:async()=>{calls++;throw Object.assign(Error('runner failed (SIGKILL)'),{kind:'budget'});}});assert.equal(g.code,1);assert.equal(g.block,true);assert.match(g.reason,/results pending/);assert.equal(calls,1);assert.equal(m.situation(c,key).result,null);assert.ok(m.situation(c,key).lastRunMs>=before);});
 async function scored(t,status='SURVIVED',config={}) {const f=fixture(t,config);await m.register(f.c,f.test);f.key=m.hash('acme.Foo');await m.runTarget(f.c,f.key,async()=>({raw:raw(status)}));return f;}
+test('Copilot delivery checks the score without a Git diff and leaves full Result reads intact',async t=>{const f=fixture(t),key=m.hash('acme.Foo');
+ for(const a of [['init','-q'],['add','.'],['-c','user.name=test','-c','user.email=test@example.invalid','-c','commit.gpgsign=false','commit','-qm','base']])assert.equal(spawnSync('git',a,{cwd:f.c.repo}).status,0);
+ f.put(f.source,fs.readFileSync(path.join(f.c.repo,f.source),'utf8')+' // changed\n');await m.register(f.c,f.test);const r=await m.runTarget(f.c,key,async()=>({raw:raw()}));await m.updateState(f.c,s=>m.copilot().queue(s,key,m.report(r,f.c.config),r.started_at));
+ const original=cp.spawnSync;let diffs=0;const mock=t.mock.method(cp,'spawnSync',(exe,args,...rest)=>{if(exe==='git'&&args.includes('diff'))diffs++;return original(exe,args,...rest);});syncBuiltinESMExports();
+ try {assert.deepEqual(await m.copilot().drain(f.c,{toolName:'bash'}),[m.report(r,f.c.config)]);assert.equal(diffs,0,'delivery already has the report text');
+  const full=m.loadResult(f.c,key,m.state(f.c).targets[key]);assert.equal(diffs,1,'a later report read still takes its diff');assert.equal(full.survivors[0].in_diff,true);
+  f.put('.mutagate/waivers.json',JSON.stringify({waivers:[{id:full.survivors[0].id,target:full.target,reason:'equivalent'}]}));await m.updateState(f.c,s=>m.copilot().queue(s,key,'waived report',r.started_at));assert.deepEqual(await m.copilot().drain(f.c,{toolName:'bash'}),[]);assert.equal(diffs,1,'waivers still rescore without report formatting');
+ } finally {mock.mock.restore();syncBuiltinESMExports();}
+});
 test('default globs and custom test matching',()=>{for(const f of ['src/test/java/A.java','FooTests.kt','x/test_foo.py','x/foo_test.py','src/foo.spec.ts','__tests__/foo.js'])assert.equal(m.isTest(f),true,f);for(const f of ['tests/conftest.py','tests/__init__.py','tests/test_x.py'])assert.equal(m.isTest(f),true,f);assert.equal(m.isTest('src/main/java/Foo.java'),false);assert.equal(m.isTest('foo.spec.ts',{...m.DEFAULTS,testGlobs:['checks/**']}),false);});
 test('patch extracts adds, edits, removals and moves without executing text',()=>assert.deepEqual(m.extractPaths({tool_name:'apply_patch',tool_input:{command:'*** Begin Patch\n*** Add File: a.test.ts\n*** Update File: a.ts\n*** Move to: b.ts\n*** Delete File: c.ts\n*** End Patch'}}),['a.test.ts','a.ts','b.ts','c.ts']));
 test('OpenCode apply_patch and patch carry the patch in patchText; with command and patchText both are read; other tools read no patch (#81)',()=>{const text='*** Begin Patch\n*** Add File: t/test_a.py\n*** Update File: a.py\n*** End Patch';for(const tool_name of ['apply_patch','patch'])assert.deepEqual(m.extractPaths({tool_name,tool_input:{patchText:text}}),['t/test_a.py','a.py'],tool_name);assert.deepEqual(m.extractPaths({tool_name:'apply_patch',tool_input:{command:'*** Delete File: b.py',patchText:text}}),['b.py','t/test_a.py','a.py']);assert.deepEqual(m.extractPaths({tool_name:'bash',tool_input:{patchText:text,command:text}}),[]);});

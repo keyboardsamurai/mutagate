@@ -449,7 +449,7 @@ DrainChecks ==
             !.eligible = Usable(1) /\ result[1].id = cp.outbox /\ result[1].status # "pass", !.fp = content[1]]
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc, test, base, worker>>
 
-\* copilot.cjs#drain:"loadResult(c, e.key, s.targets[e.key], k.fp)" checks the current Result inside the lock.
+\* copilot.cjs#drain:"loadResult(c, e.key, s.targets[e.key], k.fp, false)" checks the current Result inside the lock.
 DrainSends ==
   /\ Copilot
   /\ cp.drain # 0
