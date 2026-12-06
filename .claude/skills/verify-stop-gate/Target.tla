@@ -278,8 +278,8 @@ Decide(i, t, r, k) ==
       answer == IF claim \/ acc = "blocked" THEN "blocked"
                 ELSE IF k # "pass" \/ acc = "warned" THEN "warned" ELSE "allowed"
       more == i < NumTargets /\ target[NumTargets].registered /\ acc # "recheck"
-      \* The shipped gate visits each Target once (mutagate.mjs#gate:"Object.entries(state(c).targets)"). Compare the bounded repair in check.mjs.
-      revisit == FALSE  \* KNOWN GAP F3
+      \* For a silent answer, check the earlier pass in the same gate (mutagate.mjs#gate:"const v = situation(c, key)").
+      revisit == i = 2 /\ answer = "allowed"
       claimed == At(target, i, IF claim
                THEN [t EXCEPT !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),  \* mutagate.mjs#claimBlock:"t.blocks++"
                               !.pendingBlocked = @ \/ o = "pending",

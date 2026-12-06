@@ -35,30 +35,92 @@ function captureWorkers(c) {
 }
 
 export function stopRaces(fixture, mutants) {
-  for (const measured of [false, true]) test('KNOWN GAP F3: earlier pass becomes ' + (measured ? 'below' : 'pending') + ' during a later inline run', async t => {
-    const f = fixture(t), bar = f.test.replace('Foo', 'Bar');
+  async function pair(t, separate = false) {
+    const f = fixture(t), bar = (separate ? 'other/' : '') + f.test.replace('Foo', 'Bar'), key = m.hash('acme.Foo');
+    if (separate) f.put('other/build.gradle', "plugins { id 'java' }");
     f.put(bar.replace('/test/', '/main/').replace('BarTest', 'Bar'), 'package acme; public class Bar {}');
     f.put(bar, 'package acme; public class BarTest {}');
     f.put(f.test, 'package acme; public class FooTest { /* strong */ }');
     await m.register(f.c, f.test);
-    await m.register(f.c, bar);
-    const key = m.hash('acme.Foo');
+    const registered = await m.register(f.c, bar);
     assert.equal((await m.runTarget(f.c, key, async () => ({ raw: mutants('KILLED') }))).status, 'pass');
-    let calls = 0;
-    const g = await m.gate(f.c, { hook: true, runner: async (c, target) => {
-      assert.equal(target.target, 'acme.Bar');
-      calls++;
-      if (calls === 1) {
-        f.put(f.test, 'package acme; public class FooTest {}');
-        if (measured) assert.equal((await m.runTarget(c, key, async () => ({ raw: mutants('SURVIVED') }))).status, 'below');
-      }
-      return { raw: mutants('KILLED').map(x => ({ ...x, class: 'acme.Bar', file: 'Bar.java' })) };
+    return { ...f, bar, key, barKey: m.targetKey(registered.targets[0]) };
+  }
+  const score = (name, status) => ({ raw: mutants(status).map(x => ({ ...x, class: 'acme.' + name, file: name + '.java' })) });
+  for (const change of ['pending', 'below', 'unchanged']) test('F3: earlier pass is ' + change + ' when a later run reaches the deadline', async t => {
+    const f = await pair(t), calls = [];
+    let now = Date.now();
+    t.mock.method(Date, 'now', () => now);
+    const g = await m.gate(f.c, { hook: true, budget: 1, runner: async (c, target) => {
+      calls.push(target.target);
+      if (calls.length === 1 && change !== 'unchanged') f.put(f.test, 'package acme; public class FooTest {}');
+      if (calls.length === 1 && change === 'below') await m.runTarget(c, f.key, async () => score('Foo', 'SURVIVED'));
+      now += 1000;
+      return score('Bar', 'KILLED');
     } });
-    assert.ok(calls);
-    assert.equal(m.situation(f.c, key).kind, measured ? 'below' : 'pending');
-    assert.equal(g.reason, '');
-    assert.equal(g.code, 0);
+    const changed = change !== 'unchanged';
+    assert.deepEqual(calls, changed ? ['acme.Bar', 'acme.Bar'] : ['acme.Bar']);
+    assert.equal(m.situation(f.c, f.key).kind, changed ? change : 'pass');
+    assert.equal(g.code, Number(changed));
+    assert.equal(g.block, changed);
+    assert.deepEqual(g.warnings, []);
+    if (changed) {
+      assert.match(g.reason, change === 'below' ? /acme.Foo score 0\.00/ : /acme.Foo results pending/);
+      assert.doesNotMatch(g.report, /acme.Foo score 1\.00/);
+    } else assert.equal(g.reason, '');
+  });
+
+  test('F3: check replaces a passing report when another run publishes below on the same files', async t => {
+    const f = await pair(t);
+    const g = await m.rootGate(f.c, { runner: async () => {
+      await m.runTarget(f.c, f.key, async () => score('Foo', 'SURVIVED'));
+      return score('Bar', 'KILLED');
+    } });
+    assert.equal(g.code, 1);
     assert.equal(g.block, false);
+    assert.deepEqual(g.warnings, []);
+    assert.match(g.report, /^mutagate: acme.Foo score 0\.00[^]*acme.Bar score 1\.00/);
+    assert.doesNotMatch(g.report, /acme.Foo score 1\.00/);
+    assert.equal(m.situation(f.c, f.key).blocks, 0);
+  });
+
+  test('F3: a run during the recheck can change a Target that already passed the recheck', async t => {
+    const f = await pair(t, true), calls = [];
+    const g = await m.gate(f.c, { hook: true, runner: async (_, target) => {
+      calls.push(target.target);
+      if (calls.length === 1 || calls.length === 3) f.put(f.test, 'package acme; class FooTest { int version = ' + calls.length + '; }');
+      if (calls.length === 2) f.put(f.bar, 'package acme; class BarTest { int changed; }');
+      return score(target.target.slice(5), calls.length === 4 ? 'SURVIVED' : 'KILLED');
+    } });
+    assert.deepEqual(calls, ['acme.Bar', 'acme.Foo', 'acme.Bar', 'acme.Foo']);
+    assert.equal(g.block, true);
+    assert.equal(g.code, 1);
+    assert.match(g.report, /^mutagate: acme.Foo score 0\.00[^]*acme.Bar score 1\.00/);
+    assert.deepEqual(g.report.match(/acme.Foo score/g), ['acme.Foo score']);
+    assert.deepEqual(g.warnings, []);
+  });
+
+  test('F3: waiting for a worker also rechecks an earlier pass', async t => {
+    const f = await pair(t, true), started = Promise.withResolvers(), release = Promise.withResolvers();
+    const worker = m.runTarget(f.c, f.barKey, async () => {
+      started.resolve(); await release.promise;
+      return score('Bar', 'KILLED');
+    });
+    await started.promise;
+    const timer = globalThis.setTimeout;
+    const wait = t.mock.method(globalThis, 'setTimeout', (callback, ms, ...args) => {
+      if (ms === 100) {
+        f.put(f.test, 'package acme; class FooTest { int changed; }');
+        release.resolve();
+      }
+      return timer(callback, ms, ...args);
+    });
+    try {
+      const g = await m.gate(f.c, { hook: true, wait: 1, runner: async () => score('Foo', 'SURVIVED') });
+      assert.ok(wait.mock.callCount() > 0);
+      assert.equal(g.block, true);
+      assert.match(g.reason, /acme.Foo score 0\.00/);
+    } finally { release.resolve(); await worker; }
   });
 
   test('F4: a retry passes while drain waits for the state lock', async t => {
