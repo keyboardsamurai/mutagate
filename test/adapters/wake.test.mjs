@@ -122,10 +122,20 @@ test('Pi #79 agent_end immediately after the block turn starts runs the gate aga
 test('Pi #79 a report in prompt setup after a block cannot spend a second round before agent_start',async t=>{
   const f=await fixture(t,'pi');await f.write();await until(()=>f.turns().length===1);await f.drain();
   // Pi still reports idle through input handlers, compaction and before_agent_start.
-  await f.write('s','Bar');await until(()=>f.reports().length===2);await f.drain();await f.stop();
+  await f.write('s','Bar');await until(()=>f.reports().length===2);await f.drain();
   assert.equal(f.stops().length,1);assert.equal(f.blocks(),1);assert.equal(f.blocks('s','Bar'),0);assert.equal(f.turns().length,1);
   await f.start();await f.status('s','idle');await f.stop();
   assert.equal(f.stops().length,2);assert.equal(f.blocks(),2);assert.equal(f.blocks('s','Bar'),1);assert.equal(f.turns().length,2);
+});
+test('Pi #79 the Stop of a turn that started during a wake gate reaches the gate',async t=>{
+  const f=await fixture(t,'pi'),held=latch();f.cleanup.push(held.release);
+  f.after=async e=>{if(e.event==='Stop'&&f.stops().length===1)await held.promise;};
+  await f.write();await until(()=>f.stops()[0]?.answer);
+  // The turn starts before the block of the wake gate is out; Pi queues the block into it as a follow-up, with no second agent_start.
+  await f.start();held.release();await f.drain();
+  assert.equal(f.turns().length,1);assert.equal(f.blocks(),1);
+  await f.stop();await f.drain();
+  assert.equal(f.stops().length,2);assert.equal(f.blocks(),2);
 });
 test('Pi #79 a report from the previous session starts no Stop in the current session',async t=>{
   const f=await fixture(t,'pi'),held=latch();f.cleanup.push(held.release);let session='s';f.sessionId=()=>session;

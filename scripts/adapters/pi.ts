@@ -23,7 +23,7 @@ export default function mutagate(pi) {
   const stop = async (ctx, wake = false) => {
     const session = ctx.sessionManager.getSessionId(), active = stopping.get(session);
     if (active) { active.again = true; active.wake &&= wake; return active.done; }
-    if (resuming.has(session) || wake && !ctx.isIdle()) return;
+    if (!wake) resuming.delete(session); else if (resuming.has(session) || !ctx.isIdle()) return; // a Stop of the harness always reaches the gate
     const s = { again: false, wake: true, blocked: false }; stopping.set(session, s);
     return s.done = (async () => {
       try { const r = await call('Stop', ctx); if (r.decision === 'block') { s.blocked = true; resuming.add(session); pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); } else if (r.systemMessage) inject(r.systemMessage, 'nextTurn'); }
