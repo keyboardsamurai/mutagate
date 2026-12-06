@@ -35,7 +35,10 @@ export function group(v) {
 	return "Agent works";
 }
 
-const told = (before, after) => after.gate.phase === "wait" ? "moves to the next Target" : after.stop === "blocked" ? "blocks the agent" : after.stop === "allowed" ? "lets the agent stop with no message" : "lets the agent stop with a warning";
+const told = (before, after) => {
+  if (after.gate.phase === "wait") return after.acc === "recheck" ? "checks the earlier passing Target again" : "moves to the next Target";
+  return after.stop === "blocked" ? "blocks the agent" : after.stop === "allowed" ? "lets the agent stop with no message" : "lets the agent stop with a warning";
+};
 const outcome = r => r.status === "error" ? `an error (${r.agentCaused ? "tests fail" : "infrastructure"}, attempt ${r.attempts})` : r.status === "pass" ? "a pass" : "a score below the threshold";
 export function step(action, before, after) {
 	const match = action.match(/^([A-Za-z]+)(?:\((\d+)[^)]*\))?$/);
@@ -75,6 +78,7 @@ export function step(action, before, after) {
       ? "the marked worker discards its measurement after a hooked write cleared the mark"
       : "the background run finds changed files and publishes nothing";
 		case "BackgroundPublish": case "HandlerPublishes": return `the ${before.run.by === "foundWorker" ? "marked worker" : before.run.by} publishes ${outcome(after.result)}`;
+		case "GateWaits": return "the gate waits for a running Target";
 		case "GateWaitEnds": return `the wait for the run in flight ends, and the gate ${told(before, after)}`;
 		case "GateSeesResult": return `the gate finds the result and ${told(before, after)}`;
 		case "GateStartsRun": return "the gate runs the target in the hook";
@@ -83,7 +87,7 @@ export function step(action, before, after) {
 		case "GateFindsBusy": return `another run holds the target, and the gate ${told(before, after)}`;
 		case "GateRunGivesUp": return after.gate.phase === "idle" ? `the gate's run finds changed files twice, and the gate ${told(before, after)}` : "the gate's run finds changed files twice";
 		case "GateRunClipped": return `the gate deadline kills the run, and the gate ${told(before, after)}`;
-		case "GateRunPublishes": return after.gate.phase === "idle" ? `the gate's run publishes ${outcome(after.result)}, and the gate ${told(before, after)}` : `the gate's run publishes ${outcome(after.result)}`;
+		case "GateRunPublishes": return after.gate.phase === "again" ? `the gate's run publishes ${outcome(after.result)}` : `the gate's run publishes ${outcome(after.result)}, and the gate ${told(before, after)}`;
 	}
 	return action;
 }

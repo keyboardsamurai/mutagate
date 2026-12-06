@@ -45,7 +45,7 @@ Use `--only` with a comma-separated list from the table below to replay a scenar
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `bdfd14f`
+## Coverage at sync commit `db984f1`
 
 | Scenario | What it checks |
 | --- | --- |

@@ -39,11 +39,11 @@ An unexpected difference, missing Result or surviving mutant exits 1. Inspect th
 | Mode | Outcome on macOS | SKIPPED | Time |
 | --- | --- | ---: | ---: |
 | Default | 3 closed, 7 with no file to blank | 0 | 69.0 s |
-| Full | 15 matched before the checker split the count | 0 | 100.1 s |
+| Full | 4 closed, 11 with no file to blank | 0 | 97.2 s |
 | Mutants | 9 single-file witnesses across all 6 mutants | 0 | 62.6 s |
 | Anchors | 9 resolve | 0 | <1 s |
 
-## Coverage at sync commit `f939b07`
+## Coverage at sync commit `db984f1`
 
 | Row | File whose bytes changed the pre-fix outcome | Mutant required to open the row |
 | --- | --- | --- |
