@@ -132,7 +132,7 @@ npx skills add keyboardsamurai/mutagate#skill -a github-copilot --copy
 
 OpenCode and Pi have no native way to block the agent from finishing. mutagate sends the survivors as a new message instead, and the session continues.
 
-An async report can also start a turn in gate mode: a low score uses one of the Target’s `maxRounds`, shared with Stop; an agent-caused error uses its one-time block. In `advise` mode or at the cap, the report stays context. A wake during Stop waits for that session’s Stop hooks to end and is sent only if none blocked.
+An async report can also start a turn in gate mode: a low score uses one of the Target’s `maxRounds`, shared with Stop; an agent-caused error uses its one-time block. In `advise` mode or at the cap, the report stays context. A wake during Stop waits for that session’s Stop hooks to end and is sent only if none blocked. When the gate takes over a wake claimed after its start, the pair uses one round or one error block.
 
 OpenCode child sessions receive context only. The adapter reads `parentID` from `session.created`, or makes one cached session lookup when that event was missed; a failed lookup also gives context only.
 </details>

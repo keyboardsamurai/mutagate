@@ -44,7 +44,7 @@ module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, roo
   // OpenCode, Pi: a wake is a late gate block, with the same mode, Target rounds and one-time error flag (ADR-0019).
   const adapted = { ...base,
     async wake(c, key, r, p) { if (!base.wake(c, key, r) || p.wake === false) return false;
-      const v = situation(c, key, { r }); return !!v && (!v.t.secondary || c.config.gateSecondaries) && v.obligation === 'block' && await claimBlock(c, key, v.once); },
+      const v = situation(c, key, { r }); return !!v && (!v.t.secondary || c.config.gateSecondaries) && v.obligation === 'block' && await claimBlock(c, key, v.once, undefined, true); },
     write(i, event) { return i.notice ? json({ systemMessage: i.notice }) : i.survivors && i.wake ? json({ hookSpecificOutput: { hookEventName: event, additionalContext: i.survivors.slice(0, 1800) }, wake: true }) : base.write.call(this, i, event); } };
   return { pick, shell, base, profiles: {
     // Claude asks the human; its async hook wakes the agent: exit 2, survivors on stderr.

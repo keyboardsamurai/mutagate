@@ -378,10 +378,10 @@ const alsoOwn = (c, test, src, chosen, targets) => !!chosen && !targets.some(t =
 const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], events: [], notified: [],
   edited: undefined, editedAt: undefined, config: undefined, configWarned: undefined, stopStreak: undefined, outbox: undefined, updated_at: undefined });
 // One Target record: the Registration r and each lifecycle field at its initial value (undefined: not written yet). generation: bump;
-// changedAt: time of the last bump; blocks: claimBlock; pendingBlocked, errorBlocked: one-time blocks (claimBlock);
+// changedAt: time of the last bump; blocks, woke (time of an adapted wake claim): claimBlock; pendingBlocked, errorBlocked: one-time blocks (claimBlock);
 // resultGeneration, fingerprint, lastRunMs: publish (resultGeneration null and lastRunMs also invalidate); reported: deliver; found: register for discover, cleared by register and recordWrite (ADR-0029).
 export const newTarget = r => ({ target: r.target, file: r.file, language: r.language, module: r.module, tests: r.tests, testNames: r.testNames, secondary: r.secondary,
-  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
+  generation: 0, changedAt: undefined, blocks: 0, woke: undefined, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
 // The one generation bump: the Target is Stale until a run of the new generation publishes.
 const bump = t => { t.generation = (t.generation || 0) + 1; t.changedAt = Date.now(); };
 const resultFile = (c, key) => path.join(c.data, 'results', c.session, key + '.json');
@@ -538,13 +538,16 @@ export function sessionFacts(c, forDiscovery = false) {
 }
 const hasFoundMark = (c, key) => !!state(c).targets[key]?.found;
 // once names a one-time block flag (no round used); else a below block, counted in t.blocks up to maxRounds. streak: Copilot blocks in a row (ADR-0018).
-export async function claimBlock(c, key, once, streak) {
+// wake: true for an adapted claim, the gate start time for its take-over, undefined for other callers.
+export async function claimBlock(c, key, once, streak, wake) {
   if (c.config.mode !== 'gate') return false;
   return updateState(c, s => {
     const t = s.targets[key];
+    if (t && typeof wake === 'number' && t.woke >= wake && (!once || once === 'errorBlocked')) { delete t.woke; return true; }
     if (!t || (once ? t[once] : t.blocks >= c.config.maxRounds)) return false;
     if (once) t[once] = true;
     else t.blocks++;
+    if (wake === true) t.woke = Date.now();
     if (streak !== undefined) s.stopStreak = streak + 1;
     return true;
   });
@@ -760,7 +763,7 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
         out.kind = v.kind; out.code = v.code;
         if (r && (r.status !== 'unscored' || v.obligation === 'none')) out.report = text;
         // Block fixable test failures and pending targets once each (ponytail: per target per session, never reset), below targets up to maxRounds; infrastructure errors fail open.
-        const blocked = hook && v.obligation === 'block' && !limited && await claimBlock(c, key, v.once, streak),
+        const blocked = hook && v.obligation === 'block' && !limited && await claimBlock(c, key, v.once, streak, start),
           sent = r && (blocked || ['below', 'error'].includes(r.status) && !blocksOnly);
         if (blocked) out.block = text;
         else if (v.obligation !== 'none' && (hook || v.kind !== 'below')) (out.warnings ??= []).push(limited && v.obligation === 'block' ? `mutagate: Copilot block limit (8 in a row) reached for ${t.target}` : v.kind === 'below' && c.config.mode !== 'advise' ?

@@ -163,3 +163,17 @@ test('overlapping allowed Stops release their session wake only after the last h
   fs.rmSync(hold('Stop'));await long;assert.deepEqual(prompts.filter(p=>p.text==='async held.test.ts').map(p=>p.wake),[false,true]);
  }
 });
+
+test('OpenCode bounds a hung session lookup and caches unknown ownership as context only (#79)',async t=>{
+ const {dir,calls,mod}=await setup(t,'opencode'),prompts=[];let gets=0,resolve;
+ const h=await mod.Mutagate({directory:dir,client:{session:{get:()=>{gets++;return new Promise(r=>resolve=r);},prompt:async p=>prompts.push(p)}}});
+ const write=file=>h['tool.execute.after']({tool:'write',sessionID:'hung',args:{filePath:file}},{output:''});
+ const start=Date.now();await write('one.test.ts');await write('two.test.ts');
+ await until(()=>prompts.filter(p=>p.body.parts[0].text.startsWith('async ')).length===2);
+ assert.equal(gets,1);assert.ok(Date.now()-start>=1900);assert.ok(Date.now()-start<4500);
+ for(const p of prompts)assert.equal(p.body.noReply,true);
+ resolve({data:{id:'hung'}});await write('three.test.ts');await until(()=>prompts.length===3);assert.equal(gets,1);assert.equal(prompts[2].body.noReply,true);
+ const payloads=fs.readFileSync(calls,'utf8').trim().split('\n').map(JSON.parse).filter(p=>'wake' in p);assert.equal(payloads.length,3);assert.ok(payloads.every(p=>p.wake===false));
+ await h.event({event:{type:'session.created',properties:{info:{id:'hung'}}}});await write('four.test.ts');await until(()=>prompts.some(p=>p.body.parts[0].text==='async four.test.ts'));
+ assert.equal(prompts.find(p=>p.body.parts[0].text==='async four.test.ts').body.noReply,false);assert.equal(gets,1);
+});

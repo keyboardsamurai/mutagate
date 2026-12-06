@@ -10,7 +10,10 @@ const node = [process.env.MUTAGATE_NODE, (() => { try { return fs.readFileSync(p
 const EDITS = new Set(['write', 'edit', 'patch', 'apply_patch']);
 export const Mutagate = async ({ client, directory }) => {
   const roots = new Map(); // session.created carries parentID; a resumed session needs one lookup, shared by its reports
-  const root = id => { if (!roots.has(id)) roots.set(id, Promise.resolve().then(() => client.session.get({ path: { id } })).then(r => !!r?.data && !r.data.parentID, () => false)); return roots.get(id); };
+  const root = id => { if (!roots.has(id)) roots.set(id, (async () => { let timer;
+    try { return await Promise.race([Promise.resolve().then(() => client.session.get({ path: { id } })).then(r => !!r?.data && !r.data.parentID, () => false), new Promise(resolve => { timer = setTimeout(() => resolve(false), 2000); })]); }
+    finally { clearTimeout(timer); }
+  })()); return roots.get(id); };
   const call = (event, session, tool, args, mutate = false) => new Promise((resolve) => {
     const child = spawn(node, [cli, 'hook', event, ...(mutate ? ['--mutate'] : [])], { stdio: ['pipe', 'pipe', 'pipe'] });
     let text = ''; child.stdout.on('data', b => text += b); child.stderr.resume();

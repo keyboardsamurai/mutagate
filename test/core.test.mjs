@@ -513,7 +513,7 @@ test('adapted wakes share the gate rounds, deduplicate reports and keep advise a
   const f=fixture(t,{mode,maxRounds:2}),c={...f.c,harness:name,profile:m.harness().profiles[name]},key=m.hash('acme.Foo');
   const edit=async(id,extra={})=>{f.put(f.test,'package acme; public class FooTest { /* '+id+' */ }');const p={tool_name:'Write',tool_use_id:id,tool_input:{file_path:f.test},...extra};await m.handleHook(c,p,'PostToolUse');await m.updateState(c,s=>{s.editedAt=0;});return m.handleHook({...c,args:{mutate:true},runner:async()=>({raw:raw('SURVIVED',+id||1)})},p,'PostToolUse');};
   const a=await edit('1');assert.equal(a.wake,mode==='gate');assert.match(a.survivors,/Foo\.java:1 price/);
-  const g=await m.gate(c,{hook:true});assert.equal(g.block,mode==='gate');assert.equal(m.situation(c,key).blocks,mode==='gate'?2:0);
+  await new Promise(r=>setTimeout(r,2));const g=await m.gate(c,{hook:true});assert.equal(g.block,mode==='gate');assert.equal(m.situation(c,key).blocks,mode==='gate'?2:0);
   const b=await edit('2');assert.equal(b.wake,false);assert.match(b.survivors,/Foo\.java:2 price/);assert.equal(JSON.parse(c.profile.write(b,'PostToolUse').stdout).wake,undefined);
   assert.deepEqual(await edit('2'),{});assert.equal(m.situation(c,key).blocks,mode==='gate'?2:0);
   if(name==='opencode'){const other={...c,session:'child',sid:'child',stateFile:path.join(c.data,'state/child.json')};await m.register(other,f.test);const r=await m.runTarget(other,key,async()=>({raw:raw()}));assert.equal(await other.profile.wake(other,key,r,{wake:false}),false);assert.equal(m.situation(other,key).blocks,0);}
@@ -522,7 +522,44 @@ test('adapted wakes share the gate rounds, deduplicate reports and keep advise a
 test('adapted wakes use each Target round and the one-time agent-caused error block (#79)',async t=>{
  const f=fixture(t),c={...f.c,harness:'pi',profile:m.harness().profiles.pi},key=m.hash('acme.Foo');await m.register(c,f.test);
  const r=await m.runTarget(c,key,async()=>{throw Error('pitest failed (1): 1 tests did not pass without mutation when calculating line coverage');});
- assert.equal(await c.profile.wake(c,key,r,{}),true);assert.equal(await c.profile.wake(c,key,r,{}),false);assert.equal(m.situation(c,key).blocks,0);assert.equal((await m.gate(c,{hook:true,runner:async()=>{throw Error('pitest failed (1): 1 tests did not pass without mutation when calculating line coverage');}})).block,false);
+ assert.equal(await c.profile.wake(c,key,r,{}),true);assert.equal(await c.profile.wake(c,key,r,{}),false);assert.equal(m.situation(c,key).blocks,0);await new Promise(r=>setTimeout(r,2));assert.equal((await m.gate(c,{hook:true,runner:async()=>{throw Error('pitest failed (1): 1 tests did not pass without mutation when calculating line coverage');}})).block,false);
+});
+test('a waiting adapted Stop takes over the wake round: two Stops block with blocks 1 then 2 (#79)',async t=>{
+ for(const name of ['pi','opencode']){
+  const f=fixture(t),c={...f.c,harness:name,profile:m.harness().profiles[name]},key=m.hash('acme.Foo');
+  for(const n of [1,2]){
+   f.put(f.test,'package acme; public class FooTest { /* '+n+' */ }');const p={tool_name:'Write',tool_use_id:String(n),tool_input:{file_path:f.test}};
+   await m.handleHook(c,p,'PostToolUse');await m.updateState(c,s=>{s.editedAt=0;});
+   let started,finish;const running=new Promise(r=>started=r),done=new Promise(r=>finish=r),order=[];
+   const mut=m.handleHook({...c,args:{mutate:true},runner:async()=>{started();await done;return {raw:raw('SURVIVED',n)};}},p,'PostToolUse').then(a=>(order.push('wake'),a));
+   await running;const stop=m.gate(c,{hook:true}).then(g=>(order.push('stop'),g));finish();const a=await mut,g=await stop;
+   assert.deepEqual(order,['wake','stop'],name);assert.equal(a.wake,true);assert.equal(g.block,true);assert.match(g.reason,/Foo\.java/);
+   assert.equal(m.situation(c,key).blocks,n,name);assert.equal(m.state(c).targets[key].woke,undefined);
+  }
+  assert.equal((await m.gate(c,{hook:true})).block,false);assert.equal(m.situation(c,key).blocks,2);
+ }
+});
+test('a waiting adapted Stop takes over its error wake and still gives the one-time error block (#79)',async t=>{
+ for(const name of ['pi','opencode']){
+  const f=fixture(t),c={...f.c,harness:name,profile:m.harness().profiles[name]},key=m.hash('acme.Foo'),p={tool_name:'Write',tool_input:{file_path:f.test}};
+  await m.handleHook(c,p,'PostToolUse');await m.updateState(c,s=>{s.editedAt=0;});
+  let started,finish;const running=new Promise(r=>started=r),done=new Promise(r=>finish=r),fail=()=>{throw Error('pitest failed (1): 1 tests did not pass without mutation when calculating line coverage');};
+  const mut=m.handleHook({...c,args:{mutate:true},runner:async()=>{started();await done;fail();}},p,'PostToolUse');
+  await running;const stop=m.gate(c,{hook:true,runner:async()=>fail()});finish();assert.equal((await mut).wake,true);
+  const g=await stop;assert.equal(g.block,true,name);assert.match(g.reason,/tests did not pass/);assert.equal(m.situation(c,key).blocks,0);
+  assert.equal(m.state(c).targets[key].errorBlocked,true);assert.equal(m.state(c).targets[key].woke,undefined);
+  assert.equal((await m.gate(c,{hook:true,runner:async()=>fail()})).block,false);
+ }
+});
+test('overlapping gate claims take over a wake only once; a wake before gate start keeps its round (#79)',async t=>{
+ for(const once of [undefined,'errorBlocked']){
+  const f=fixture(t,{maxRounds:1});await m.register(f.c,f.test);const key=m.hash('acme.Foo'),start=Date.now();
+  assert.equal(await m.claimBlock(f.c,key,once,undefined,true),true);
+  assert.deepEqual(await Promise.all([m.claimBlock(f.c,key,once,undefined,start),m.claimBlock(f.c,key,once,undefined,start)]),[true,false]);
+  assert.equal(m.situation(f.c,key).blocks,once?0:1);assert.equal(m.state(f.c).targets[key].woke,undefined);
+  const other=fixture(t,{maxRounds:1});await m.register(other.c,other.test);assert.equal(await m.claimBlock(other.c,key,once,undefined,true),true);
+  const later=m.state(other.c).targets[key].woke+1;assert.equal(await m.claimBlock(other.c,key,once,undefined,later),false);
+ }
 });
 test('adapted wakes leave warnings and skipped secondary Targets as context (#79)',async t=>{
  const {c,test:file}=fixture(t);c.profile=m.harness().profiles.pi;await m.register(c,file);const key=m.hash('acme.Foo');
@@ -597,7 +634,7 @@ test('atomic on Windows tries the rename again when another process holds the fi
  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),{a:1},'a refused rename leaves the file as it was');});
 
 // Target lifecycle (ADR-0031)
-test('session state shape: blankState names every top-level field and newTarget every per-Target field; a Registration writes the 0.9 record shape, and a 0.9 state file with the retired rerun field still registers and gates',async t=>{const f=fixture(t);assert.deepEqual(Object.keys(m.state(f.c)),['schema','targets','choices','warnings','events','notified','edited','editedAt','config','configWarned','stopStreak','outbox','updated_at']);assert.deepEqual(Object.keys(m.newTarget({target:'a',file:'a.go',language:'go',module:'',tests:['a_test.go'],testNames:['a_test.go'],secondary:false})),['target','file','language','module','tests','testNames','secondary','generation','changedAt','blocks','pendingBlocked','errorBlocked','resultGeneration','fingerprint','lastRunMs','reported','found']);await m.register(f.c,f.test);const key=m.hash('acme.Foo'),disk=()=>JSON.parse(fs.readFileSync(f.c.stateFile,'utf8'));assert.deepEqual(Object.keys(disk().targets[key]).sort(),['blocks','changedAt','file','generation','language','module','secondary','target','testNames','tests']);assert.equal(m.situation(f.c,key).discovered,false);const old=disk();old.targets[key]['rerun_'+'requested']=true;fs.writeFileSync(f.c.stateFile,JSON.stringify(old));await m.register(f.c,f.test);assert.equal(m.state(f.c).targets[key].generation,1);assert.equal((await m.gate(f.c,{runner:async()=>({raw:raw('KILLED')})})).code,0);});
+test('session state shape: blankState names every top-level field and newTarget every per-Target field; a Registration writes the 0.9 record shape, and a 0.9 state file with the retired rerun field still registers and gates',async t=>{const f=fixture(t);assert.deepEqual(Object.keys(m.state(f.c)),['schema','targets','choices','warnings','events','notified','edited','editedAt','config','configWarned','stopStreak','outbox','updated_at']);assert.deepEqual(Object.keys(m.newTarget({target:'a',file:'a.go',language:'go',module:'',tests:['a_test.go'],testNames:['a_test.go'],secondary:false})),['target','file','language','module','tests','testNames','secondary','generation','changedAt','blocks','woke','pendingBlocked','errorBlocked','resultGeneration','fingerprint','lastRunMs','reported','found']);await m.register(f.c,f.test);const key=m.hash('acme.Foo'),disk=()=>JSON.parse(fs.readFileSync(f.c.stateFile,'utf8'));assert.deepEqual(Object.keys(disk().targets[key]).sort(),['blocks','changedAt','file','generation','language','module','secondary','target','testNames','tests']);assert.equal(m.situation(f.c,key).discovered,false);const old=disk();old.targets[key]['rerun_'+'requested']=true;fs.writeFileSync(f.c.stateFile,JSON.stringify(old));await m.register(f.c,f.test);assert.equal(m.state(f.c).targets[key].generation,1);assert.equal((await m.gate(f.c,{runner:async()=>({raw:raw('KILLED')})})).code,0);});
 test('noteEdited keeps each Edited file once, the last 200, and an empty list writes no state',async t=>{const f=fixture(t);await m.noteEdited(f.c,[]);assert.equal(fs.existsSync(f.c.stateFile),false);await m.noteEdited(f.c,['a.go','b.go']);await m.noteEdited(f.c,['b.go','c.go']);assert.deepEqual(m.state(f.c).edited,['a.go','b.go','c.go']);await m.noteEdited(f.c,Array.from({length:205},(_,n)=>`f${n}.go`));const e=m.state(f.c).edited;assert.equal(e.length,200);assert.equal(e.at(-1),'f204.go');assert.equal(e[0],'f5.go');});
 test('recordWrite makes each Target of a written file Stale once per event and gives the file of each Target',async t=>{const f=fixture(t);await m.register(f.c,f.test);const key=m.hash('acme.Foo'),gen=()=>m.state(f.c).targets[key].generation,g0=gen();let r=await m.recordWrite(f.c,'a',[f.source]);assert.equal(r.seen,false);assert.equal(r.known.get(f.source),key);assert.equal(gen(),g0+1);assert.ok(m.state(f.c).editedAt>0);r=await m.recordWrite(f.c,'a',[f.source]);assert.equal(r.seen,true);assert.equal(gen(),g0+1);await m.recordWrite(f.c,'b',['other.go']);assert.equal(gen(),g0+1);for(let n=0;n<120;n++)await m.recordWrite(f.c,'e'+n,[]);assert.equal(m.state(f.c).events.length,100);});
 test('announce gives a message once and keeps the last 50',async t=>{const {c}=fixture(t);assert.equal(await m.announce(c,'x'),true);assert.equal(await m.announce(c,'x'),false);for(let n=0;n<50;n++)await m.announce(c,'m'+n);assert.equal(await m.announce(c,'x'),true);});

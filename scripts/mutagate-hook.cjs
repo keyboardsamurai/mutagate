@@ -381,7 +381,7 @@ const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], e
 
 
 const newTarget = r => ({ target: r.target, file: r.file, language: r.language, module: r.module, tests: r.tests, testNames: r.testNames, secondary: r.secondary,
-  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
+  generation: 0, changedAt: undefined, blocks: 0, woke: undefined, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
 
 const bump = t => { t.generation = (t.generation || 0) + 1; t.changedAt = Date.now(); };
 const resultFile = (c, key) => path.join(c.data, 'results', c.session, key + '.json');
@@ -538,13 +538,16 @@ function sessionFacts(c, forDiscovery = false) {
 }
 const hasFoundMark = (c, key) => !!state(c).targets[key]?.found;
 
-async function claimBlock(c, key, once, streak) {
+
+async function claimBlock(c, key, once, streak, wake) {
   if (c.config.mode !== 'gate') return false;
   return updateState(c, s => {
     const t = s.targets[key];
+    if (t && typeof wake === 'number' && t.woke >= wake && (!once || once === 'errorBlocked')) { delete t.woke; return true; }
     if (!t || (once ? t[once] : t.blocks >= c.config.maxRounds)) return false;
     if (once) t[once] = true;
     else t.blocks++;
+    if (wake === true) t.woke = Date.now();
     if (streak !== undefined) s.stopStreak = streak + 1;
     return true;
   });
@@ -760,7 +763,7 @@ async function gate(c, { wait, hook = false, runner, budget, streak, schedulePen
         out.kind = v.kind; out.code = v.code;
         if (r && (r.status !== 'unscored' || v.obligation === 'none')) out.report = text;
 
-        const blocked = hook && v.obligation === 'block' && !limited && await claimBlock(c, key, v.once, streak),
+        const blocked = hook && v.obligation === 'block' && !limited && await claimBlock(c, key, v.once, streak, start),
           sent = r && (blocked || ['below', 'error'].includes(r.status) && !blocksOnly);
         if (blocked) out.block = text;
         else if (v.obligation !== 'none' && (hook || v.kind !== 'below')) (out.warnings ??= []).push(limited && v.obligation === 'block' ? `mutagate: Copilot block limit (8 in a row) reached for ${t.target}` : v.kind === 'below' && c.config.mode !== 'advise' ?
