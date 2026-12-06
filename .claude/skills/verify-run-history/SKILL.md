@@ -30,16 +30,16 @@ Exit 1 means an unexpected outcome, a stale mutant, a bad invocation or a broken
 
 ## Baseline
 
-Measured on macOS with the fixture dependencies installed and other checks running on the host. No row was skipped in these runs.
+Measured at `6129b81` on macOS with Node 22.17.1, JDK 21.0.2, the fixture dependencies installed and other checks running on the host. No row was skipped in these runs.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 5 | 5 hold | 42.3 s |
-| Full | 21 | 20 hold, 1 known gap (19 hold, 1 skipped on a case-sensitive filesystem) | 199.7 s |
-| Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 89.5 s |
+| Default | 5 | 5 hold | 42.6 s |
+| Full | 21 | 20 hold, 1 known gap (19 hold, 1 skipped on a case-sensitive filesystem) | 205.2 s |
+| Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 115.1 s |
 | Anchors | 12 citations | All resolve | <1 s |
 
-## Coverage at sync commit `99d8272`
+## Coverage at sync commit `6129b81`
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.

@@ -34,15 +34,15 @@ BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-Measured with the five default configurations and `--mutants` in one run of 569 s on macOS. All 24 mutants give their 27 expected outcomes, and all 26 real-code replays pass.
+Measured at `6129b81` with the five default configurations and `--mutants` in one run of 609.3 s on macOS, Node 22.17.1 and JDK 21.0.2. All 24 mutants give their 27 expected outcomes, and all 26 real-code replays pass.
 
 | Configuration | Targets | Input edits / Stops | Properties that hold | Expected P1 counterexample | Distinct safety states | Time with mutants |
 | --- | ---: | --- | --- | --- | ---: | ---: |
-| revert | 1 | 5 / 5 | P1–P4, P7–P8 | — | 3,086,977 | 114.8 s |
-| noRevert | 1 | 5 / 5 | P1–P4, P7–P8 | — | 4,074,596 | 161.2 s |
-| lateBase | 1 | 5 / 5 | P1 with L1, P2–P4, P7–P8 | L1 | 4,493,494 | 161.7 s |
-| two | 2 | 3 / 2 | P1–P4, P8 | — | 1,110,313 | 59.4 s |
-| copilot | 1 | 2 / 3 | P1–P6, P8 | — | 1,439,392 | 66.8 s |
+| revert | 1 | 5 / 5 | P1–P4, P7–P8 | — | 3,086,977 | 119.6 s |
+| noRevert | 1 | 5 / 5 | P1–P4, P7–P8 | — | 4,074,596 | 173.5 s |
+| lateBase | 1 | 5 / 5 | P1 with L1, P2–P4, P7–P8 | L1 | 4,493,494 | 173.7 s |
+| two | 2 | 3 / 2 | P1–P4, P8 | — | 1,110,313 | 69.2 s |
+| copilot | 1 | 2 / 3 | P1–P6, P8 | — | 1,439,392 | 68.2 s |
 
 The combined configuration remains opt-in and was not rerun for the mutant-drop change. Each configuration reaches a clean Stop. Copilot also reaches a streak-limit warning, a delivery and an ordinary worker run. `revert` and `lateBase` permit a write to restore earlier bytes. All other configurations give each edit new bytes. `BOUNDS` sets the bounds for the three single-Target discovery configurations, `TWO_BOUNDS` for both pair configurations and `COPILOT_BOUNDS` for native Copilot. `ONLY=combined` runs the combined check alone.
 
@@ -63,11 +63,11 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 - **F3.** Fixed in `bdfd14f`. After a wait or run, the gate rechecks passing Targets before allowing completion. A changed pass goes through the same gate rules. The replays cover the gate deadline, an in-flight wait and an edit during a recheck. They count reads of unchanged passes and check run identity, Waiver edits, a pass with no mutants to test and the Copilot block count.
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot. Mutant 14 omits the generation check. Queue-order replays require delivery of the current error exactly once. A replay uses the same start time in two generations during queue, drain and CLI report delivery.
 
-## Coverage at sync commit `8071063`
+## Coverage at sync commit `6129b81`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `98cf753` | Model |
+| Code at `6129b81` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs#fingerprint, `inputFiles` inputs.cjs#inputFiles | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `ShellWriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |

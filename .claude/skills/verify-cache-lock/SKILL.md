@@ -30,12 +30,12 @@ Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TO
 
 The configurations say what goes wrong besides the order of steps. `kill`: a signal ends up to two processes at any step (a hook timeout). `sleep`: the system sleeps once for over 60 s. `sleepKill`: one kill and one sleep. `freeze`: one process stops once for over 60 s while the others run (SIGSTOP, a paused VM). `mixed`: one kill, one sleep and one freeze. `kill4`: `kill` with four processes. A row that ends in `Short` (`sleepShort`, `sleepKillShort`, `freezeShort`, `mixedShort`) gives process 1 a short budget: the prune (0), a runner lock wait near the run deadline, or `runTarget` with little budget left.
 
-Baseline times were measured at `fa4362a` with the pinned TLC jar on macOS.
+Default and anchors were measured at `6129b81` with the pinned TLC jar, Node 22.17.1 and JDK 21.0.2 on macOS. Mutant outcomes retain the prior run at `fa4362a`; mutants were not rerun at this sync.
 
 | Mode | Outcome | Time |
 | --- | --- | ---: |
-| Default | 21 expected model outcomes and 11 passing syscall replays | 86.4 s |
-| Mutants | All 34 variant outcomes across 14 mutants, plus the same 21 baseline outcomes and 11 replays | 132.7 s |
+| Default | 21 expected model outcomes and 11 passing syscall replays | 60.7 s |
+| Mutants | Prior result: all 34 variant outcomes across 14 mutants, plus the same 21 baseline outcomes and 11 replays | Not rerun |
 | Anchors | 163 resolve, floor 160 | <1 s |
 
 ```
@@ -86,11 +86,11 @@ Only four processes and two kills show that the token compare of a break lock (m
 
 `freeze OneHolder` is broken by design: the frozen holder loses its lock and does not know (ADR-0023, Consequences). It is listed as the ceiling, not as a finding.
 
-## Coverage at sync commit `f939b07`
+## Coverage at sync commit `6129b81`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `f939b07`, scripts/mutagate.mjs | Model |
+| Code at `6129b81`, scripts/mutagate.mjs | Model |
 | --- | --- |
 | `json` mutagate.mjs#json, `cacheJson` mutagate.mjs#cacheJson, `state` mutagate.mjs#state | `ReadState`: one read of the state file |
 | `atomic` mutagate.mjs#atomic | `WriteState`: the successful rename (mutagate.mjs#atomic:"fs.renameSync(tmp, p)") is the step. On Windows each refused attempt leaves the state file as it was |

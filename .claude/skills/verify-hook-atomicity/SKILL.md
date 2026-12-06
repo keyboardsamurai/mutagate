@@ -35,6 +35,8 @@ PIT and cargo-mutants have runner stand-ins. The Java mutation survives a missin
 
 ## Baseline
 
+Measured at `6129b81` on macOS with Node 22.17.1: default 154.7 s, mutants 5.7 s, anchors under 1 s. No unexpected failure or skip.
+
 | Run | Observed on macOS, Node 22 |
 | --- | --- |
 | Default, exhaustive sweep | 690 cuts across 25 scenario/order pairs. 544 pass, 132 reproduce known gaps and two cut the native call before it starts. Eleven show the late-base limit L1 and one the durable timeout marker. |
@@ -49,7 +51,7 @@ Use `--only` with a comma-separated list from the table below to replay a scenar
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `8071063`
+## Coverage at sync commit `6129b81`
 
 | Scenario | What it checks |
 | --- | --- |
