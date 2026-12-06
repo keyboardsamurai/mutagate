@@ -9,14 +9,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms)),until=async f=>{for(let i=0;i<5
 async function setup(t,name,rel=false,prepare=()=>{}) {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-adapter-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const calls=path.join(dir,'calls.jsonl'),cli=path.join(dir,'cli.mjs');
- fs.writeFileSync(cli,`import fs from 'node:fs';const p=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(p)+'\\n');const event=p.hook_event_name;const hold=${JSON.stringify(dir)}+'/hold-'+(process.argv.includes('--mutate')?'mutate':event);if(fs.existsSync(hold+'-skip'))fs.rmSync(hold+'-skip');else while(fs.existsSync(hold))await new Promise(r=>setTimeout(r,10));console.log(JSON.stringify(event==='PreToolUse'?{hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'human approval'}}:event==='Stop'?{decision:'block',reason:'score below'}:event==='SessionStart'?{systemMessage:'active'}:process.argv.includes('--mutate')?{hookSpecificOutput:{additionalContext:'async '+p.tool_input?.file_path},...(String(p.tool_input?.file_path).startsWith('infra')?{}:{wake:true})}:{hookSpecificOutput:{additionalContext:'surviving mutant'}}));`);
- const source=fs.readFileSync(path.resolve(import.meta.dirname,'../../scripts/adapters',name==='pi'?'pi.ts':'opencode.js'),'utf8');assert.ok(source.split('\n').length<60);assert.ok([...source.matchAll(/from ['"]([^'"]+)/g)].every(m=>m[1].startsWith('node:')));
+ fs.writeFileSync(cli,`import fs from 'node:fs';const p=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(p)+'\\n');const event=p.hook_event_name;const hold=${JSON.stringify(dir)}+'/hold-'+(process.argv.includes('--mutate')?'mutate':event);if(fs.existsSync(hold+'-skip'))fs.rmSync(hold+'-skip');else while(fs.existsSync(hold))await new Promise(r=>setTimeout(r,10));console.log(JSON.stringify(event==='PreToolUse'?{hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'human approval'}}:event==='Stop'?{decision:'block',reason:'score below'}:event==='SessionStart'?{systemMessage:'active'}:process.argv.includes('--mutate')?{hookSpecificOutput:{additionalContext:'async '+p.tool_input?.file_path},...(p.wake===false||String(p.tool_input?.file_path).startsWith('infra')?{}:{wake:true})}:{hookSpecificOutput:{additionalContext:'surviving mutant'}}));`);
+ const source=fs.readFileSync(path.resolve(import.meta.dirname,'../../scripts/adapters',name==='pi'?'pi.ts':'opencode.js'),'utf8');assert.ok(source.split('\n').length <= (name==='pi'?61:71));assert.ok([...source.matchAll(/from ['"]([^'"]+)/g)].every(m=>m[1].startsWith('node:')));
  const adapter=path.join(dir,rel?'plugins/adapter.mjs':'adapter.mjs');fs.mkdirSync(path.dirname(adapter),{recursive:true});fs.writeFileSync(adapter,source.replace('"__MUTAGATE_CLI__"',JSON.stringify(rel?'../cli.mjs':cli)));
  prepare(dir);return {dir,calls,mod:await import(pathToFileURL(adapter).href)};
 }
 test('OpenCode maps arguments, blocks waivers, appends context and reprompts; an async report with wake starts a reply (noReply: false), not while the Stop gate of its session runs (#71)',async t=>{
  const {dir,calls,mod}=await setup(t,'opencode'),prompts=[],hold=e=>path.join(dir,'hold-'+e);
- let slow;const hooks=await mod.Mutagate({directory:dir,client:{session:{prompt:async p=>{prompts.push(p);if(p.body.parts[0].text==='score below')await slow;}}}});
+ let slow;const hooks=await mod.Mutagate({directory:dir,client:{session:{get:async()=>({data:{id:'s'}}),prompt:async p=>{prompts.push(p);if(p.body.parts[0].text==='score below')await slow;}}}});
  const write=file=>hooks['tool.execute.after']({tool:'write',sessionID:'s',args:{filePath:file}},{output:''}),idle=sessionID=>hooks.event({event:{type:'session.idle',properties:{sessionID}}});
  const sent=text=>prompts.filter(p=>p.body.parts[0].text===text).map(p=>({id:p.path.id,noReply:p.body.noReply}));
  const readOutput={output:'read'};await hooks['tool.execute.after']({tool:'read',sessionID:'s',args:{filePath:'foo.test.ts'}},readOutput);
@@ -42,7 +42,7 @@ test('OpenCode maps arguments, blocks waivers, appends context and reprompts; an
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).tool_input.filePath,'.mutagate/waivers.json');
 });
 test('OpenCode apply_patch and patch (the patch in patchText, as OpenCode 1.18.30 sends it): the payload of the adapter registers the test file of the patch and the engine denies a patch on .mutagate/waivers.json (#81)',async t=>{
- const {dir,calls,mod}=await setup(t,'opencode'),hooks=await mod.Mutagate({directory:dir,client:{session:{}}}),old={...process.env},root=path.join(dir,'cache');
+ const {dir,calls,mod}=await setup(t,'opencode'),hooks=await mod.Mutagate({directory:dir,client:{session:{get:async()=>({data:{id:'s'}}),}}}),old={...process.env},root=path.join(dir,'cache');
  t.after(()=>{for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old);});
  for(const k of Object.keys(process.env))if(/^(MUTAGATE_|CLAUDE_|CODEX_|COPILOT_)/.test(k))delete process.env[k];process.env.CLAUDE_PLUGIN_DATA=root;fs.mkdirSync(path.join(root,'repos'),{recursive:true});fs.writeFileSync(path.join(root,'repos/.pruned'),'');
  const put=(f,s)=>{fs.mkdirSync(path.dirname(path.join(dir,f)),{recursive:true});fs.writeFileSync(path.join(dir,f),s);};put('src/main/java/acme/Foo.java','package acme; public class Foo { public int price(int n) { return n >= 5 ? 10 : 20; }}');put('src/test/java/acme/FooTest.java','package acme; public class FooTest {}');put('build.gradle',"plugins { id 'java' }");
@@ -81,7 +81,7 @@ test('Pi maps session and tool inputs, blocks waivers, injects reports; an async
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).session_id,'pi-session');
 });
 test('OpenCode joins bash commands to the hook session through shell.env, skipping shells without a session',async t=>{
- const {dir,mod}=await setup(t,'opencode'),hooks=await mod.Mutagate({directory:dir,client:{session:{}}});
+ const {dir,mod}=await setup(t,'opencode'),hooks=await mod.Mutagate({directory:dir,client:{session:{get:async()=>({data:{id:'s'}}),}}});
  const out={env:{KEEP:'1'}};await hooks['shell.env']({cwd:dir,sessionID:'ses_1',callID:'c'},out);assert.deepEqual(out.env,{KEEP:'1',MUTAGATE_HOOK_SESSION:'ses_1',MUTAGATE_HARNESS:'opencode'});
  const pty={env:{}};await hooks['shell.env']({cwd:dir},pty);assert.deepEqual(pty.env,{});
 });
@@ -92,7 +92,7 @@ test('Pi exports the session id to its in-process bash tool at session start',as
 });
 test('OpenCode reprompts with the session model from the last assistant message and fails open',async t=>{
  const {dir,mod}=await setup(t,'opencode'),prompts=[],info=(role,extra)=>({info:{id:'m',sessionID:'s',role,...extra},parts:[]});
- const run=async messages=>{prompts.length=0;const hooks=await mod.Mutagate({directory:dir,client:{session:{messages,prompt:async p=>prompts.push(p)}}});await hooks.event({event:{type:'session.idle',properties:{sessionID:'s'}}});return prompts[0].body;};
+ const run=async messages=>{prompts.length=0;const hooks=await mod.Mutagate({directory:dir,client:{session:{get:async()=>({data:{id:'s'}}),messages,prompt:async p=>prompts.push(p)}}});await hooks.event({event:{type:'session.idle',properties:{sessionID:'s'}}});return prompts[0].body;};
  const seen=[];const body=await run(async q=>{seen.push(q);return {data:[info('assistant',{providerID:'anthropic',modelID:'old'}),info('assistant',{providerID:'openrouter',modelID:'deepseek/deepseek-v4.1-flash'}),info('user',{model:{providerID:'x',modelID:'y'}})]};});
  assert.deepEqual(body.model,{providerID:'openrouter',modelID:'deepseek/deepseek-v4.1-flash'});assert.equal(seen[0].path.id,'s');assert.equal(body.parts[0].text,'score below');
  assert.equal('model' in await run(async()=>({data:[info('user',{model:{providerID:'x',modelID:'y'}})]})),false);
@@ -104,7 +104,7 @@ test('adapters resolve a relative runtime path and pick Node from MUTAGATE_NODE,
  const fake=(dir,name)=>{const f=path.join(dir,name);fs.writeFileSync(f,`#!/bin/sh\ncat >/dev/null\necho '{"systemMessage":"${name}"}'\n`,{mode:0o755});return f;};
  const started=async(name,prepare)=>{delete process.env.MUTAGATE_NODE;const {dir,mod}=await setup(t,name,true,prepare),seen=[];
   if(name==='pi'){const handlers={};mod.default({on:(e,f)=>handlers[e]=f,sendMessage:m=>seen.push(m.content),sendUserMessage:()=>{}});await handlers.session_start({},{cwd:dir,sessionManager:{getSessionId:()=>'s'}});}
-  else await (await mod.Mutagate({directory:dir,client:{session:{prompt:async p=>seen.push(p.body.parts[0].text)}}})).event({event:{type:'session.created',properties:{sessionID:'s'}}});
+  else await (await mod.Mutagate({directory:dir,client:{session:{get:async()=>({data:{id:'s'}}),prompt:async p=>seen.push(p.body.parts[0].text)}}})).event({event:{type:'session.created',properties:{sessionID:'s'}}});
   return seen[0];};
  const recorded=dir=>fs.writeFileSync(path.join(dir,'.node-path'),fake(dir,'recorded')+'\n'); // next to the runtime (cli.mjs), as install writes it
  for(const name of ['opencode','pi']){
@@ -115,5 +115,51 @@ test('adapters resolve a relative runtime path and pick Node from MUTAGATE_NODE,
   assert.equal(await started(name,dir=>{process.env.MUTAGATE_NODE=path.join(dir,'missing');}),'active',name);
   assert.equal(await started(name,dir=>{recorded(dir);process.env.MUTAGATE_NODE=path.join(dir,'cli.mjs');}),'recorded',name); // exists, not executable
   assert.equal(await started(name,dir=>fs.writeFileSync(path.join(dir,'.node-path'),path.join(dir,'cli.mjs'))),'active',name);
+ }
+});
+
+test('adapters keep a wake until Stop allows (#79)',async t=>{
+ for(const name of ['pi','opencode']){
+  const {dir,mod}=await setup(t,name,false,d=>{const f=path.join(d,'cli.mjs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace("{decision:'block',reason:'score below'}","{}"));});
+  const prompts=[],handlers={},hold=e=>path.join(dir,'hold-'+e);let write,idle;
+  if(name==='pi'){
+   mod.default({on:(e,f)=>handlers[e]=f,sendMessage:(m,o)=>prompts.push({text:m.content,wake:o.triggerTurn}),sendUserMessage:(text)=>prompts.push({text,wake:true})});
+   const ctx={cwd:dir,sessionManager:{getSessionId:()=> 'S'}};write=file=>handlers.tool_result({toolName:'write',input:{path:file}},ctx);idle=()=>handlers.agent_end({},ctx);
+  }else{
+   const h=await mod.Mutagate({directory:dir,client:{session:{get:async()=>({data:{id:'s'}}),prompt:async p=>prompts.push({text:p.body.parts[0].text,wake:!p.body.noReply})}}});
+   write=file=>h['tool.execute.after']({tool:'write',sessionID:'S',args:{filePath:file}},{output:''});idle=()=>h.event({event:{type:'session.idle',properties:{sessionID:'S'}}});
+  }
+  fs.writeFileSync(hold('mutate'),'');fs.writeFileSync(hold('Stop'),'');await write('race.test.ts');const gate=idle();
+  await until(()=>fs.readFileSync(path.join(dir,'calls.jsonl'),'utf8').includes('"hook_event_name":"Stop"'));
+  fs.rmSync(hold('mutate'));await until(()=>prompts.some(p=>p.text==='async race.test.ts'));fs.rmSync(hold('Stop'));await gate;
+  assert.deepEqual(prompts.filter(p=>p.text==='async race.test.ts').map(p=>p.wake),[false,true]);
+  assert.equal(prompts.filter(p=>p.wake).length,1);
+ }
+});
+
+test('OpenCode gives the engine cached parent ownership; child and unknown sessions receive only context (#79)',async t=>{
+ const {dir,calls,mod}=await setup(t,'opencode'),prompts=[],gets=[];
+ const h=await mod.Mutagate({directory:dir,client:{session:{get:async({path:{id}})=>{gets.push(id);if(id==='unknown')throw Error('offline');return {data:{id,...id==='child-resumed'?{parentID:'parent'}:{}}};},prompt:async p=>prompts.push(p)}}});
+ const created=(id,parentID)=>h.event({event:{type:'session.created',properties:{info:{id,parentID}}}}),write=(sessionID,file)=>h['tool.execute.after']({tool:'write',sessionID,args:{filePath:file}},{output:''});
+ await created('root');await created('child','root');
+ for(const id of ['root','child','root-resumed','child-resumed','unknown'])for(let n=0;n<2;n++){const file=id+n+'.test.ts';await write(id,file);await until(()=>prompts.some(p=>p.body.parts[0].text==='async '+file));}
+ assert.deepEqual(gets,['root-resumed','child-resumed','unknown']);
+ const reports=prompts.filter(p=>p.body.parts[0].text.startsWith('async '));assert.equal(reports.length,10);
+ for(const p of reports)assert.equal(p.body.noReply,!['root','root-resumed'].includes(p.path.id),p.path.id);
+ const payloads=fs.readFileSync(calls,'utf8').trim().split('\n').map(JSON.parse).filter(p=>'wake' in p);assert.equal(payloads.length,10);
+ for(const p of payloads)assert.equal(p.wake,['root','root-resumed'].includes(p.session_id),p.session_id);
+});
+test('overlapping allowed Stops release their session wake only after the last hook; another session wakes at once (#79)',async t=>{
+ for(const name of ['pi','opencode']){
+  const {dir,calls,mod}=await setup(t,name,false,d=>{const f=path.join(d,'cli.mjs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace("{decision:'block',reason:'score below'}","{}"));}),prompts=[],handlers={},hold=e=>path.join(dir,'hold-'+e);let write,idle;
+  if(name==='pi'){
+   mod.default({on:(e,f)=>handlers[e]=f,sendMessage:(m,o)=>prompts.push({text:m.content,wake:o.triggerTurn}),sendUserMessage:text=>prompts.push({text,wake:true})});
+   const ctx=id=>({cwd:dir,sessionManager:{getSessionId:()=>id}});write=(id,file)=>handlers.tool_result({toolName:'write',input:{path:file}},ctx(id));idle=id=>handlers.agent_end({},ctx(id));
+  }else{const h=await mod.Mutagate({directory:dir,client:{session:{get:async()=>({data:{id:'s'}}),prompt:async p=>prompts.push({text:p.body.parts[0].text,wake:!p.body.noReply})}}});write=(id,file)=>h['tool.execute.after']({tool:'write',sessionID:id,args:{filePath:file}},{output:''});idle=id=>h.event({event:{type:'session.idle',properties:{sessionID:id}}});}
+  fs.writeFileSync(hold('Stop'),'');const long=idle('A');await until(()=>fs.existsSync(calls)&&fs.readFileSync(calls,'utf8').includes('"hook_event_name":"Stop"'));
+  fs.writeFileSync(hold('Stop-skip'),'');await idle('A');await write('A','held.test.ts');await until(()=>prompts.some(p=>p.text==='async held.test.ts'));
+  assert.deepEqual(prompts.filter(p=>p.text==='async held.test.ts').map(p=>p.wake),[false]);
+  await write('B','other.test.ts');await until(()=>prompts.some(p=>p.text==='async other.test.ts'));assert.deepEqual(prompts.filter(p=>p.text==='async other.test.ts').map(p=>p.wake),[true]);
+  fs.rmSync(hold('Stop'));await long;assert.deepEqual(prompts.filter(p=>p.text==='async held.test.ts').map(p=>p.wake),[false,true]);
  }
 });

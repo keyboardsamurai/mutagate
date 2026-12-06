@@ -508,6 +508,39 @@ test('runHook, claude profile: a waiver edit asks the human; a --mutate run with
  assert.deepEqual(p.codex.write(i,'PostToolUse'),{code:0,stdout:JSON.stringify({hookSpecificOutput:{hookEventName:'PostToolUse',additionalContext:i.survivors}})+'\n',stderr:''},'other profiles: context');
  assert.deepEqual(JSON.parse(p.pi.write(i,'PostToolUse').stdout),{...JSON.parse(p.codex.write(i,'PostToolUse').stdout),wake:true});assert.deepEqual(p.pi.write({...i,wake:false},'PostToolUse'),p.codex.write(i,'PostToolUse')); // the adapter starts a turn only on wake (#34)
 });
+test('adapted wakes share the gate rounds, deduplicate reports and keep advise and child reports as context (#79)',async t=>{
+ for(const name of ['pi','opencode'])for(const mode of ['gate','advise']){
+  const f=fixture(t,{mode,maxRounds:2}),c={...f.c,harness:name,profile:m.harness().profiles[name]},key=m.hash('acme.Foo');
+  const edit=async(id,extra={})=>{f.put(f.test,'package acme; public class FooTest { /* '+id+' */ }');const p={tool_name:'Write',tool_use_id:id,tool_input:{file_path:f.test},...extra};await m.handleHook(c,p,'PostToolUse');await m.updateState(c,s=>{s.editedAt=0;});return m.handleHook({...c,args:{mutate:true},runner:async()=>({raw:raw('SURVIVED',+id||1)})},p,'PostToolUse');};
+  const a=await edit('1');assert.equal(a.wake,mode==='gate');assert.match(a.survivors,/Foo\.java:1 price/);
+  const g=await m.gate(c,{hook:true});assert.equal(g.block,mode==='gate');assert.equal(m.situation(c,key).blocks,mode==='gate'?2:0);
+  const b=await edit('2');assert.equal(b.wake,false);assert.match(b.survivors,/Foo\.java:2 price/);assert.equal(JSON.parse(c.profile.write(b,'PostToolUse').stdout).wake,undefined);
+  assert.deepEqual(await edit('2'),{});assert.equal(m.situation(c,key).blocks,mode==='gate'?2:0);
+  if(name==='opencode'){const other={...c,session:'child',sid:'child',stateFile:path.join(c.data,'state/child.json')};await m.register(other,f.test);const r=await m.runTarget(other,key,async()=>({raw:raw()}));assert.equal(await other.profile.wake(other,key,r,{wake:false}),false);assert.equal(m.situation(other,key).blocks,0);}
+ }
+});
+test('adapted wakes use each Target round and the one-time agent-caused error block (#79)',async t=>{
+ const f=fixture(t),c={...f.c,harness:'pi',profile:m.harness().profiles.pi},key=m.hash('acme.Foo');await m.register(c,f.test);
+ const r=await m.runTarget(c,key,async()=>{throw Error('pitest failed (1): 1 tests did not pass without mutation when calculating line coverage');});
+ assert.equal(await c.profile.wake(c,key,r,{}),true);assert.equal(await c.profile.wake(c,key,r,{}),false);assert.equal(m.situation(c,key).blocks,0);assert.equal((await m.gate(c,{hook:true,runner:async()=>{throw Error('pitest failed (1): 1 tests did not pass without mutation when calculating line coverage');}})).block,false);
+});
+test('adapted wakes leave warnings and skipped secondary Targets as context (#79)',async t=>{
+ const {c,test:file}=fixture(t);c.profile=m.harness().profiles.pi;await m.register(c,file);const key=m.hash('acme.Foo');
+ for(const r of [{status:'unscored',tests_deleted:true},{status:'error',agent_caused:false},{status:'unscored'},{status:'pass'}])assert.equal(await c.profile.wake(c,key,r,{}),false);
+ assert.equal(m.situation(c,key).blocks,0);assert.equal(m.state(c).targets[key].pendingBlocked,undefined);
+ await m.updateState(c,s=>{s.targets[key].secondary=true;});assert.equal(await c.profile.wake(c,key,{status:'below'},{}),false);c.config.gateSecondaries=true;assert.equal(await c.profile.wake(c,key,{status:'below'},{}),true);
+});
+test('adapted repeated edits cannot exceed the wake cap; two Targets and two sessions claim independently (#79)',async t=>{
+ for(const name of ['pi','opencode']){
+  const f=fixture(t),c={...f.c,harness:name,profile:m.harness().profiles[name]},foo=m.hash('acme.Foo'),bar=m.hash('acme.Bar');
+  f.put(f.source.replaceAll('Foo','Bar'),'package acme; public class Bar {}');f.put(f.test.replaceAll('Foo','Bar'),'package acme; public class BarTest {}');await m.register(c,f.test.replaceAll('Foo','Bar'));
+  const edit=async(c,n,extra={})=>{f.put(f.test,'package acme; public class FooTest { /* '+n+' */ }');const p={tool_use_id:String(n),tool_name:'Write',tool_input:{file_path:f.test},...extra};await m.handleHook(c,p,'PostToolUse');await m.updateState(c,s=>{s.editedAt=0;});return m.handleHook({...c,args:{mutate:true},runner:async(_,t)=>({raw:raw('SURVIVED',n).map(x=>({...x,file:path.basename(t.file),class:t.target}))})},p,'PostToolUse');};
+  const first=await edit(c,1);assert.equal(first.wake,true);assert.match(first.survivors,/acme\.Foo/);assert.match(first.survivors,/acme\.Bar/);assert.deepEqual([foo,bar].map(k=>m.situation(c,k).blocks),[1,1]);
+  const wakes=[first.wake];for(let n=2;n<=12;n++)wakes.push((await edit(c,n)).wake);assert.equal(wakes.filter(Boolean).length,2);assert.equal(m.situation(c,foo).blocks,2);
+  const other={...c,sid:'other',session:'other',stateFile:path.join(c.data,'state/other.json')};assert.equal((await edit(other,13)).wake,true);assert.equal(m.situation(other,foo).blocks,1);assert.equal(m.situation(c,foo).blocks,2);
+  const child={...c,sid:'child',session:'child',stateFile:path.join(c.data,'state/child.json')};const a=await edit(child,14,{wake:false});assert.equal(a.wake,false);assert.match(a.survivors,/acme\.Foo/);assert.equal(m.situation(child,foo).blocks,0);
+ }
+});
 test('runHook, codex profile: a waiver edit is denied in hookSpecificOutput; a blocked Stop exits 2 with the reason on stdout and stderr',async t=>{const f=fixture(t,{gateBudgetSec:0});
  assert.deepEqual(await profileRun(t,f,'PreToolUse',waiverEdit(f),{CODEX_HOME:'/codex'}),{code:0,stdout:JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:reason}})+'\n',stderr:''});
  f.put('.mutagate/config.json','{"gateBudgetSec":0}');assert.equal((await profileRun(t,f,'PostToolUse',{tool_use_id:'a',tool_name:'Write',tool_input:{file_path:path.join(f.c.repo,f.test)}},{CODEX_HOME:'/codex'})).code,0);

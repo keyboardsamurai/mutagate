@@ -2,7 +2,7 @@
 // Harness profiles (ADR-0022): `pick` names the profile of a call; `base` is Claude-shaped, the others change only what differs. `write` encodes a
 // handleHook intent as {code, stdout, stderr}, no side effects. Loaded by context(). Not hashed into fingerprint: it shapes output and delivery, not results.
 const os = require('node:os'), path = require('node:path');
-module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, deliverReport }) => {
+module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, deliverReport, situation, claimBlock }) => {
   let own;
   const none = { code: 0, stdout: '', stderr: '' }, json = o => ({ code: 0, stdout: JSON.stringify(o) + '\n', stderr: '' });
   // The Copilot root agent shell: a session command, COPILOT_AGENT_SESSION_ID and no hook session id, whatever its CLAUDE_* env (ADR-0020).
@@ -29,6 +29,7 @@ module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, roo
     rerun() {}, // after a sync PostToolUse; else the async --mutate hook reruns (so a write clears the found mark, recordWrite)
     // A --mutate run: the report to send now, or null. Redeliver changed results; a pass resets delivery.
     survivor: async (c, key, r, text) => await deliverReport(c, key, text) && text || null, // a pass has no text: it clears the delivered report
+    wake: (c, key, r) => r.status === 'below' || r.agent_caused,
     // Only the root Stop looks for the tests that no hook saw (rootGate, ADR-0029 D5); SubagentStop and TaskCompleted do not.
     async stop(c, p, event) { const g = await (event === 'Stop' ? rootGate : gate)(c, { hook: true }); return g.block ? { block: g.reason } : g.reason ? { warn: g.reason } : {}; },
     write(i, event) {
@@ -40,8 +41,11 @@ module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, roo
       return i.notice ? { code: 0, stdout: i.notice + '\n', stderr: '' } : none;
     }
   };
-  // OpenCode, Pi: the harnesses behind an adapter; wake tells the adapter to start a turn with the report, as Claude's exit 2.
-  const adapted = { ...base, write(i, event) { return i.notice ? json({ systemMessage: i.notice }) : i.survivors && i.wake ? json({ hookSpecificOutput: { hookEventName: event, additionalContext: i.survivors.slice(0, 1800) }, wake: true }) : base.write.call(this, i, event); } };
+  // OpenCode, Pi: a wake is a late gate block, with the same mode, Target rounds and one-time error flag (ADR-0019).
+  const adapted = { ...base,
+    async wake(c, key, r, p) { if (!base.wake(c, key, r) || p.wake === false) return false;
+      const v = situation(c, key, { r }); return !!v && (!v.t.secondary || c.config.gateSecondaries) && v.obligation === 'block' && await claimBlock(c, key, v.once); },
+    write(i, event) { return i.notice ? json({ systemMessage: i.notice }) : i.survivors && i.wake ? json({ hookSpecificOutput: { hookEventName: event, additionalContext: i.survivors.slice(0, 1800) }, wake: true }) : base.write.call(this, i, event); } };
   return { pick, shell, base, profiles: {
     // Claude asks the human; its async hook wakes the agent: exit 2, survivors on stderr.
     claude: { ...base, waiver: 'ask', write(i, event) { return i.survivors && i.wake ? { code: 2, stdout: '', stderr: i.survivors + '\n' } : base.write.call(this, i, event); } },

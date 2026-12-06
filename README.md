@@ -131,6 +131,10 @@ npx skills add keyboardsamurai/mutagate#skill -a github-copilot --copy
 ```
 
 OpenCode and Pi have no native way to block the agent from finishing. mutagate sends the survivors as a new message instead, and the session continues.
+
+An async report can also start a turn in gate mode: a low score uses one of the Target’s `maxRounds`, shared with Stop; an agent-caused error uses its one-time block. In `advise` mode or at the cap, the report stays context. A wake during Stop waits for that session’s Stop hooks to end and is sent only if none blocked.
+
+OpenCode child sessions receive context only. The adapter reads `parentID` from `session.created`, or makes one cached session lookup when that event was missed; a failed lookup also gives context only.
 </details>
 
 **Share it with your team.** Commit the skill dir, the harness config (`.claude/settings.json`, `.codex/hooks.json`, `.opencode/plugins/mutagate.js`, `.pi/extensions/mutagate.ts` or `.github/hooks/mutagate.json`) and `.mutagate/config.json`. On macOS and Linux the hook commands use paths relative to the repo, so every clone gets the same gate. Each teammate needs Node 22+ and the toolchain. Without them, the hooks do nothing and never block.

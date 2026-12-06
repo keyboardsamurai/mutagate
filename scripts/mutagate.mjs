@@ -650,7 +650,7 @@ export function report(r, cfg = DEFAULTS) {
 let loaded, copilotLoaded, harnessLoaded;
 export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
 export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, currentRun, outboxGeneration, deliver, rootGate, detached, spawn }); // the copilot profile (ADR-0022)
-export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
+export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, deliverReport, situation, claimBlock }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
 // One mutation run of the Target record t (ADR-0030): the Runner, classified one time and normalized, or the Result of its failure
@@ -864,7 +864,7 @@ export async function handleHook(c, p, event, raw = p) {
         if (runtimeRequire('./errors.cjs').gateAdvice(budgetSec, c.config.runBudgetSec, v.lastRunMs)) continue;
         const r = await runTarget({ ...c, settle, deadline: end, budgetSec }, key, c.runner), text = r && r.status !== 'pass' ? report(r, c.config) : null; // c.runner: test seam, as gate's runner
         const send = r && await pf.survivor(c, key, r, text); // the report to deliver in this call; the Copilot profile puts it in the outbox and gives null (ADR-0019)
-        if (send) { msgs.push(send); wake ||= r.status === 'below' || r.agent_caused; }
+        if (send) { msgs.push(send); const allowed = await pf.wake(c, key, r, p); wake ||= allowed; } // claim each Target even when an earlier one wakes
       }
     } else pf.rerun(c, keys, raw, seen);
     if (!msgs.length) return {};

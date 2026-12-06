@@ -19,7 +19,7 @@ export default function mutagate(pi) {
   });
   // steer: Pi puts the report into the running turn; when idle, triggerTurn starts a turn (#34); nextTurn waits for the next prompt.
   const inject = (text, deliverAs = 'steer', triggerTurn = false) => pi.sendMessage({ customType: 'mutagate', content: text, display: false }, { deliverAs, triggerTurn });
-  let stopping = false; // the Stop gate runs: it waits for the result and blocks with the same survivors, so a report that comes now starts no turn of its own
+  const stopping = new Map(); // keep each session's wakes until all its Stop hooks end; a block supplies the reports
   pi.on('session_start', async (_, ctx) => {
     process.env.MUTAGATE_HOOK_SESSION = ctx.sessionManager.getSessionId(); process.env.MUTAGATE_HARNESS = 'pi'; // ponytail: one session per pi process; the bash tool copies process.env per call
     const r = await call('SessionStart', ctx);
@@ -35,12 +35,15 @@ export default function mutagate(pi) {
     const r = await call('PostToolUse', ctx, event.toolName, event.input);
     if (r.hookSpecificOutput?.additionalContext) inject(r.hookSpecificOutput.additionalContext);
     void call('PostToolUse', ctx, event.toolName, event.input, true).then(r => {
-      if (r.hookSpecificOutput?.additionalContext) inject(r.hookSpecificOutput.additionalContext, 'steer', r.wake === true && !stopping); // wake: below or agent-caused, as Claude
+      const text = r.hookSpecificOutput?.additionalContext, stop = stopping.get(ctx.sessionManager.getSessionId());
+      if (text) { if (r.wake === true && stop && !stop.blocked) stop.wakes.push(text); inject(text, 'steer', r.wake === true && !stop); }
     }).catch(() => {});
   });
   pi.on('agent_end', async (_, ctx) => {
-    stopping = true; const r = await call('Stop', ctx).finally(() => { stopping = false; });
-    if (r.decision === 'block') pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); // idle: starts a turn; in a turn (a user prompt) Pi rejects a prompt without deliverAs
-    else if (r.systemMessage) inject(r.systemMessage, 'nextTurn');
+    const id = ctx.sessionManager.getSessionId(), stop = stopping.get(id) || { count: 0, wakes: [], blocked: false }; stopping.set(id, stop); stop.count++;
+    try { const r = await call('Stop', ctx);
+      if (r.decision === 'block') { stop.blocked = true; stop.wakes = []; pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); }
+      else if (r.systemMessage) inject(r.systemMessage, 'nextTurn');
+    } finally { if (!--stop.count) { stopping.delete(id); if (!stop.blocked && stop.wakes.length) inject(stop.wakes.join('\n'), 'steer', true); } }
   });
 }
