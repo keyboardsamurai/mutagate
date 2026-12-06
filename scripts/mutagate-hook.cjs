@@ -848,7 +848,7 @@ async function handleHook(c, p, event, raw = p) {
 
         for (let quiet = Math.min(6000, 6000 - (Date.now() - sessionFacts(c).editedAt)); ; quiet = 0) {
           if (!newest()) return false;
-          const due = Math.max(quiet, Date.now() < giveUp && buildRunning(c) ? 1000 : 0);
+          const due = quiet >= 1000 ? quiet : Math.max(quiet, Date.now() < giveUp && buildRunning(c) ? 1000 : 0); // scan only when a build can extend the wait
           if (due <= 0) return true;
           await sleep(due);
         }
