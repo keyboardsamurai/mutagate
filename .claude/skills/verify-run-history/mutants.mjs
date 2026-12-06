@@ -1,4 +1,4 @@
-// Restore one pre-ADR-0032 behavior in a private copy. Match each edit exactly once.
+// Restore one unsafe Runner behavior in a private copy. Match each edit exactly once.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -34,6 +34,9 @@ export const mutants = [
   ] },
   { id: 'M8 realpath keeps the given case', rows: ['java-gradle-multimodule/case-aliased-project-jar'], edits: [
     ['fs.realpathSync.native(file)', 'fs.realpathSync(file)'], ['fs.realpathSync.native(repo)', 'fs.realpathSync(repo)']
+  ] },
+  { id: 'M9 omit the stamp after PIT', rows: ['java-gradle-multimodule/build output written during a run'], edits: [
+    ['if (!runStamp || runStamp !== classpathStamp(c.repo, cp, true)) {', 'if (false) {']
   ] }
 ];
 
