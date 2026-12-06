@@ -8,7 +8,7 @@ const local = (v, i) => ({ ...v, ...Object.fromEntries(
 
 const usable = v => v.target.registered && v.result.status !== "none" &&
 	v.target.resultGeneration === v.target.generation && v.target.fingerprint === v.content;
-const kind = v => !usable(v) ? "pending" : v.result.status === "error" && v.result.attempts < 2 ? "retry" : v.result.status;
+const kind = v => !usable(v) ? "pending" : v.result.status === "error" && v.result.attempts < 2 ? "retry"  : v.target.dropped === 1 && v.result.status === "pass" && v.result.total === 0 ? "dropped" : v.result.status;
 
 function agent(v) {
 	if (v.gate.phase !== "idle") return "Stop hook runs";
@@ -19,7 +19,7 @@ function targetLabel(v) {
 	if (!v.target.registered) return v.test === -1 ? "No test yet" : "Test with no Registration";
 	const k = kind(v), flight = v.lock !== "free" ? ", run in flight" : "";
 	const wrong = usable(v) && v.result.ranOn !== v.content ? " (measured on other file contents)" : "";
-	const name = { pending: "Result pending", pass: "Passed", below: "Below threshold", retry: "Error, one retry left", error: "Error, final" }[k];
+	const name = { pending: "Result pending", pass: "Passed", dropped: "Fewer mutants, one block due", below: "Below threshold", retry: "Error, one retry left", error: "Error, final" }[k];
 	return name + wrong + (k === "pending" ? flight : "");
 }
 const locals = v => Object.keys(v.target).map((_, n) => local(v, n + 1));

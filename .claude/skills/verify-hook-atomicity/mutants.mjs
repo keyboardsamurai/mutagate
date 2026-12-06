@@ -1,6 +1,9 @@
 import { recoveryAssertion, registrationRows, rootRecovers } from './registration.mjs';
 const reached = '    if (r) await reached(c, key, r, sent && text, !hook);';
 export const mutants = [
+  {id:'M13',name:'claude-mutants-dropped',i:1,kind:'kill',label:'result',why:'mutant drop lost its block',edits:[
+    ['latest.mutantsDropped = mutantCount(before); atomic(c.stateFile, s);','latest.mutantsDropped = mutantCount(before);']
+  ]},
   // The shipped pre-fix B3 order and missing native busy recovery are now explicit gap witnesses (formerly M1, M3).
   {id:'M2',name:'claude-new-weak',i:0,kind:'kill',label:'lock:recordWrite',why:'weak Stop lacked below Result: {}',edits:[
     ['if (!seen) r = await register(c, file);','if (!seen && !c.args.mutate) r = await register(c, file);']]},

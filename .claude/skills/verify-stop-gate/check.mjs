@@ -14,7 +14,7 @@ import { report as anchorReport } from './anchors.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = 'db984f1', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/copilot.cjs', 'scripts/base.cjs'];
+const SYNC = '38ce2dc', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/copilot.cjs', 'scripts/base.cjs'];
 const BOUNDS = process.env.BOUNDS || 'MaxEdits = 5 MaxStops = 5 MaxRounds = 2'; // MaxRounds 2 is DEFAULTS.maxRounds; BOUNDS='...' for another run
 const pairBounds = process.env.TWO_BOUNDS || 'MaxEdits = 3 MaxStops = 2 MaxRounds = 2';
 const config = (targets, bounds, { revert = false, discovery = false, lateBase = false, copilot = false } = {}) =>
@@ -30,8 +30,8 @@ const CONFIGS = {
 };
 const configs = process.env.ONLY?.split(',') ?? Object.keys(CONFIGS).filter(k => k !== 'combined' || process.argv.includes('--combined'));
 if (configs.some(k => !Object.hasOwn(CONFIGS, k))) throw Error(`ONLY takes ${Object.keys(CONFIGS)}`);
-const safety = ['SilentStopMeansPassOnTheseFiles', 'UsableResultIsOfTheseFiles', 'BelowBlocksBeforeStop', 'BlocksAreBounded'];
-const goals = ['GoalNeverStopsClean'];
+const safety = ['SilentStopMeansPassOnTheseFiles', 'UsableResultIsOfTheseFiles', 'BelowBlocksBeforeStop', 'BlocksAreBounded', 'DroppedBlocksBeforeStop'];
+const goals = ['GoalNeverStopsClean', 'GoalNeverBlocksDrop'];
 // Broken variants of the code, written into the model: each must break the properties it names (--mutants).
 const MUTANTS = [
   ['runTarget publishes without the second fingerprint and stat keys (mutagate.mjs#publish:"now === fp && unwritten" drops both)',
@@ -83,10 +83,17 @@ const MUTANTS = [
     [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
   ['an unrelated hooked write retains the mark (mutagate.mjs#recordWrite:"delete t.found")',
     "target' = ClearMarks\n", "target' = target\n", [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['ignore the dropped-mutant obligation (mutagate.mjs#verdict, mutagate.mjs#dropResult)',
+    'ELSE IF k = "dropped" THEN "dropped"', 'ELSE IF k = "dropped" THEN "none"',
+    [['noRevert', 'DroppedBlocksBeforeStop', 'broken']]],
+  ['do not consume the dropped-mutant block (mutagate.mjs#claimBlock)',
+    '!.dropped = IF o = "dropped" THEN 2 ELSE @', '!.dropped = @',
+    [['noRevert', 'BlocksAreBounded', 'broken']]],
+
 ];
 
 // The code anchors of the model, its map, the replays and this skill (anchors.mjs); fewer than FLOOR, the count at the last sync, fail.
-const FLOOR = 233;
+const FLOOR = 245;
 const citations = ['Target.tla', 'Target.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f)));
 const broken = anchorReport(REPO, [...citations, 'test/stop-races.mjs'], FLOOR);
 if (process.argv.includes('--anchors')) process.exit(broken ? 1 : 0);
