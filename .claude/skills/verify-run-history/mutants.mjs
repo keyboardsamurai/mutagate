@@ -36,7 +36,7 @@ export const mutants = [
     ['fs.realpathSync.native(file)', 'fs.realpathSync(file)'], ['fs.realpathSync.native(repo)', 'fs.realpathSync(repo)']
   ] },
   { id: 'M9 omit the stamp after PIT', rows: ['java-gradle-multimodule/build output written during a run'], edits: [
-    ['if (!runStamp || runStamp !== classpathStamp(c.repo, cp, true)) {', 'if (false) {']
+    ['if (runStamp !== classpathStamp(c.repo, cp, true)) {', 'if (false) {']
   ] }
 ];
 

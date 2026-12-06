@@ -193,6 +193,37 @@ if (out) fs.writeFileSync(out.slice(out.indexOf('=')+1),fs.readFileSync('pom.xml
   assert.equal(fs.statSync(cache).mtimeMs,1700000000000,'a compile cache hit must not write a second stamp');
 });
 
+test('a write stamp bounds a deep directory walk without comparing a partial stamp', t => {
+  const {c,put} = fixture(t), root = path.join(c.repo,'build/classes'), stamp = () => m.runners().classpathStamp(c.repo,[root],true);
+  put('build/classes/Foo.class','clean');
+  const deep = path.join(root,...Array(66).fill('d')); fs.mkdirSync(deep,{recursive:true});
+  const stat = fs.lstatSync;
+  t.mock.method(fs,'lstatSync',function(file,...args) {
+    assert.notEqual(file,deep,'the walk must stop before reaching the deepest entry');
+    return stat.call(this,file,...args);
+  });
+  const before = stamp(); assert.ok(before);
+  put('build/classes/Foo.class','raced');
+  assert.equal(stamp(),before,'a bounded walk returns one constant, not its partial file keys');
+});
+test('a write stamp bounds a wide directory walk without comparing a partial stamp', t => {
+  const {c,put} = fixture(t), root = path.join(c.repo,'build/classes'), stamp = () => m.runners().classpathStamp(c.repo,[root],true);
+  put('build/classes/Foo.class','clean');
+  const file = path.join(root,'Foo.class'), read = fs.readdirSync, lstat = fs.lstatSync, stat = fs.statSync;
+  let visited = 0;
+  t.mock.method(fs,'readdirSync',function(dir,...args) {
+    return dir === root ? Array.from({length:10001},(_,i)=>'Foo'+i+'.class') : read.call(this,dir,...args);
+  });
+  t.mock.method(fs,'lstatSync',function(p,...args) {
+    if (path.dirname(p) === root) { assert.ok(++visited <= 10000,'the walk must stop at its entry bound'); p = file; }
+    return lstat.call(this,p,...args);
+  });
+  t.mock.method(fs,'statSync',function(p,...args) { return stat.call(this,path.dirname(p) === root ? file : p,...args); });
+  const before = stamp(); assert.ok(before); visited = 0;
+  put('build/classes/Foo.class','raced');
+  assert.equal(stamp(),before,'a bounded walk returns one constant, not its partial file keys');
+});
+
 // The fake tools run the real PIT adapter; only its pinned tool JAR manifest is empty.
 for (const build of ['gradle','maven']) for (const language of ['java','kotlin']) for (const changes of ['once','twice'])
   test(`PIT ${build}/${language} discards a JAR race ${changes}`, {skip:process.platform === 'win32'}, async t => {
@@ -201,6 +232,10 @@ for (const build of ['gradle','maven']) for (const language of ['java','kotlin']
 test('PIT keeps a quiet run with a link to nothing in a class directory', {skip:process.platform === 'win32'}, async t => {
   await pitRace(t,{build:'gradle',language:'java',changes:'dangling'});
 });
+for (const changes of ['link-cycle','directory-cycle','unreadable-directory','fifo','unreadable-stat'])
+  test(`PIT keeps a quiet run with ${changes} in a class directory`, {skip:process.platform === 'win32'}, async t => {
+    await pitRace(t,{build:'gradle',language:'java',changes});
+  });
 for (const changes of ['restore','class','alias','linked-directory','failed','missing-report','dangling-target'])
   test(`PIT detects ${changes} during the tool run`, {skip:process.platform === 'win32'}, async t => {
     await pitRace(t,{build:'gradle',language:'java',changes});
@@ -221,6 +256,19 @@ async function pitRace(t,{build,language,changes}) {
     const linked = path.join(c.data,'classes'); fs.mkdirSync(c.data,{recursive:true});
     fs.renameSync(path.dirname(cls),linked); fs.symlinkSync(linked,path.dirname(cls),'junction');
   }
+  const quiet = ['dangling','link-cycle','directory-cycle','unreadable-directory','fifo','unreadable-stat'].includes(changes);
+  const odd = path.join(main,'acme/odd');
+  if (changes === 'link-cycle') fs.symlinkSync('odd',odd);
+  if (changes === 'directory-cycle') fs.symlinkSync(path.dirname(odd),odd);
+  if (changes === 'fifo') assert.equal(spawnSync('mkfifo',[odd]).status,0);
+  if (changes === 'unreadable-directory' || changes === 'unreadable-stat') {
+    fs.mkdirSync(odd);
+    const method = changes === 'unreadable-directory' ? 'readdirSync' : 'lstatSync', original = fs[method];
+    t.mock.method(fs,method,function(file,...args) {
+      if (file === odd) throw Object.assign(Error('permission denied'),{code:'EACCES'});
+      return original.call(this,file,...args);
+    });
+  }
   const nowhere = path.join(c.data,'nowhere');
   if (changes.startsWith('dangling')) fs.symlinkSync(nowhere,path.join(main,'acme/gone'));
   put(build === 'maven' ? 'mvnw' : 'gradlew',`#!${process.execPath}
@@ -234,7 +282,7 @@ console.log('MUTAGATE_CP='+${JSON.stringify(JSON.stringify(data))});`);
 const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2);
 if (args.includes('-version')) { console.error('openjdk version "21"'); process.exit(0); }
 fs.appendFileSync(${JSON.stringify(calls)},'x');
-const n = fs.readFileSync(${JSON.stringify(calls)},'utf8').length, change = ${changes !== 'dangling'} && (n === 1 || ${changes === 'twice'});
+const n = fs.readFileSync(${JSON.stringify(calls)},'utf8').length, change = ${!quiet} && (n === 1 || ${changes === 'twice'});
 if (change && ${changes === 'dangling-target'}) fs.writeFileSync(${JSON.stringify(nowhere)},'raced');
 else if (change) {
  const file = ${JSON.stringify(['class','linked-directory'].includes(changes) ? cls : jar)}, old = fs.readFileSync(file), stat = fs.statSync(file);
@@ -253,7 +301,7 @@ fs.writeFileSync(path.join(dir,'mutations.xml'),'<mutations><mutation status="'+
   const registration = await m.register(c,test), key = m.targetKey(registration.targets[0]);
   const r = await m.runTarget(c,key);
   assert.ok(fs.existsSync(calls),r.error);
-  const tries = changes === 'dangling' ? 'x' : 'xx';
+  const tries = quiet ? 'x' : 'xx';
   assert.equal(fs.readFileSync(calls,'utf8'),tries,'one retry, including when PIT failed');
   assert.equal(fs.readFileSync(compiles,'utf8'),tries,'retry checks the build again');
   assert.equal(r.status, ['twice','missing-report'].includes(changes) ? 'error' : 'below',r.error);

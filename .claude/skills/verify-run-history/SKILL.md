@@ -89,7 +89,7 @@ The history run reported five survivors in `extra`. Both clean runs reported onl
 The checker accepts this gap only when the score, status and all other survivor IDs match.
 Repair would require forcing recompilation in the agent's build directory or isolating the Maven build.
 
-**Compiled bytes and stamp restored during PIT.** A build that changes bytes and restores them with the same write stamp is not detected. The stamp uses size, mtime, ctime and inode. The deterministic Runner tests cover restored bytes with a changed stamp.
+**Compiled bytes and stamp restored during PIT.** A build that changes bytes and restores them with the same write stamp is not detected. The stamp uses size, mtime, ctime and inode. The deterministic Runner tests cover restored bytes with a changed stamp. The stamp cannot see changes behind unreadable entries or beyond its walk limits.
 
 ## Scope
 
@@ -100,7 +100,7 @@ Repair would require forcing recompilation in the agent's build directory or iso
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.
 - Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Neither has a row here.
 - See Known gaps for Maven source mtime restoration and compiled bytes restored with their stamp.
-- A byte stamp read failure forces a compile. A write stamp read failure discards the attempt; a second failure gives an infrastructure error. Linked directories remain ineligible for compile reuse, but the write stamp follows them with cycle detection. A link to nothing counts by its own stat key.
+- A byte stamp read failure forces a compile. The write stamp follows linked directories. An entry it cannot follow or read (including a link cycle or special file) counts by its own lstat key, or a constant if lstat fails too. The whole write stamp is constant when the walk exceeds 10,000 entries or 64 levels. Only unequal stamps discard an attempt. The deterministic Runner tests require one PIT call and a scored Result for each quiet case, and check both walk limits. Linked directories remain ineligible for compile reuse.
 - The matrix excludes gremlins and Kotlin. Kotlin shares the PIT runner.
 - The check assumes content-correct host tool caches. It covers sequential edits and one concurrent replacement of a project JAR.
 - Files outside the Fingerprint input set belong to fingerprint-closure verification.

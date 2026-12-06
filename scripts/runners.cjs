@@ -103,29 +103,36 @@ const pitTargets = (c, t) => [t.target, t.language === 'kotlin' && t.file.endsWi
 const pitRaw = (out, xml) => /Created 0 mutation test units/.test(out) ? [] : parsePitXML(read(xml));
 // A missing optional classpath root is normal for Gradle. A partial directory walk cannot authorize reuse.
 // The native realpath gives the on-disk case, so a JAR reached through a case alias of the repo is a project JAR.
-// writes: stat keys across PIT, including linked directories; a link to nothing counts by its own stat, as PIT reads nothing through it.
+// writes: stat keys across PIT, including linked directories. An unreadable or unfollowable entry counts by its own lstat key.
 // The byte stamp for compile reuse stays unchanged.
 function classpathStamp(repo, paths, writes = false) {
-  const parents = new Set();
-  function entry(file, root) {
-    const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
-    if (!stat) return [file, null];
-    const target = stat.isSymbolicLink() ? fs.statSync(file, { throwIfNoEntry: !writes }) : stat;
-    if (!target) { const l = fs.lstatSync(file, { bigint: true }); return [file, fs.readlinkSync(file), `${l.mtimeNs}:${l.ctimeNs}:${l.ino}`]; }
-    if (target.isFile()) {
-      if (writes) return [file, require('./inputs.cjs').statKey(file)];
-      const resolved = root && fs.realpathSync.native(file);
-      return resolved && !resolved.startsWith(repo) ? [file, resolved, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
+  const parents = new Set(), bound = Symbol('classpath bound'); let entries = 0;
+  function entry(file, root, depth = 0) {
+    // Bound the write walk to 10,000 entries and 64 levels. Beyond either bound the WHOLE stamp is constant on both sides.
+    if (writes && (++entries > 10000 || depth > 64)) throw bound;
+    try {
+      const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
+      if (!stat) return [file, null];
+      const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
+      if (target.isFile()) {
+        if (writes) return [file, require('./inputs.cjs').statKey(file)];
+        const resolved = root && fs.realpathSync.native(file);
+        return resolved && !resolved.startsWith(repo) ? [file, resolved, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
+      }
+      if (!(writes ? target : stat).isDirectory()) throw Error('incomplete classpath');
+      const key = target.dev + ':' + target.ino;
+      if (parents.has(key)) throw Error('cyclic classpath');
+      parents.add(key);
+      try { return [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false, depth + 1))]; }
+      finally { parents.delete(key); }
+    } catch (e) {
+      if (!writes || e === bound) throw e;
+      try { const s = fs.lstatSync(file, { bigint: true }); return [file, 'unreadable', `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`]; }
+      catch { return [file, 'unreadable']; }
     }
-    if (!(writes ? target : stat).isDirectory()) throw Error('incomplete classpath');
-    const key = target.dev + ':' + target.ino;
-    if (parents.has(key)) throw Error('cyclic classpath');
-    parents.add(key);
-    const result = [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false))];
-    parents.delete(key); return result;
   }
-  try { repo = path.join(fs.realpathSync.native(repo), path.sep); return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
-  catch { return undefined; }
+  try { if (!writes) repo = path.join(fs.realpathSync.native(repo), path.sep); return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
+  catch (e) { return writes ? e === bound ? 'bounded-classpath' : 'unreadable-classpath' : undefined; }
 }
 async function pit(c, t, dir, opts, retry = false) {
   const java = javaExe(c.repo);
@@ -197,7 +204,7 @@ async function pit(c, t, dir, opts, retry = false) {
   let run, error;
   try { run = await command(java, args, { ...opts, cwd: c.repo }); }
   catch (e) { if (e.kind === 'budget') throw e; error = e; }
-  if (!runStamp || runStamp !== classpathStamp(c.repo, cp, true)) {
+  if (runStamp !== classpathStamp(c.repo, cp, true)) {
     if (retry) throw fail('infra', 'the compiled classes changed during the mutation run; run it again when no build runs');
     fs.rmSync(path.join(dir, 'mutations.xml'), { force: true });
     return pit(c, t, dir, opts, true); // same deadline; compile and PIT get only one more try
