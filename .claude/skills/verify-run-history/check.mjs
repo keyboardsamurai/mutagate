@@ -8,20 +8,22 @@ import { report } from '../verify-stop-gate/anchors.mjs';
 import { defaults, full } from './rows.mjs';
 import { mutants, mutate } from './mutants.mjs';
 
-const SYNC = 'f939b07', FLOOR = 9, here = path.relative(root, import.meta.dirname);
+const SYNC = '99d8272', FLOOR = 12, here = path.relative(root, import.meta.dirname);
 const keep = process.env.KEEP === '1', win = process.platform === 'win32';
-function result(s, row) {
+function result(s, row, allowRaceError = false) {
   const p = s.cli(['run', row.test, ...row.args || [], '--sync', '--json']);
   let parsed;
   try { parsed = JSON.parse(p.stdout); } catch { throw Error('no JSON Result: ' + (p.error || p.stderr || p.stdout)); }
   const r = [parsed].flat().find(x => x.target === row.target);
+  if (allowRaceError && p.status === 3 && r?.status === 'error' && !r.agent_caused && r.score === null &&
+      r.started_at && r.survivors?.length === 0 && r.error?.startsWith('the compiled classes changed during the mutation run; run it again when no build runs')) return r;
   if (![0,1].includes(p.status) || !['below','pass'].includes(r?.status) || !Number.isFinite(r.score) ||
       !r.started_at || !Array.isArray(r.survivors) || r.survivors.some(m => !/^[0-9a-f]{40}$/.test(m.id)))
     throw Error('expected a scored Result for ' + row.target + ': ' + JSON.stringify(parsed).slice(0,1200));
   return r;
 }
 const compared = r => ({ status: r.status, score: r.score, ids: r.survivors.map(m => m.id).sort() });
-const show = r => r.status + ' ' + r.score.toFixed(2) + ' (' + r.survivors.length + ' survivors)';
+const show = r => r.status + ' ' + (r.score?.toFixed(2) ?? 'unscored') + ' (' + r.survivors.length + ' survivors)';
 function compare(row, skill) {
   const src = path.join(fixtures,row.fixture), dirs = [], final = new Map(), times = new Map();
   function make() {
@@ -62,7 +64,7 @@ function compare(row, skill) {
       if (stage.keepMtime) fs.utimesSync(path.join(s.repo,stage.keepMtime),times.get(stage.keepMtime),times.get(stage.keepMtime));
       if (stage.notify) notify(stage.notify,'undo');
       stage.beforeRun?.(s);
-      const next = result(s,row);
+      const next = result(s,row,stage.checkRecovery);
       stage.afterRun?.(s);
       if (history?.started_at === next.started_at) throw Error('the CLI returned the previous Result without running the tool');
       history = next; scores.push(next.score);
@@ -73,13 +75,19 @@ function compare(row, skill) {
       }
     }
     const clean = fresh();
+    let again;
+    if (recovery) {
+      again = fresh();
+      if (!equal(compared(clean),compared(again))) return { state:'FLAKY', detail:`clean ${show(clean)}, second clean ${show(again)}` };
+    }
     if (recovery && !equal(compared(recovery),compared(clean))) throw Error('next run reused the peer build: ' + show(recovery));
     if (/\/(build-file|helper|callee)(-pkg)?$/.test(row.id) && !(scores[0] > clean.score))
       throw Error('fixture edit must lower the fresh score: initial ' + scores[0] + ', clean ' + clean.score);
     if (/\/(test|edit)-undo$/.test(row.id) && !(scores[1] < scores[0] && scores[0] === clean.score))
       throw Error('expected strong, weak, strong fixture scores; got ' + [scores[0],scores[1],clean.score].join(', '));
-    if (equal(compared(history),compared(clean))) return { state: 'HOLDS', detail: show(clean) };
-    const again = fresh(), stable = equal(compared(clean),compared(again));
+    if (equal(compared(history),compared(clean)) || recovery && history.status === 'error')
+      return { state: 'HOLDS', detail: recovery ? `race ${show(history)}, quiet ${show(recovery)}, clean ${show(clean)}, second clean ${show(again)}` : show(clean) };
+    again ||= fresh(); const stable = equal(compared(clean),compared(again));
     const extra = (r) => r.survivors.filter(m => m.method === 'extra');
     const staleClasses = extra(history).length > 0 && !extra(clean).length &&
       equal(compared({ ...history, survivors: history.survivors.filter(m => m.method !== 'extra') }),compared(clean));
@@ -120,8 +128,6 @@ function main() {
             if (state === 'BROKEN' && expected) { state = 'BROKEN (mutant caught)'; holds++; }
             else { state += ' (expected mutant mismatch)'; failed++; }
           } else if (state === 'BROKEN' && row.id === 'java-maven/undo-keep-mtime' && r.staleClasses) {
-            state = 'KNOWN GAP'; gaps++;
-          } else if (state === 'BROKEN' && row.id.endsWith('/build output written during a run') && r.history?.score === 1 && r.clean?.score === 0) {
             state = 'KNOWN GAP'; gaps++;
           } else if (state === 'HOLDS') holds++;
           else failed++;

@@ -103,22 +103,39 @@ const pitTargets = (c, t) => [t.target, t.language === 'kotlin' && t.file.endsWi
 const pitRaw = (out, xml) => /Created 0 mutation test units/.test(out) ? [] : parsePitXML(read(xml));
 // A missing optional classpath root is normal for Gradle. A partial directory walk cannot authorize reuse.
 // The native realpath gives the on-disk case, so a JAR reached through a case alias of the repo is a project JAR.
-function classpathStamp(repo, paths) {
-  function entry(file, root) {
-    const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
-    if (!stat) return [file, null];
-    const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
-    if (target.isFile()) {
-      const resolved = root && fs.realpathSync.native(file);
-      return resolved && !resolved.startsWith(repo) ? [file, resolved, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
+// writes: stat keys across PIT, including linked directories. An unreadable or unfollowable entry counts by its own lstat key.
+// The byte stamp for compile reuse stays unchanged.
+function classpathStamp(repo, paths, writes = false) {
+  const parents = new Set(), bound = Symbol('classpath bound'); let entries = 0;
+  function entry(file, root, depth = 0) {
+    // Bound the write walk to 200,000 entries in all roots (about 1 s and 0.4 GB) and 64 levels. Beyond either bound the WHOLE stamp
+    // is constant on both sides, so a build during PIT is not seen there. A large project has some 10,000 to 100,000 entries.
+    if (writes && (++entries > 200000 || depth > 64)) throw bound;
+    try {
+      const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
+      if (!stat) return [file, null];
+      const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
+      if (target.isFile()) {
+        if (writes) return [file, require('./inputs.cjs').statKey(file)];
+        const resolved = root && fs.realpathSync.native(file);
+        return resolved && !resolved.startsWith(repo) ? [file, resolved, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
+      }
+      if (!(writes ? target : stat).isDirectory()) throw Error('incomplete classpath');
+      const key = target.dev + ':' + target.ino;
+      if (parents.has(key)) throw Error('cyclic classpath');
+      parents.add(key);
+      try { return [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false, depth + 1))]; }
+      finally { parents.delete(key); }
+    } catch (e) {
+      if (!writes || e === bound) throw e;
+      try { const s = fs.lstatSync(file, { bigint: true }); return [file, 'unreadable', `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`]; }
+      catch { return [file, 'unreadable']; }
     }
-    if (!stat.isDirectory()) throw Error('incomplete classpath');
-    return [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false))];
   }
-  try { repo = path.join(fs.realpathSync.native(repo), path.sep); return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
-  catch { return undefined; }
+  try { if (!writes) repo = path.join(fs.realpathSync.native(repo), path.sep); return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
+  catch (e) { return writes ? e === bound ? 'bounded-classpath' : 'unreadable-classpath' : undefined; }
 }
-async function pit(c, t, dir, opts) {
+async function pit(c, t, dir, opts, retry = false) {
   const java = javaExe(c.repo);
   const version = await command(java, ['-version'], opts);
   if (Number((version.error + version.output).match(/version "(?:1\.)?(\d+)/)?.[1] || 0) < 11) throw Error('JDK 11 or later is required');
@@ -135,7 +152,9 @@ async function pit(c, t, dir, opts) {
   const compile = async (exe, args, o) => { const release = await waitLock(path.join(c.data, 'locks', 'jvm-compile.lock'), opts, 'for another Maven or Gradle compile in this repo'); try { return await command(exe, args, o); } finally { release(); } };
   const outputsPresent = cached?.main?.some(exists) && cached?.testClasses?.some(exists),
     mvnw = path.join(c.repo, process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw'), mvn = exists(mvnw) ? mvnw : 'mvn';
-  const reuse = cacheValid && cached.compiledFingerprint === compiledFingerprint && outputsPresent && cached.cpStamp && cached.cpStamp === classpathStamp(c.repo, cached.cp);
+  // Take the write stamp before reuse validation: another build can write while the byte stamp is read.
+  let runStamp = cacheValid && classpathStamp(c.repo, cached.cp, true);
+  const reuse = !retry && cacheValid && cached.compiledFingerprint === compiledFingerprint && outputsPresent && cached.cpStamp && cached.cpStamp === classpathStamp(c.repo, cached.cp);
   if (reuse) {
     ({ cp, main, source, testClasses } = cached);
   } else if (gradle) {
@@ -168,6 +187,7 @@ async function pit(c, t, dir, opts) {
     source = [...source, ...['src/main/java', 'src/main/kotlin'].map(p => path.join(targetModule, p))]; }
   const launcher = await launcherJar(cp, gradle ? null : mvn, { ...opts, cwd: module });
   if (launcher) cp.push(launcher);
+  if (!reuse) runStamp = classpathStamp(c.repo, cp, true);
   if (!reuse) atomic(cacheFile, { hash: buildHash, cp, main, source, testClasses, compiledFingerprint, cpStamp: classpathStamp(c.repo, cp) });
   const tierA = t.language === 'kotlin' && (c.config.kotlinTier === 'A' || c.config.kotlinTier === 'auto' && (exists(path.join(c.repo,
     'arcmutate-licence.txt')) || process.env.ARCMUTATE_LICENCE));
@@ -182,7 +202,15 @@ async function pit(c, t, dir, opts) {
   ];
   if (process.env.MUTAGATE_DEBUG === '1') args.push('--verbosity', 'VERBOSE_NO_SPINNER');
   if (t.language === 'kotlin' && tier === 'A') args.push('--features', '+KOTLIN');
-  const run = await command(java, args, { ...opts, cwd: c.repo });
+  let run, error;
+  try { run = await command(java, args, { ...opts, cwd: c.repo }); }
+  catch (e) { if (e.kind === 'budget') throw e; error = e; }
+  if (runStamp !== classpathStamp(c.repo, cp, true)) {
+    if (retry) throw fail('infra', 'the compiled classes changed during the mutation run; run it again when no build runs');
+    fs.rmSync(path.join(dir, 'mutations.xml'), { force: true });
+    return pit(c, t, dir, opts, true); // same deadline; compile and PIT get only one more try
+  }
+  if (error) throw error;
   return { raw: pitRaw(run.output + run.error, path.join(dir, 'mutations.xml')), kotlinTier: t.language === 'kotlin' ? tier : null };
 }
 async function stryker(c, t, dir, opts) {
