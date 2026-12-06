@@ -85,6 +85,40 @@ for(const name of ['pi','opencode']) {
     held.release();await other;await f.drain();assert.equal(f.stops().length,1);assert.equal(f.stops('other').length,1);assert.equal(f.blocks('other'),0);
   });
 }
+for(const idleFirst of [true,false])test(`OpenCode #79 the block turn's Stop blocks again when idle arrives ${idleFirst?'before':'after'} prompt returns`,async t=>{
+  const f=await fixture(t,'opencode');await seed(f,'SURVIVED');let next;
+  // The event subscriber does not hold up the prompt response; only delivery precedes it.
+  f.onPrompt=async p=>{if(!p.body.noReply&&f.turns().length===1){await f.start();if(idleFirst)next=f.stop();}};
+  await f.stop();
+  if(!idleFirst)next=f.stop();
+  await next;await f.drain();
+  assert.equal(f.stops().length,2);assert.equal(f.blocks(),2);assert.equal(f.turns().length,2);
+  assert.equal(f.turns()[1].text,JSON.parse(f.stops()[1].answer.stdout).reason);
+});
+test('OpenCode #79 a Stop before the block is sent shares that block, including model lookup',async t=>{
+  const f=await fixture(t,'opencode'),held=latch();f.cleanup.push(held.release);await seed(f,'SURVIVED');let entered=false;
+  f.model=async()=>{entered=true;await held.promise;return {data:[]};};
+  const first=f.stop();await until(()=>entered);const second=f.stop();held.release();await Promise.all([first,second]);await f.drain();
+  assert.equal(f.stops().length,1);assert.equal(f.blocks(),1);assert.equal(f.turns().length,1);
+});
+for(const endTurn of [false,true])test(`OpenCode #79 a wake after the block is sent ${endTurn?'keeps the block turn Stops in one follow-up gate':'is dropped without a Stop'}`,async t=>{
+  const f=await fixture(t,'opencode'),held=latch();f.cleanup.push(held.release);await seed(f,'SURVIVED');
+  f.onPrompt=async p=>{if(!p.body.noReply&&f.turns().length===1)await held.promise;};
+  const first=f.stop();await until(()=>f.turns().length===1);
+  // No busy event yet: the delivery record itself must keep this wake from spending a round.
+  await f.write('s','Bar');await until(()=>f.reports().length===1);await f.drain();
+  assert.equal(f.stops().length,1);assert.equal(f.blocks(),1);assert.equal(f.blocks('s','Bar'),0);
+  const waiting=[];if(endTurn){await f.start();waiting.push(f.stop(),f.stop());}
+  held.release();await Promise.all([first,...waiting]);await f.drain();
+  assert.equal(f.stops().length,endTurn?2:1);assert.equal(f.blocks(),endTurn?2:1);assert.equal(f.blocks('s','Bar'),endTurn?1:0);assert.equal(f.turns().length,endTurn?2:1);
+});
+test('Pi #79 agent_end immediately after the block turn starts runs the gate again',async t=>{
+  const f=await fixture(t,'pi');await seed(f,'SURVIVED');await f.stop();
+  assert.equal(f.blocks(),1);assert.equal(f.turns().length,1);
+  await f.start();await f.stop();await f.drain();
+  assert.equal(f.stops().length,2);assert.equal(f.blocks(),2);assert.equal(f.turns().length,2);
+  assert.equal(f.turns()[1].text,JSON.parse(f.stops()[1].answer.stdout).reason);
+});
 test('Pi #79 a report in prompt setup after a block cannot spend a second round before agent_start',async t=>{
   const f=await fixture(t,'pi');await f.write();await until(()=>f.turns().length===1);await f.drain();
   // Pi still reports idle through input handlers, compaction and before_agent_start.

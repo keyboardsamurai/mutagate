@@ -15,7 +15,7 @@ export async function fixture(t, name, config={}) {
   put('build.gradle',"plugins { id 'java' }");
   for (const cls of ['Foo','Bar']) { put(`src/main/java/acme/${cls}.java`,`package acme; public class ${cls} {}`); put(`src/test/java/acme/${cls}Test.java`,`package acme; public class ${cls}Test {}`); }
   const context=id=>{if(!contexts.has(id)){const root=path.join(dir,'cache'),data=path.join(root,'repos',m.hash(dir));contexts.set(id,{repo:dir,root,data,session:m.hash(id),sid:id,harness:name,profile:m.harness().profiles[name],args:{},config:{...structuredClone(m.DEFAULTS),gateWaitSec:2,...config},errors:[],stateFile:path.join(data,'state',m.hash(id)+'.json')});}return contexts.get(id);};
-  const f={dir,calls,messages,errors,context,put,cleanup:[],sessionId:id=>id,before:async()=>{},after:async()=>{},lookup:async id=>({data:{id}}),onPrompt:async()=>{},runner:async(c,target)=>({raw:[{file:target.file,class:target.target,line:1,method:'price',mutator:'CONDITIONALS_BOUNDARY',description:'changed conditional boundary',status:'SURVIVED'}]})};
+  const f={dir,calls,messages,errors,context,put,cleanup:[],sessionId:id=>id,before:async()=>{},after:async()=>{},lookup:async id=>({data:{id}}),model:async()=>({data:[]}),onPrompt:async()=>{},runner:async(c,target)=>({raw:[{file:target.file,class:target.target,line:1,method:'price',mutator:'CONDITIONALS_BOUNDARY',description:'changed conditional boundary',status:'SURVIVED'}]})};
   const originalRunner=m.runners().pit;m.runners().pit=(...a)=>f.runner(...a);
   const key='mutagate-spawn-'+dir;
   globalThis[key]=(_node,args)=>{
@@ -44,7 +44,7 @@ export async function fixture(t, name, config={}) {
     f.start=(id='s')=>{current=id;busy.add(id);return handlers.agent_start?.({},ctx(id));};
     f.status=async(id,status)=>{status==='idle'?busy.delete(id):busy.add(id);};
   }else{
-    const hooks=await mod.Mutagate({directory:dir,client:{session:{get:({path:{id}})=>f.lookup(id),prompt:async p=>{messages.push({id:p.path.id,text:p.body.parts[0].text,turn:!p.body.noReply});await f.onPrompt(p);}}}});
+    const hooks=await mod.Mutagate({directory:dir,client:{session:{get:({path:{id}})=>f.lookup(id),messages:({path:{id}})=>f.model(id),prompt:async p=>{messages.push({id:p.path.id,text:p.body.parts[0].text,turn:!p.body.noReply});await f.onPrompt(p);}}}});
     f.write=(id='s',cls='Foo')=>hooks['tool.execute.after']({tool:'write',sessionID:id,args:{filePath:`src/test/java/acme/${cls}Test.java`,content:String(++serial)}},{output:''});
     f.event=(type,properties)=>hooks.event({event:{type,properties}});
     f.stop=(id='s')=>f.event('session.idle',{sessionID:id});
