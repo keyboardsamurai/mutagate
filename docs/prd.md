@@ -528,7 +528,7 @@ Codex requires the user to review and trust hooks via `/hooks`. Trust is recorde
 | OpenCode hook | Maps to | Reaction |
 |---|---|---|
 | `tool.execute.before` for `edit`/`write` | PreToolUse | throw on deny |
-| `tool.execute.after` for `edit`/`write` | PostToolUse | append `additionalContext` to `output.output`, spawn detached mutate, on completion `client.session.prompt(report)` with `noReply: !wake`; `noReply` is true while the Stop gate of the session runs (idle: starts a reply; busy: the running loop reads it at its next step, #71) |
+| `tool.execute.after` for `edit`/`write` | PostToolUse | append `additionalContext` to `output.output`, spawn detached mutate, on completion `client.session.prompt(report)` with `noReply: true`; with `wake`, an idle root session (no `parentID`) then runs the `session.idle` Stop path once, and only a block starts a reply; during a Stop of the session the wake waits and runs Stop once more if no Stop blocked; a busy session (`session.status`) gets context only (#71, #79) |
 | `event` `session.created` | SessionStart | buffer banner, deliver with first message |
 | `event` `session.idle` | Stop | on block, re-prompt with `reason`, honoring round cap in the CLI |
 
@@ -540,7 +540,7 @@ Known behaviors to test: `tool.execute.after` fires only for successful tool cal
 |---|---|---|
 | `session_start` | SessionStart | `pi.sendMessage` with `display: false` or system-prompt injection at `before_agent_start` (VERIFY best channel) |
 | `tool_call` for edit/write tools | PreToolUse | return `{ block: true, reason }` |
-| `tool_result` for edit/write tools | PostToolUse | spawn mutate, on completion `pi.sendMessage(report, { deliverAs: "steer", triggerTurn })`; `triggerTurn` is `wake` and false while the Stop gate runs (idle: starts a turn, #34) |
+| `tool_result` for edit/write tools | PostToolUse | spawn mutate, on completion `pi.sendMessage(report, { deliverAs: "steer" })` (no turn); with `wake` and `ctx.isIdle()`, run the `agent_end` Stop path once, and only a block starts a turn; during a Stop the wake waits and runs Stop once more if no Stop blocked (#34, #79) |
 | `agent_end` | Stop | on block `pi.sendUserMessage(reason, { deliverAs: "followUp" })`, round cap in the CLI |
 
 Pi has no permission system, so waiver protection is a hard block in `tool_call`. Pi loads project extensions from `.pi/extensions/` and user extensions from `~/.pi/agent/extensions/`, and can install a git repo as a package that provides `extensions/` and `skills/`. VERIFY current package manifest conventions.

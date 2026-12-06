@@ -94,6 +94,8 @@ Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirm
 
 ## Scope
 
+A Pi or OpenCode wake invokes one more ordinary Stop; it changes no engine rule and needs no new model action.
+
 All configurations use gate mode, two rounds and at most one test per Target. Each input edit changes one Target. A write to an unrelated file can clear every mark without consuming an input edit.
 
 - `revert`, `noRevert` and `lateBase` cover shell tests, discovery and marked workers on one Target. The first two start with a Session base. `lateBase` starts with a missing base that Stop records, or one that remains unavailable.
