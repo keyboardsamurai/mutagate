@@ -13,7 +13,7 @@ import * as m from '../scripts/mutagate.mjs';
 import outcome from '../scripts/outcome.cjs';
 const norm = (raw, c, t, meta = {}) => m.normalize(outcome.classify({ raw, kotlinTier: meta.kotlinTier }, t, c.repo).raw, c, t, meta);
 import doctor from '../scripts/doctor.cjs';
-import {scrubEnv} from './scratch.mjs';
+import {rmTree,scrubEnv} from './scratch.mjs';
 const root=path.resolve(import.meta.dirname,'..'),posix=process.platform!=='win32',read=f=>fs.readFileSync(path.join(root,f),'utf8');
 // key, default (its JSON type is the type of the key), flag, environment variable, another valid value (null: none)
 const CONFIG=[
@@ -76,7 +76,7 @@ const RESULT={schema:1,title:'mutagate result v1',
 // sha256 of references/result-schema.json with LF line ends: update it only on purpose, with a CHANGELOG entry (D4, D7).
 const RESULT_SHA256='2e88ae281f0dff77ef8f26bdf58d13089c71932820e9468dba5af26c741437cd';
 
-const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:50}));return d;};
+const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>rmTree(d));return d;};
 const put=(f,s)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s);};
 const baseEnv=(dir,extra={})=>{const e={...scrubEnv(),HOME:path.join(dir,'home'),USERPROFILE:path.join(dir,'home'),CLAUDE_PLUGIN_DATA:path.join(dir,'cache'),MUTAGATE_SESSION:'surface'};delete e.XDG_CONFIG_HOME;return {...e,...extra};};
 const cli=(dir,args,env={},input='',engine='scripts/mutagate-hook.cjs')=>spawnSync(process.execPath,[path.join(root,engine),...args],{cwd:path.join(dir,'repo'),input,encoding:'utf8',env:baseEnv(dir,env),timeout:60000});
@@ -212,6 +212,11 @@ test('unknown config key: reported for the project and the user file, ignored, a
 test('config: a config file whose JSON is not an object is invalid, as one that does not parse',t=>{
  const d=repoDir(t),repo=path.join(d,'repo'),file=path.join(repo,'.mutagate/config.json');
  for(const s of ['{','[1,2]','"abc"','5','true','null']){put(file,s);const r=m.configFor(repo,path.join(d,'cache'),{threshold:'0.5'},{});assert.deepEqual([r.errors,r.unknown,r.config],[[`invalid config: ${file}`],[],{...m.DEFAULTS}],s);}
+});
+test('invalid config: check names the file before its report, with the exit code it gives without it',t=>{
+ const d=repoDir(t),repo=path.join(d,'repo'),file=path.join(repo,'.mutagate/config.json'),env={PATH:path.dirname(process.execPath)},run=()=>cli(d,['check','--repo',repo],env);
+ const before=run();put(file,'[]');const after=run();
+ assert.deepEqual([after.status,after.stdout],[before.status,`mutagate: invalid config: ${file}\n${before.stdout}`]);
 });
 test('unknown config key: check and doctor name it with the exit code they give without it; hooks say nothing',t=>{
  const d=repoDir(t),repo=path.join(d,'repo'),file=path.join(repo,'.mutagate/config.json'),line=`unknown config key: treshold in ${file}`,env={PATH:path.dirname(process.execPath)};

@@ -9,15 +9,17 @@ import * as m from '../scripts/mutagate.mjs';
 const root=path.resolve(import.meta.dirname,'..'),doctor=createRequire(import.meta.url)('../scripts/doctor.cjs');
 const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(CLAUDE_|CODEX_|MUTAGATE_|COPILOT_)/.test(k)));
 const cli=(entry,args,opts={})=>spawnSync(process.execPath,[path.join(root,'scripts',entry),...args],{encoding:'utf8',env,...opts});
+// The CLI wrapper that install names: mutagate.cmd on Windows.
+const script=path.join(root,'scripts',process.platform==='win32'?'mutagate.cmd':'mutagate');
 const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-doctor-unit-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:50}));return d;};
 for(const entry of ['mutagate.mjs','mutagate-hook.cjs'])for(const args of [['--version'],['version']])test(`${entry} ${args[0]} prints the version`,()=>{
  const r=cli(entry,args);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,`mutagate ${m.VERSION}\n`);});
 test('install --agent auto without a harness names the real script path on stderr',t=>{
- const repo=tmp(t),r=cli('mutagate.mjs',['install','--agent','auto','--repo',repo]),script=path.join(root,'scripts','mutagate');
+ const repo=tmp(t),r=cli('mutagate.mjs',['install','--agent','auto','--repo',repo]);
  assert.equal(r.status,2);assert.equal(r.stdout,'');
  assert.equal(r.stderr,[`no harness detected in ${repo}; run one of:`,...['claude','codex','opencode','pi','copilot'].map(a=>`${script} install --agent ${a} --repo ${repo}`)].join('\n')+'\n');});
 test('install ends with the next steps',t=>{
- const repo=tmp(t),script=path.join(root,'scripts','mutagate');
+ const repo=tmp(t);
  let r=cli('mutagate.mjs',['install','--agent','claude','--repo',repo]);assert.equal(r.status,0,r.stderr);
  assert.equal(r.stdout.trim().split('\n').at(-1),`Next: run ${script} doctor --repo ${repo}, then restart your agent so it loads the hooks.`);
  r=cli('mutagate.mjs',['install','--agent','codex','--repo',repo]);assert.equal(r.status,0,r.stderr);
@@ -46,7 +48,7 @@ test('doctor --json keeps its shape plus version; progress goes to stderr',t=>{
  const text=cli('mutagate.mjs',['doctor','--repo',repo],{env:{...env,PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data')}});
  assert.equal(text.stdout.split('\n')[0],`mutagate ${m.VERSION}`);assert.doesNotMatch(text.stdout,/Tested versions/);assert.match(text.stdout,/^FAIL runner detected/m);});
 test('SessionStart and doctor name the install command to rerun when an install stamp is missing or differs',t=>{
- const repo=tmp(t),home=tmp(t),run=(args,p={},cwd=repo)=>cli('mutagate.mjs',[...args,'--repo',cwd],{env:{...env,HOME:home,XDG_CONFIG_HOME:path.join(home,'.config'),PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data')},input:JSON.stringify({cwd,session_id:'s',...p})});
+ const repo=tmp(t),home=tmp(t),run=(args,p={},cwd=repo)=>cli('mutagate.mjs',[...args,'--repo',cwd],{env:{...env,HOME:home,USERPROFILE:home,XDG_CONFIG_HOME:path.join(home,'.config'),PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data')},input:JSON.stringify({cwd,session_id:'s',...p})});
  const checks=cwd=>JSON.parse(run(['doctor','--json'],{},cwd).stdout).checks,adapter=cwd=>checks(cwd).find(x=>x.name==='adapter installed').pass,other=tmp(t);
  assert.equal(adapter(other),false);for(const a of ['claude','opencode'])assert.equal(run(['install','--agent',a,'--scope','user']).status,0);assert.equal(adapter(other),true,'a user install counts');
  for(const [d,pass] of [['.claude',true],['.pi',false]]){const r=tmp(t);fs.mkdirSync(path.join(r,d));assert.equal(adapter(r),pass,`only a detected harness counts when one is detected: ${d}`);}
@@ -87,7 +89,7 @@ test('doctor reads the skill dir that each Copilot hook command form of install 
  t.after(()=>Object.defineProperty(process,'platform',{value:platform}));Object.defineProperty(process,'platform',{value:'win32'});
  try{assert.equal(skill(undefined),root,'Windows');}finally{Object.defineProperty(process,'platform',{value:platform});}});
 test('doctor counts a user install when the repo .claude/ holds only skills/: Copilot, and Claude beside a Copilot signal (#35 D25)',t=>{
- for(const [agent,signal] of [['copilot'],['claude','.github/hooks/other.json']]){const repo=tmp(t),home=tmp(t),run=args=>cli('mutagate.mjs',[...args,'--repo',repo],{env:{...env,HOME:home,PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data')}});
+ for(const [agent,signal] of [['copilot'],['claude','.github/hooks/other.json']]){const repo=tmp(t),home=tmp(t),run=args=>cli('mutagate.mjs',[...args,'--repo',repo],{env:{...env,HOME:home,USERPROFILE:home,PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data')}});
   const adapter=()=>JSON.parse(run(['doctor','--json']).stdout).checks.find(x=>x.name==='adapter installed').pass;
   fs.mkdirSync(path.join(repo,'.claude/skills/x'),{recursive:true});if(signal){fs.mkdirSync(path.dirname(path.join(repo,signal)),{recursive:true});fs.writeFileSync(path.join(repo,signal),JSON.stringify({version:1,hooks:{}}));}assert.equal(adapter(),false,agent);
   assert.equal(run(['install','--agent',agent,'--scope','user']).status,0);assert.equal(adapter(),true,agent);}});
@@ -104,7 +106,7 @@ test('doctor Rust checks: rustc 1.88 or newer in the temp dir (the cargo install
  for(const v of ['rustc 1.87.9','rustc 0.99.0','garbage']){const old=await run(v);assert.equal(old.asked.length,1,v);
   assert.deepEqual(old.checks[0],{name:'Rust toolchain and cargo-mutants',pass:false,hint:`cargo-mutants 27.1.0 needs rustc 1.88 or newer, found ${v==='garbage'?'no rustc version':v}; run rustup update`});}
  assert.deepEqual((await run('rustc 1.88.0',{fail:'cargo-mutants unavailable; install with: cargo install'})).checks[0],{name:'Rust toolchain and cargo-mutants',pass:false,hint:'cargo-mutants unavailable; install with: cargo install'});});
-test('doctor asks for cargo only when the config names rust; a Rust repo without it gets the opt-in hint (#64 D8)',t=>{
+test('doctor asks for cargo only when the config names rust; a Rust repo without it gets the opt-in hint (#64 D8)',{skip:process.platform==='win32'&&'the fake rustc is a #! script'},t=>{
  const bin=tmp(t);fs.writeFileSync(path.join(bin,'rustc'),'#!/bin/sh\necho "rustc 1.87.0 (17067e9ac 2025-05-09)"\n',{mode:0o755});
  const checks=(repo,files)=>{for(const [f,s] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),s);}
   const r=cli('mutagate.mjs',['doctor','--json','--repo',repo],{env:{...env,PATH:[bin,path.dirname(process.execPath)].join(path.delimiter),CLAUDE_PLUGIN_DATA:path.join(repo,'.data'),MUTAGATE_OFFLINE:'1'}});

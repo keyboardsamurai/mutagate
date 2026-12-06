@@ -24,8 +24,10 @@ function isolatedTools(t) {
   t.after(() => { process.env.PATH = oldPath; if (oldOffline === undefined) delete process.env.MUTAGATE_OFFLINE; else process.env.MUTAGATE_OFFLINE = oldOffline; });
   return f;
 }
+// The file name that runners.cjs tool looks for in <tools>/<name>@<pin>/: gomutants.exe on Windows.
+const EXE = process.platform === 'win32' ? '.exe' : '';
 function installer(c, version) {
-  const exe = path.join(c.root, 'tools', `gomutants@${version}`, 'gomutants');
+  const exe = path.join(c.root, 'tools', `gomutants@${version}`, 'gomutants' + EXE);
   return { exe: process.execPath, args: ['-e', `const fs=require('node:fs'); fs.appendFileSync(${JSON.stringify(path.join(c.repo, 'installs'))},${JSON.stringify('install\n')}); setTimeout(()=>{fs.mkdirSync(${JSON.stringify(path.dirname(exe))},{recursive:true});fs.writeFileSync(${JSON.stringify(exe)},'installed');},100);`] };
 }
 
@@ -65,15 +67,15 @@ test('ignored MTE mutants do not count as infrastructure errors or alter scores'
 
 test('tool pin changes use a new installation and ignore legacy unversioned cache', async t => {
   const { c, put } = isolatedTools(t), old = m.runners().TOOLS.gomutants;
-  t.after(() => { m.runners().TOOLS.gomutants = old; }); put('.cache/tools/gomutants', 'legacy');
+  t.after(() => { m.runners().TOOLS.gomutants = old; }); put('.cache/tools/gomutants' + EXE, 'legacy');
   for (const version of ['0.0.1', '0.0.2']) {
     m.runners().TOOLS.gomutants = 'example.invalid/gomutants@v' + version;
-    const expected = path.join(c.root, 'tools', `gomutants@${version}`, 'gomutants');
+    const expected = path.join(c.root, 'tools', `gomutants@${version}`, 'gomutants' + EXE);
     assert.equal(await m.runners().tool(c, 'gomutants', installer(c, version)), expected);
     assert.equal(await m.runners().tool(c, 'gomutants', installer(c, version)), expected);
   }
   assert.equal(fs.readFileSync(path.join(c.repo, 'installs'), 'utf8'), 'install\ninstall\n');
-  assert.ok(fs.existsSync(path.join(c.root, 'tools/gomutants@0.0.1/gomutants')));
+  assert.ok(fs.existsSync(path.join(c.root, 'tools/gomutants@0.0.1/gomutants' + EXE)));
 });
 
 test('concurrent first-use workers install a tool once', async t => {

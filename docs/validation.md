@@ -13,7 +13,7 @@ Live eval suite (macOS, `test/eval/`, spec `docs/eval_suite_spec.md`): Claude Co
 
 M7 (2026-09-15–16), after the M6 fix pass (`test/review-fixes.md`): small sweep `20260915-165619-cef8` passed 91/96 runs and 47/48 cells; Claude, Codex and OpenCode each passed 24/24 runs, Pi 19/24. At that stage, Pi C# natural was the only failing small cell (23/24 validated pairs). Pi C# forced later passed 2/2 (`20260916-134059-7e96`); a natural rerun (`20260916-143522-7602`) failed 0/2 on the model's omitted `Program` target, so Pi × C# was marked ⏳, not ❌. The C# candidate-hint fix then passed 1/2 natural repeats (`20260916-155402-b5c2`): run 1 explicitly selected Program and scored 1.00; run 2 still omitted it. With both scenarios evidenced, the README now has 24/24 validated pairs; this does not imply every repeat passed. Greenfield `20260915-202750-ef7f` passed 34/48 runs: Claude 8/12, Codex 10/12, OpenCode 9/12, Pi 7/12. These are original checker verdicts, including diagnosed false failures; they have not been relabelled after triage. One passing OpenCode TypeScript greenfield run has a red ordinary test-command warning. See `test/eval/TRIAGE.md`, "Found by M7", for engine and checker findings, upstream limitations and deadline/model failures. An earlier small sweep was superseded after concurrent README growth crossed the package-size limit during setup; all eight runs that launched passed, and the remaining 88 never launched.
 
-Still open before v1: the criteria are in `docs/prd.md` §12, and the open work is the GitHub milestone `1.0`. That includes the remaining M7 findings (`test/eval/TRIAGE.md`), the Windows smoke run ([#27](https://github.com/keyboardsamurai/mutagate/issues/27)) and Kotlin compiler versions after the pinned 2.1.21 (part of the real-repo validation, [#29](https://github.com/keyboardsamurai/mutagate/issues/29)). Licensed Tier A validation is not required for 1.0.
+Still open before v1: the criteria are in `docs/prd.md` §12, and the open work is the GitHub milestone `1.0`. That includes the Windows smoke run ([#27](https://github.com/keyboardsamurai/mutagate/issues/27)) and Kotlin compiler versions after the pinned 2.1.21 (part of the real-repo validation, [#29](https://github.com/keyboardsamurai/mutagate/issues/29)). Each row of `test/eval/TRIAGE.md` has a closed status: fixed, an issue in `1.0` or `1.1`, an accepted limit with a link, not reproduced, upstream (a harness or tool bug), or not a bug (model) ([#56](https://github.com/keyboardsamurai/mutagate/issues/56)). Licensed Tier A validation is not required for 1.0.
 
 ```sh
 npm test                    # deterministic suites
@@ -46,7 +46,7 @@ gomutants also ships a Claude Code plugin that proposes Go tests for survivors; 
 |---|---|
 | Linux | ✅ full suite + Java/Kotlin/Python/TS runners (ARM64, JDK 21) |
 | macOS | ✅ deterministic suite + Go/C# runners (Node 22) |
-| Windows | 🟡 `scripts\mutagate.cmd`; CI runs only the `java-gradle` integration fixture (no `npm test`, installer or driver E2E) · ❌ Go and C# unqualified · Copilot hooks experimental, no claim |
+| Windows | 🟡 experimental, `scripts\mutagate.cmd`. CI on `windows-latest` runs `npm test`, `npm run test:installer` and the `java-gradle` integration fixture, not the driver E2E or the live eval. A test that needs POSIX (a `#!` fake tool, a signal, `sh`) skips there and names the reason ([#27](https://github.com/keyboardsamurai/mutagate/issues/27)) · ❌ Go and C# unqualified · Copilot hooks experimental, no claim |
 
 Go: verified with a `go 1.22` module under Go 1.26.
 
@@ -63,7 +63,7 @@ Copilot support (#35, [docs/copilot.md](copilot.md)) rests on the CLI spikes of 
 | VS Code Local harness | ⏳ inert by design, not checked (#48) |
 | Copilot cloud coding agent | 🟡 experimental: inert unless `copilotCloud: true`. Spike S16 (one cloud session, 2026-11-10) confirmed the markers `COPILOT_AGENT_JOB_ID` and `COPILOT_AGENT_CALLBACK_URL` (in no local record) and that the agent runs `.github/hooks`, `.github/copilot/settings.json` and `.claude/settings.json`. Three cloud sessions (2026-11-10, PRs #49, #50 and #51) passed: without config the hooks did no work and gave no output; with `copilotCloud: true` a test edit started a StrykerJS run (score 1.00) and `agentStop` allowed on the pass; with a weak test (score 0.60) the outbox gave the agent the two survivors, `agentStop` blocked, the agent added the missing assertion and `agentStop` allowed on the pass. Not checked in the cloud: the hook text that the agent got (the session log does not show hook output), a subagent and the gate deadline ([cloud sessions](../test/payloads/copilot/cloud/README.md#cloud-sessions)) |
 | Copilot sandbox | ❌ unsupported: mutagate says `mutagate inactive: cannot write <path>` (follow-up after spike S17) |
-| Windows | 🟡 experimental, no claim: only an install made on Windows writes a real PowerShell command; `test:driver` skips Copilot there |
+| Windows | 🟡 experimental, no claim: only an install made on Windows writes a real PowerShell command; `test:installer` runs these commands under PowerShell on `windows-latest`; `test:driver` skips Copilot there |
 
 ## Post-M7 review validation
 

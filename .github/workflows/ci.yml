@@ -1,23 +1,29 @@
 name: deterministic and runner tests
+# A push to a pull request branch runs through pull_request only: both events on one branch started each job two times and filled the macOS runner queue.
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
 jobs:
   core:
     strategy:
+      # One failed OS must not cancel the others (#72).
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
+      # Windows (#27): these two steps run in pwsh, the default shell there; npm runs the scripts in cmd.exe, and node --test expands the globs.
       - run: npm test
       - run: npm run test:installer
       - name: Install from a package (the check that release.yml runs on the skill tag)
+        shell: bash # Git Bash on Windows
         run: node test/package.mjs "$RUNNER_TEMP/pkg" && MUTAGATE_INSTALL_SOURCE="$RUNNER_TEMP/pkg" npm run test:installer
       # The pinned OpenCode does not end the dependency install of a plugin directory on the runners of both systems (#72). Until that issue closes the step
       # runs on macOS only, does not fail the job, and ends after 3 minutes. Then: remove continue-on-error, and put Linux back.
@@ -31,6 +37,7 @@ jobs:
           MUTAGATE_OPENCODE_BIN: ${{ github.workspace }}/test/.cache/opencode/node_modules/.bin/opencode
   jvm:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -42,7 +49,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -71,13 +78,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MUTAGATE_TEST_ENTRY: mutagate-hook.cjs
-      MUTAGATE_FIXTURES: python-pip,python-uv,ts-jest,ts-vitest,go-module,dotnet-xunit,rust-inline,rust-tests-dir,rust-workspace
+      MUTAGATE_FIXTURES: python-pip,python-uv,python-conftest,ts-jest,ts-vitest,go-module,dotnet-xunit,rust-inline,rust-tests-dir,rust-workspace
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version: '1.26.10' }
       - run: go install github.com/gomutants/gomutants@v0.7.2
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -85,10 +92,12 @@ jobs:
       - run: |
           dotnet tool install dotnet-stryker --tool-path "$RUNNER_TEMP/dotnet-tools" --version 5.0.0
           echo "$RUNNER_TEMP/dotnet-tools" >> "$GITHUB_PATH"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: |
           uv venv test/.cache/py2 --python 3.12
           uv pip install --python test/.cache/py2/bin/python 'mutmut==2.5.1' 'pytest==9.2.0'
+          uv venv test/.cache/py3 --python 3.12
+          uv pip install --python test/.cache/py3/bin/python 'mutmut==3.8.1' 'pytest==9.2.0'
           uv sync --project test/fixtures/python-uv --python 3.12 --frozen
           npm ci --prefix test/fixtures/ts-jest
           npm ci --prefix test/fixtures/ts-vitest

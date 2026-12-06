@@ -406,7 +406,7 @@ test('hook installation remains idempotent when the package path has no skill na
   for (const shell of ['sh', ...(fs.existsSync('/bin/dash') ? ['/bin/dash'] : [])]) { const status = spawnSync(shell, ['-c', hooks.Stop[0].hooks[0].command], { cwd: repo, env, input: '{}' }).status; assert.ok(status !== 0 && status !== 2, `${shell}: ${status}`); }
 });
 
-test('project install with the skill inside the Git repo writes the same repo-relative config at any location', async t => {
+test('project install with the skill inside the Git repo writes the same repo-relative config at any location', { skip: process.platform === 'win32' && 'a Windows install writes the absolute Node and runtime paths (ADR-0013)' }, async t => {
   const { packageSkill } = await import('./package.mjs');
   const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'portable-')));
   t.after(() => fs.rmSync(parent, { recursive: true, force: true }));

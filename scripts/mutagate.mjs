@@ -34,7 +34,7 @@ export function atomic(p, data) {
   mkdir(path.dirname(p));
   const tmp = `${p}.${process.pid}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmp, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, p);
+  for (let i = 0; ; i++) try { return fs.renameSync(tmp, p); } catch (e) { if (process.platform !== 'win32' || i >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; pause(25); } // Windows refuses a rename onto a file that another process holds open (a reader, a virus scanner): 20 more tries, 25 ms apart
 }
 // Real path of the deepest existing ancestor plus the missing rest, so an alias (macOS /tmp, /var) resolves; null for a Windows unmapped drive or share root.
 const realPath = (p, a = p) => { // one realpath when p exists (the hook path), else walk up
@@ -145,7 +145,7 @@ async function lock(p, budget = 5000) {
   const end = Date.now() + budget, token = crypto.randomUUID(), mine = `${p}.${token}`, body = JSON.stringify({ pid: process.pid, token });
   const drop = () => { try { fs.unlinkSync(mine); } catch {} };
   // seen: the mtime that this waiter watches (NaN: none yet), its last poll (at) and the watched time (sum).
-  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms, a target lock for a whole run
+  let seen = { m: NaN }, wait = 1; // retry after 1, 2, 4, ... 25 ms: the state lock is held for about 1 ms (on Windows up to 0.6 s when atomic tries a refused rename again), a target lock for a whole run
   try {
     for (let first = true; ; first = false) {
       // The lock file gets the mtime of the private file: write that file, later touch it, right before each try.
@@ -232,15 +232,18 @@ export function resolveTargets(c, test, explicit) {
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
     message: `mutagate: target unresolved for ${test}. Candidates: ${r.candidates.join(', ') || 'none'}. Select with ${cliName(c)} run ${test} --target <target>.` };
   // D2: a file with tests of its own that chose another Target stays its own Target too (alsoOwn); register decides which stay (ownStays).
-  const own = alsoOwn(c, test, src, chosen, r.targets) ? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
+  // Resolve without a choice for a file outside the production roots. If unresolved, choose the file itself.
+  const own = alsoOwn(c, test, src, chosen, r.targets) ? languages.resolve(opts).targets ?? languages.resolve({ ...opts, chosen: test }).targets ?? [] : [];
   return { test, targets: r.targets, own };
 }
-export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm; // apply_patch file headers; copilot.cjs resolves them against cwd
+// apply_patch file headers; copilot.cjs resolves them against cwd. OpenCode needs no space after the colon and trims the path (#81): group 1 takes the
+// blanks, so the path starts with a non-blank; it ends at \n, and trim drops a CR. No nested quantifier: linear (H10).
+export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*)(\S[^\n]*)/gm;
 export function extractPaths(p) {
   const input = p.tool_input || {},
     out = [input.file_path, input.filePath, input.path].filter(x => typeof x === 'string');
-  if (p.tool_name === 'apply_patch')
-    for (const m of String(input.command || '').matchAll(PATCH_HEADER)) out.push(m[2].trim());
+  if (p.tool_name === 'apply_patch' || p.tool_name === 'patch') // OpenCode sends the patch of apply_patch and patch in patchText (#81); both, as the adapter forwards all keys
+    for (const m of [input.command, input.patchText].filter(x => typeof x === 'string').join('\n').matchAll(PATCH_HEADER)) out.push(m[2].trim());
   return [...new Set(out)];
 }
 const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'outcome.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
@@ -705,7 +708,7 @@ export async function handleHook(c, p, event, raw = p) {
     const waiver = extractPaths(p).some(f => safePath(c.repo, f) === path.join(c.repo, '.mutagate/waivers.json'));
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
-    const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
+    const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.patchText || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
     return { confirm: `Waivers require human approval. Proposed: ${proposed}. Edit .mutagate/waivers.json manually.` };
   }
   if (event === 'SessionStart') {
@@ -1013,7 +1016,7 @@ export async function main(argv = process.argv.slice(2)) {
     }
     if (cmd === 'check') {
       if (args.wait !== undefined && (!Number.isFinite(Number(args.wait)) || Number(args.wait) < 0)) throw usageError('--wait must be a nonnegative number');
-      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = c.unknown.map(u => 'mutagate: ' + u); // not the exit code (ADR-0028)
+      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
       if (notes.length) Object.assign(g, { report: [...notes, g.report].join('\n'), warnings: [...notes, ...g.warnings] });
       console.log(args.json ? JSON.stringify(g) : g.report);
       return g.code;

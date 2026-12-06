@@ -372,7 +372,7 @@ test('python pbt prompt variant is the natural prompt plus the Hypothesis nudge,
 test('evidence records carry no home paths, API keys or GitHub tokens', () => {
   const dir = new URL('evidence/', import.meta.url), leak = /\/Users\/[^/;\s\]]+\/|\/home\/[a-z]|sk-[A-Za-z0-9-]{10,}|github_pat_\w{20,}|\bgh[opsur]_[A-Za-z0-9]{20,}/;
   for (const t of [`github_pat_${'11AB0'.repeat(5)}_${'x'.repeat(40)}`, ...['ghp', 'gho', 'ghs', 'ghu', 'ghr'].map(p => `${p}_${'A1b2'.repeat(9)}`), `sk-or-v1-${'f00d'.repeat(4)}`]) assert.match(`key ${t}`, leak, t);
-  const files = fs.readdirSync(dir, { recursive: true }).map(String).filter(f => f.endsWith('.json'));
+  const files = fs.readdirSync(dir, { recursive: true }).map(String).map(f => f.split(path.sep).join('/')).filter(f => f.endsWith('.json'));
   assert.ok(files.includes('codex-async.json') && files.some(f => f.startsWith('live/')));
   for (const f of files) assert.doesNotMatch(fs.readFileSync(new URL(f, dir), 'utf8'), leak, f);
 });
@@ -389,7 +389,7 @@ test('copilot is an eval harness: --harness copilot, model claude-sonnet-5, READ
 const envs = new WeakMap(), saveEnv = t => { if (envs.has(t)) return; const env = { ...process.env }; envs.set(t, env); t.after(() => { for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]; Object.assign(process.env, env); }); };
 const fake = (t, script) => { saveEnv(t); const bin = fs.mkdtempSync(path.join(tmp, 'bin-')); fs.writeFileSync(path.join(bin, 'copilot'), `#!/bin/sh\n${script}\n`, { mode: 0o755 }); process.env.PATH = bin; return path.join(bin, 'copilot'); };
 const envVar = (t, k, v) => { saveEnv(t); if (v === undefined) delete process.env[k]; else process.env[k] = v; };
-test('Copilot preflight: copilot --version under the driver env names the pin; a set classic ghp_ token skips', t => {
+test('Copilot preflight: copilot --version under the driver env names the pin; a set classic ghp_ token skips', { skip: process.platform === 'win32' && 'the fake copilot is a #! script' }, t => {
   const pin = JSON.parse(fs.readFileSync(new URL('./harness-versions.json', import.meta.url), 'utf8')).packages['@github/copilot'], seen = path.join(tmp, 'seen-home');
   // The launcher names its own version unless the driver env (a fresh COPILOT_HOME, auto-update off) selects the package a run executes.
   const exe = fake(t, `echo "$COPILOT_HOME" > ${seen}; [ -d "$COPILOT_HOME" ] && [ -d "$COPILOT_CACHE_HOME" ] && [ "$COPILOT_AUTO_UPDATE" = false ] && echo "GitHub Copilot CLI ${pin}." || echo "GitHub Copilot CLI 1.0.104."`);
@@ -414,7 +414,7 @@ test('agentEnv has no COPILOT_*, GH_TOKEN or GITHUB_TOKEN; only the Copilot driv
   envVar(t, 'COPILOT_GITHUB_TOKEN', undefined);
   assert.ok(!('COPILOT_GITHUB_TOKEN' in harnesses.copilot.env({ runDir })));
 });
-test('Copilot launch: -p with the D29 flags in the repo, done at exit; the per-run COPILOT_HOME and cache are transient', async t => {
+test('Copilot launch: -p with the D29 flags in the repo, done at exit; the per-run COPILOT_HOME and cache are transient', { skip: process.platform === 'win32' && 'the fake copilot is a #! script' }, async t => {
   const runDir = fs.mkdtempSync(path.join(tmp, 'run-')), repo = fs.mkdtempSync(path.join(tmp, 'repo-')), transcript = path.join(import.meta.dirname, 'eval/transcripts/copilot/stdout.log');
   const exe = fake(t, `printf '%s\\n' "$@" > argv.txt; echo "$COPILOT_HOME" > home.txt; touch "$COPILOT_HOME/state"; cat ${transcript}`);
   const env = { PATH: '/usr/bin:/bin', ...harnesses.copilot.env({ runDir }) };
@@ -458,7 +458,7 @@ test('GitHub tokens are scrubbed without a secret value: text, binaries, stdout.
   const fresh = runDir(f => { f['final.txt'] = `done ${pat}`; f['trace.jsonl'][3].error = `auth ${gho}`; });
   assert.doesNotMatch(JSON.stringify(evidenceRecord('codex-java-forced', [fresh])), /github_pat_|gho_/);
 });
-test('SIGINT, SIGTERM and SIGHUP kill the sweep after deleting per-run Copilot homes and scrubbing every started run', () => {
+test('SIGINT, SIGTERM and SIGHUP kill the sweep after deleting per-run Copilot homes and scrubbing every started run', { skip: process.platform === 'win32' && 'Windows has no signal handlers: process.kill ends the process' }, () => {
   const pat = `github_pat_${'33EF0'.repeat(5)}_${crypto.randomBytes(20).toString('hex')}`, secret = `sk-or-v1-${crypto.randomBytes(16).toString('hex')}`, run = new URL('./eval/run.mjs', import.meta.url).href;
   for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
     // A run killed mid-agent: its recorded payloads are found in the shared dir, not handed over by collection.
