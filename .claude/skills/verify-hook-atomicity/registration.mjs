@@ -125,7 +125,7 @@ async function writeAndStop(m, tmp, row, faulted, control) {
     if (faulted) assert.deepEqual(stop.raw,control,'root Stop block differs from the uncut control');
     assert.equal(delivery,beforeStop && (!faulted || twinFirst) ? stop.answer.reason : '');
     if (!faulted) return stop.raw;
-    return event ? 'SCOPE '+event+' skips discovery, subsequent root Stop HOLDS' : 'HOLDS';
+    return event ? 'SCOPE '+event+' is no root Stop, the next root Stop HOLDS' : 'HOLDS';
   });
 }
 

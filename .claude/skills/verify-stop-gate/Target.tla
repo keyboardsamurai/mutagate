@@ -78,7 +78,7 @@ Working == cp.drain = 0 /\ gate.phase = "idle" /\ stop \in {"working", "blocked"
 \* PostToolUse on the test file. register keeps the generation when the tests are the same (mutagate.mjs#register:"same =").
 CanEdit == edits[1] + (IF NumTargets = 2 THEN edits[2] ELSE 0) < MaxEdits
 
-DuringWork == NumTargets = 2 /\ gate.phase \in {"poll", "run"} /\ acc # "recheck"
+DuringWork == NumTargets = 2 /\ gate.phase # "idle" /\ gate.worked /\ acc # "recheck"
 Wrote(i) == target[i].registered \/ test[i] # None
 ChangedInSession(i) == test[i] # None /\ base.at \in {"start", "stop"} /\ test[i] # base.test[i]
 ClearMarks == [u \in Targets |-> [target[u] EXCEPT !.found = FALSE]]

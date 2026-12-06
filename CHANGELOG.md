@@ -56,7 +56,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Known limitations
 
 - A write hook that dies or meets a busy lock can lose a Registration. The next root Stop or `check` can recover an eligible changed test with a Session base from SessionStart. Without an early base, use `mutagate run <test> --sync`.
-- The gate rechecks only Targets it judged as pass. If it warned about the round cap or an error and that Target changes during a later run, the change waits for the next Stop. A Target registered during the gate call also waits for the next Stop.
+- The gate rechecks only Targets it judged as pass, and only after it waited for a run or ran a Target. A Target that got a warning or a block (for example the round cap, an error, a pending Target) and changes during a later run waits for the next Stop. A Target registered during the gate call also waits for the next Stop.
 - A file can still change after the gate’s final check and before the harness receives its answer.
 
 ## [0.9.5] - 2026-11-15

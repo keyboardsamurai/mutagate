@@ -7,6 +7,8 @@ description: Check recovery after a hook or marked Worker dies or a session lock
 
 After a write hook loses the first Registration of a weak test, the next root Stop can recover it. The paired rows use one candidate that still differs from the Session base and a run that fits before the gate deadline. Stop must register the Target once and return the same block as the uncut write. With less time, the gate can give a pending block first. A busy lock must not consume a block the agent never sees.
 
+In the sweep of cuts, with a usable Session base or Registration, the next uninterrupted root Stop must account for a weak test after a single cut. A pending Target gets a block or warning. After the run, Stop reports its below-threshold score.
+
 ## Run
 
 From the repository root with Node 22 or later:
