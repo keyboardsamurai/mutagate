@@ -41,6 +41,7 @@ export async function fixture(t, name, config={}) {
     const handlers={};mod.default({on:(e,fn)=>handlers[e]=fn,sendMessage:(msg,opts)=>messages.push({id:current,text:msg.content,turn:opts.triggerTurn,opts}),sendUserMessage:(text,opts)=>messages.push({id:current,text,turn:true,opts})});
     f.write=(id='s',cls='Foo')=>{current=id;return handlers.tool_result({toolName:'write',input:{path:`src/test/java/acme/${cls}Test.java`,content:String(++serial)}},ctx(id));};
     f.stop=(id='s')=>{current=id;return handlers.agent_end({},ctx(id));};
+    f.start=(id='s')=>{current=id;busy.add(id);return handlers.agent_start?.({},ctx(id));};
     f.status=async(id,status)=>{status==='idle'?busy.delete(id):busy.add(id);};
   }else{
     const hooks=await mod.Mutagate({directory:dir,client:{session:{get:({path:{id}})=>f.lookup(id),prompt:async p=>{messages.push({id:p.path.id,text:p.body.parts[0].text,turn:!p.body.noReply});await f.onPrompt(p);}}}});
@@ -48,6 +49,7 @@ export async function fixture(t, name, config={}) {
     f.event=(type,properties)=>hooks.event({event:{type,properties}});
     f.stop=(id='s')=>f.event('session.idle',{sessionID:id});
     f.status=(id,type)=>f.event('session.status',{sessionID:id,status:{type}});
+    f.start=(id='s')=>f.status(id,'busy');
   }
   f.blocks=(id='s',cls='Foo')=>m.situation(context(id),m.hash('acme.'+cls))?.blocks??0;
   f.stops=(id='s')=>calls.filter(c=>c.event==='Stop'&&c.p.session_id===id);

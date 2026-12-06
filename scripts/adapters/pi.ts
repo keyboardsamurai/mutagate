@@ -19,15 +19,18 @@ export default function mutagate(pi) {
   });
   // steer puts context into the running turn or stores it when idle; nextTurn waits for the next prompt.
   const inject = (text, deliverAs = 'steer', triggerTurn = false) => pi.sendMessage({ customType: 'mutagate', content: text, display: false }, { deliverAs, triggerTurn });
-  const stopping = new Map(); // overlapping Stops share a wake note; any block supplies the reports
+  const stopping = new Map(), resuming = new Set(); // one gate per session; a block stays busy through prompt setup
   const stop = async (ctx, wake = false) => {
     const session = ctx.sessionManager.getSessionId(), active = stopping.get(session);
-    if (wake && active) { active.wake = true; return; }
-    if (wake && !ctx.isIdle()) return;
-    const s = active || { count: 0, blocked: false, wake: false }; stopping.set(session, s); s.count++;
-    try { const r = await call('Stop', ctx); if (r.decision === 'block') { s.blocked = true; pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); } else if (r.systemMessage) inject(r.systemMessage, 'nextTurn'); }
-    finally { if (!--s.count) { stopping.delete(session); if (s.wake && !s.blocked && ctx.sessionManager.getSessionId() === session) await stop(ctx, true); } }
+    if (active) { active.again = true; active.wake &&= wake; return active.done; }
+    if (resuming.has(session) || wake && !ctx.isIdle()) return;
+    const s = { again: false, wake: true, blocked: false }; stopping.set(session, s);
+    return s.done = (async () => {
+      try { const r = await call('Stop', ctx); if (r.decision === 'block') { s.blocked = true; resuming.add(session); pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); } else if (r.systemMessage) inject(r.systemMessage, 'nextTurn'); }
+      finally { stopping.delete(session); if (s.again && !s.blocked && ctx.sessionManager.getSessionId() === session) await stop(ctx, s.wake); }
+    })();
   };
+  pi.on('agent_start', (_, ctx) => { resuming.delete(ctx.sessionManager.getSessionId()); });
   pi.on('session_start', async (_, ctx) => {
     process.env.MUTAGATE_HOOK_SESSION = ctx.sessionManager.getSessionId(); process.env.MUTAGATE_HARNESS = 'pi'; // ponytail: one session per pi process; the bash tool copies process.env per call
     const r = await call('SessionStart', ctx);

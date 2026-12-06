@@ -27,13 +27,15 @@ export const Mutagate = async ({ client, directory }) => {
   };
   // noReply: true only stores the message; false also starts a reply when idle, or joins the running loop, which reads the message at its next step (#71).
   const prompt = async (sessionID, text, noReply) => client.session.prompt({ path: { id: sessionID }, body: { noReply, ...await model(sessionID), parts: [{ type: 'text', text }] } });
-  const stopping = new Map(); // include the root lookup and block delivery, so an overlapping Stop can supply the reports
+  const stopping = new Map(); // one gate per session, including the root lookup and block delivery
   const stop = async (session, wake = false, delivery) => {
-    const active = stopping.get(session); if (wake && active) { active.wake = true; return; } if (wake && busy.has(session)) return;
-    const s = active || { count: 0, blocked: false, wake: false }; stopping.set(session, s); s.count++;
-    try { if (wake) await delivery; if (wake && (!(await root(session)) || busy.has(session) || s.blocked)) return; if (wake && s.count > 1) { s.wake = true; return; }
-      const r = await call('Stop', session); if (r.decision === 'block') { s.blocked = true; await prompt(session, r.reason, false); } else if (r.systemMessage) await prompt(session, r.systemMessage, true);
-    } finally { if (!--s.count) { stopping.delete(session); if (s.wake && !s.blocked) await stop(session, true); } }
+    const active = stopping.get(session); if (active) { active.again = true; active.wake &&= wake; return active.done; } if (wake && busy.has(session)) return;
+    const s = { again: false, wake: true, blocked: false }; stopping.set(session, s);
+    return s.done = (async () => {
+      try { if (wake) await delivery; if (wake && (!(await root(session)) || busy.has(session))) return;
+        const r = await call('Stop', session); if (r.decision === 'block') { s.blocked = true; await prompt(session, r.reason, false); } else if (r.systemMessage) await prompt(session, r.systemMessage, true);
+      } finally { stopping.delete(session); if (s.again && !s.blocked) await stop(session, s.wake); }
+    })();
   };
   return {
     // The bash tool merges output.env into its env, so the agent's own mutagate CLI calls join the hook session; user ! shells and PTYs have no sessionID.
@@ -48,12 +50,13 @@ export const Mutagate = async ({ client, directory }) => {
       const r = await call('PostToolUse', input.sessionID, input.tool, input.args);
       if (r.hookSpecificOutput?.additionalContext) output.output += '\n' + r.hookSpecificOutput.additionalContext;
       void call('PostToolUse', input.sessionID, input.tool, input.args, true).then(async r => {
-        if (r.hookSpecificOutput?.additionalContext) { const delivery = prompt(input.sessionID, r.hookSpecificOutput.additionalContext, true); if (r.wake === true) await stop(input.sessionID, true, delivery); await delivery; }
+        if (r.hookSpecificOutput?.additionalContext) { const delivery = prompt(input.sessionID, r.hookSpecificOutput.additionalContext, true); await Promise.all([delivery, r.wake === true && stop(input.sessionID, true, delivery)]); }
       }).catch(() => {});
     },
     event: async ({ event }) => {
       const session = event.properties?.sessionID || event.properties?.info?.id;
       if (!session) return;
+      if (event.type === 'session.deleted') { roots.delete(session); busy.delete(session); }
       if (event.type === 'session.status') event.properties.status.type === 'idle' ? busy.delete(session) : busy.add(session);
       if (event.type === 'session.created') {
         if (event.properties?.info) roots.set(session, Promise.resolve(!event.properties.info.parentID));

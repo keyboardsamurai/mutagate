@@ -33,9 +33,9 @@ test('OpenCode maps arguments, blocks waivers, appends context and reprompts; an
  fs.writeFileSync(hold('Stop'),'');const other=idle('child');await write('baz.test.ts');await until(()=>sent('async baz.test.ts').length);fs.rmSync(hold('Stop'));await other;
  await until(()=>sent('score below').filter(p=>p.id==='s').length===3);assert.deepEqual(sent('async baz.test.ts'),[{id:'s',noReply:true}]); // the Stop gate of another session (a subagent) does not hold back the wake
  const stops=()=>fs.readFileSync(calls,'utf8').split('"hook_event_name":"Stop"').length-1,n=stops();
- fs.writeFileSync(hold('Stop'),'');const long=idle('s');await until(()=>stops()===n+1);fs.writeFileSync(hold('Stop-skip'),'');await idle('s'); // a second Stop gate of the session starts and ends while the first one runs
- await write('qux.test.ts');await until(()=>sent('async qux.test.ts').length);fs.rmSync(hold('Stop'));await long;
- assert.deepEqual(sent('async qux.test.ts'),[{id:'s',noReply:true}]); // the end of one Stop gate does not release the wake while another gate of the session runs
+ fs.writeFileSync(hold('Stop'),'');const long=idle('s');await until(()=>stops()===n+1);const waiting=idle('s'); // a second Stop waits for the gate of the same session
+ await write('qux.test.ts');await until(()=>sent('async qux.test.ts').length);fs.rmSync(hold('Stop'));await Promise.all([long,waiting]);assert.equal(stops(),n+1);
+ assert.deepEqual(sent('async qux.test.ts'),[{id:'s',noReply:true}]); // the first block supplies both waiting requests
  let out;slow=new Promise(r=>out=r);const k=sent('score below').length;fs.writeFileSync(hold('mutate'),'');await write('zap.test.ts');const gate=idle('s');await until(()=>sent('score below').length===k+1);
  fs.rmSync(hold('mutate'));await until(()=>sent('async zap.test.ts').length);out();await gate;
  assert.deepEqual(sent('async zap.test.ts'),[{id:'s',noReply:true}]); // the gate ended first and its block prompt is not out yet: the report still starts no reply of its own
@@ -76,6 +76,7 @@ test('Pi maps session and tool inputs, blocks waivers, injects reports; an async
  assert.deepEqual(sent('active'),[{display:false,deliverAs:'nextTurn',triggerTurn:false}]);assert.deepEqual(sent('surviving mutant'),[{display:false,deliverAs:'steer',triggerTurn:false}]);
  assert.deepEqual(sent('async foo.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:false}]); // the gate waits for this result and blocks with it
  assert.deepEqual(prompts,[['score below',{deliverAs:'followUp'}]]); // idle: Pi starts a turn; in a turn (a user prompt) it rejects a prompt without deliverAs
+ await handlers.agent_start({},ctx); // the block prompt has left setup; a later idle report can run the gate
  await write('bar.test.ts');await until(()=>sent('async bar.test.ts').length);assert.deepEqual(sent('async bar.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:false}]);await until(()=>prompts.length===2); // after the gate: idle, the gate block starts a turn
  await write('infra.test.ts');await until(()=>sent('async infra.test.ts').length);assert.deepEqual(sent('async infra.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:false}]); // no wake (an infrastructure error): no turn, as Claude
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).session_id,'pi-session');

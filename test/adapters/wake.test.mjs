@@ -11,6 +11,14 @@ for(const name of ['pi','opencode']) {
     assert.ok(f.messages.indexOf(f.reports()[0])<f.messages.indexOf(f.turns()[0]));
     assert.equal(f.turns()[0].text,JSON.parse(f.stops()[0].answer.stdout).reason);
   });
+  test(`${name} #79 a harness Stop waits for a wake gate: one block and one round`,async t=>{
+    const f=await fixture(t,name),held=latch();f.cleanup.push(held.release);
+    f.after=async e=>{if(e.event==='Stop'&&f.stops().length===1)await held.promise;};
+    await f.write();await until(()=>f.stops()[0]?.answer);
+    let ended=false;const stop=f.stop().then(()=>{ended=true;});await sleep(20);
+    assert.equal(f.stops().length,1);assert.equal(ended,false);
+    held.release();await stop;await f.drain();assert.equal(f.blocks(),1);assert.equal(f.turns().length,1);assert.equal(f.stops().length,1);
+  });
   test(`${name} #79 a report during an allowed Stop reruns the same Stop path once`,async t=>{
     const f=await fixture(t,name),held=latch();f.cleanup.push(held.release);await seed(f);
     f.after=async e=>{if(e.event==='Stop'&&f.stops().length===1)await held.promise;};
@@ -22,6 +30,7 @@ for(const name of ['pi','opencode']) {
   test(`${name} #79 run ends while Stop waits: the held wake adds no round (B1)`,async t=>{
     const f=await fixture(t,name);
     for(let n=1;n<=2;n++){
+      await f.start();await f.status('s','idle');
       const run=latch();f.cleanup.push(run.release);let started=false;
       f.runner=async()=>{started=true;await run.promise;return raw('Foo','SURVIVED',n);};
       f.put('src/test/java/acme/FooTest.java',`package acme; public class FooTest { /* ${n} */ }`);
@@ -32,6 +41,7 @@ for(const name of ['pi','opencode']) {
   test(`${name} #79 two Targets in one handler, Stop between their runs: one round each (B3)`,async t=>{
     const f=await fixture(t,name);
     for(let n=1;n<=2;n++){
+      await f.start();await f.status('s','idle');
       const older=latch(),bar=latch();f.cleanup.push(older.release,bar.release);let runningBar=false;
       f.before=async e=>{if(e.mutate&&e.p.tool_input.file_path.includes('FooTest'))await older.promise;};
       f.runner=async(c,target)=>{if(target.target==='acme.Bar'){runningBar=true;await bar.promise;}return raw(target.target.split('.').at(-1),'SURVIVED',n);};
@@ -52,20 +62,21 @@ for(const name of ['pi','opencode']) {
   test(`${name} #79 an agent-caused error uses the gate's one-time block and no low-score round`,async t=>{
     const f=await fixture(t,name);f.runner=async()=>{throw Error('pitest failed (1): 1 tests did not pass without mutation when calculating line coverage.');};
     await f.write();await until(()=>f.turns().length===1);await f.drain();assert.equal(f.blocks(),0);
-    await f.stop();assert.equal(f.turns().length,1);assert.equal(m.state(f.context('s')).targets[m.hash('acme.Foo')].errorBlocked,true);
+    await f.start();await f.status('s','idle');await f.stop();assert.equal(f.stops().length,2);assert.equal(f.turns().length,1);assert.equal(m.state(f.context('s')).targets[m.hash('acme.Foo')].errorBlocked,true);
   });
   test(`${name} #79 busy and retry sessions get context; the end of the turn blocks once`,async t=>{
     const f=await fixture(t,name);await f.status('s',name==='pi'?'busy':'retry');await f.write();await until(()=>f.reports().length===1);await f.drain();
     assert.equal(f.stops().length,0);assert.equal(f.blocks(),0);assert.equal(f.turns().length,0);
     await f.status('s','idle');await f.stop();assert.equal(f.stops().length,1);assert.equal(f.blocks(),1);assert.equal(f.turns().length,1);
   });
-  for(const block of [false,true])test(`${name} #79 overlapping Stops ${block?'drop':'retain'} the wake until the last ends`,async t=>{
+  for(const block of [false,true])test(`${name} #79 two overlapping Stops and a hint ${block?'share one block':'share one follow-up gate'}`,async t=>{
     const f=await fixture(t,name),held=latch();f.cleanup.push(held.release);await seed(f,block?'SURVIVED':'KILLED');
+    f.before=async e=>{if(e.event==='Stop'&&f.stops().length>1)await held.promise;};
     f.after=async e=>{if(e.event==='Stop'&&f.stops().length===1)await held.promise;};
-    const first=f.stop();await until(()=>f.stops()[0]?.answer);await f.stop();
+    const first=f.stop();await until(()=>f.stops()[0]?.answer);const second=f.stop();
     f.put('src/main/java/acme/Foo.java','package acme; public class Foo { int changed; }');f.runner=async()=>raw('Foo','SURVIVED',2);
-    await f.write();await until(()=>f.reports().length);assert.equal(f.stops().length,2);held.release();await first;await f.drain();
-    assert.equal(f.stops().length,block?2:3);assert.equal(f.blocks(),block?2:1);assert.equal(f.turns().length,block?2:1);
+    await f.write();await until(()=>f.reports().length);assert.equal(f.stops().length,1);held.release();await Promise.all([first,second]);await f.drain();
+    assert.equal(f.stops().length,block?1:2);assert.equal(f.blocks(),1);assert.equal(f.turns().length,1);
   });
   test(`${name} #79 a Stop in one session does not suppress another session's wake`,async t=>{
     const f=await fixture(t,name),held=latch();f.cleanup.push(held.release);await seed(f,'KILLED','other');
@@ -74,6 +85,14 @@ for(const name of ['pi','opencode']) {
     held.release();await other;await f.drain();assert.equal(f.stops().length,1);assert.equal(f.stops('other').length,1);assert.equal(f.blocks('other'),0);
   });
 }
+test('Pi #79 a report in prompt setup after a block cannot spend a second round before agent_start',async t=>{
+  const f=await fixture(t,'pi');await f.write();await until(()=>f.turns().length===1);await f.drain();
+  // Pi still reports idle through input handlers, compaction and before_agent_start.
+  await f.write('s','Bar');await until(()=>f.reports().length===2);await f.drain();await f.stop();
+  assert.equal(f.stops().length,1);assert.equal(f.blocks(),1);assert.equal(f.blocks('s','Bar'),0);assert.equal(f.turns().length,1);
+  await f.start();await f.status('s','idle');await f.stop();
+  assert.equal(f.stops().length,2);assert.equal(f.blocks(),2);assert.equal(f.blocks('s','Bar'),1);assert.equal(f.turns().length,2);
+});
 test('Pi #79 a report from the previous session starts no Stop in the current session',async t=>{
   const f=await fixture(t,'pi'),held=latch();f.cleanup.push(held.release);let session='s';f.sessionId=()=>session;
   f.after=async e=>{if(e.mutate)await held.promise;};await f.write();await until(()=>f.calls.some(c=>c.mutate&&c.answer));
@@ -98,10 +117,16 @@ test('OpenCode #79 a hanging parent lookup takes at most two seconds, is cached,
   f.put('src/main/java/acme/Foo.java','package acme; public class Foo { int changed; }');f.runner=async()=>raw('Foo','SURVIVED',2);await f.write();await until(()=>f.reports().length===2);await f.drain();
   assert.equal(gets,1);assert.equal(f.stops().length,0);assert.equal(f.blocks(),0);
 });
-for(const stage of ['lookup','context'])test(`OpenCode #79 a Stop that blocks during ${stage} supplies the wake`,async t=>{
+test('OpenCode #79 session.deleted removes the cached parent status',async t=>{
+  const f=await fixture(t,'opencode');let gets=0;f.lookup=async()=>({data:{id:'s',...(++gets===1?{}:{parentID:'parent'})}});
+  await f.write();await until(()=>f.turns().length===1);await f.drain();
+  await f.event('session.deleted',{info:{id:'s'}});await f.write('s','Bar');await until(()=>f.reports().length===2);await f.drain();
+  assert.equal(gets,2);assert.equal(f.stops().length,1);assert.equal(f.turns().length,1);
+});
+for(const stage of ['lookup','context'])test(`OpenCode #79 a Stop during ${stage} waits for the wake's block`,async t=>{
   const f=await fixture(t,'opencode'),held=latch();f.cleanup.push(held.release);let entered=false;
   if(stage==='lookup')f.lookup=async()=>{entered=true;await held.promise;return {data:{id:'s'}};};
   else f.onPrompt=async p=>{if(p.body.noReply){entered=true;await held.promise;}};
-  await f.write();await until(()=>entered);await f.stop();held.release();await f.drain();
+  await f.write();await until(()=>entered);const stop=f.stop();await sleep(20);assert.equal(f.stops().length,0);held.release();await stop;await f.drain();
   assert.equal(f.stops().length,1);assert.equal(f.blocks(),1);assert.equal(f.turns().length,1);
 });
