@@ -39,7 +39,7 @@ Measured at `6129b81` on macOS with Node 22.17.1, JDK 21.0.2, the fixture depend
 | Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 115.1 s |
 | Anchors | 12 citations | All resolve | <1 s |
 
-## Coverage at sync commit `3f01b1e`
+## Coverage at sync commit `38e4f6a`
 
 This sync changes only directory identity in the PIT write walk: BigInt stats keep large Windows inode IDs distinct, including link targets. The native and large-ID depth tests require the bound constant. The affected linked-directory and build-output-race rows hold (2 rows, 0 skipped, 20.3 s); M7 and M9 are caught (2 rows, 0 skipped, 14.0 s). The full baseline above is from the prior sync.
 
