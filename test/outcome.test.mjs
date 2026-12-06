@@ -1,4 +1,4 @@
-// The Runner outcome (ADR-0029): classify gives each mutant its category, plain text, public and junk rule one time, at run time.
+// The Runner outcome (ADR-0030): classify gives each mutant its category, plain text, public and junk rule one time, at run time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

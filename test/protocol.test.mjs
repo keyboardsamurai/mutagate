@@ -92,8 +92,8 @@ test('README harness table names the project config of each installable harness'
 test('ADR-0022 lists exactly the harness profiles, the profile methods and the data fields of the code',()=>{const adr=fs.readFileSync(path.join(root,'docs/adr/0022-harness-profiles.md'),'utf8'),ps=m.harness().profiles;
  const list=re=>{const s=adr.match(re)?.[1];assert.ok(s,`ADR-0022 has no sentence ${re}`);return [...s.matchAll(/`(\w+)`/g)].map(x=>x[1]).sort();},keys=fn=>[...new Set(Object.values(ps).flatMap(p=>Object.keys(p).filter(k=>(typeof p[k]==='function')===fn)))].sort();
  assert.deepEqual(list(/uses one harness profile: (.*?)\. /),Object.keys(ps).sort());assert.deepEqual([...list(/the methods that differ: (.*?)\. /),...list(/The small hooks are (.*?)\. /)].sort(),keys(true));assert.deepEqual(list(/The data fields are (.*?)\. /),keys(false));});
-test('only the Target lifecycle section writes the session state and reads its lifecycle fields, apart from the Copilot outbox and stopStreak (ADR-0030)',()=>{
- const src=fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').split('\n'),a=src.findIndex(l=>l.startsWith('// Target lifecycle (ADR-0030)')),b=src.findIndex(l=>l.startsWith('// End of the Target lifecycle (ADR-0030).'));
+test('only the Target lifecycle section writes the session state and reads its lifecycle fields, apart from the Copilot outbox and stopStreak (ADR-0031)',()=>{
+ const src=fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').split('\n'),a=src.findIndex(l=>l.startsWith('// Target lifecycle (ADR-0031)')),b=src.findIndex(l=>l.startsWith('// End of the Target lifecycle (ADR-0031).'));
  const body=s=>{const i=src.findIndex(l=>l.startsWith(s));return [i,src.indexOf('}',i)];},skip=[[a,b],body('export function state('),body('export async function updateState(')];// the section, and the state read and the transaction under it
  assert.ok(skip.every(([i,j])=>i>=0&&j>i),'both markers in order, state and updateState');
  // A line scan: the fields no query gives in any form (dot, bracket, destructuring), the state only as .targets or .warnings (no alias), the

@@ -310,10 +310,10 @@ const ownWrite = (c, f) => { const x = inlineOf(c, f); return !!x?.own && testsC
 // D1, D2: a file with tests of its own whose choice (explicit or stored) names another Target is also its own Target, when it is its own
 // Target with no choice (languages.ownTarget). resolveTargets gives these own Targets apart (own); register keeps the ones that stay (ownStays).
 const alsoOwn = (c, test, src, chosen, targets) => !!chosen && !targets.some(t => t.file === test) && languages.ownTarget(test, () => src, c.config.testGlobs);
-// Target lifecycle (ADR-0030): the one owner of the session state. blankState and newTarget declare its shape; only the
+// Target lifecycle (ADR-0031): the one owner of the session state. blankState and newTarget declare its shape; only the
 // transitions below write it (updateState), apart from the Copilot outbox and stopStreak (copilot.cjs, ADR-0018, ADR-0019);
 // the queries below read it. Others state what happened (a transition) or ask (a query).
-// The session state (ADR-0030). undefined: absent until its first write; JSON leaves it out, so the file keeps the 0.9 shape.
+// The session state (ADR-0031). undefined: absent until its first write; JSON leaves it out, so the file keeps the 0.9 shape.
 // edited: Edited files (last 200); editedAt: time of the newest write event; config: config of the newest Registration;
 // configWarned: config errors shown once; stopStreak, outbox: Copilot (ADR-0018, ADR-0019); updated_at: time of the last write.
 const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], events: [], notified: [],
@@ -458,7 +458,7 @@ export function verdict(c, key, t, r = loadResult(c, key, t)) {
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
   return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? identify({ ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` }, runGeneration.get(r)) : r, code, obligation, once };
 }
-// The situation of Target key (ADR-0030), the one answer for the run policies of the gate, the async hook, the worker and status:
+// The situation of Target key (ADR-0031), the one answer for the run policies of the gate, the async hook, the worker and status:
 // null for no Target; else its Target verdict (verdict), open (pending or retry: a run can change it), t (the record), lastRunMs,
 // changedAt and blocks. r: the Result to judge (null: none); undefined: loadResult, with fp when the caller took the Fingerprint once.
 export function situation(c, key, { r, fp } = {}) {
@@ -489,7 +489,7 @@ export const deliverReport = (c, key, text) => updateState(c, s => deliver(s, ke
 // With text, or when check or run --sync printed r, the Copilot outbox entry of that run leaves; an entry of a newer run stays (ADR-0019).
 export const reached = (c, key, r, text, printed) => { const s0 = state(c), pass = r.status === 'pass', mine = (s, e) => e.key === key && e.run === r.started_at && s.targets[key]?.resultGeneration === runGeneration.get(r), drop = (text || printed) && s0.outbox?.some(e => mine(s0, e));
   return (text || drop || pass && s0.targets[key]?.reported) && updateState(c, s => { if (!s.targets[key]) return; if (text || pass) deliver(s, key, text); if (drop) s.outbox &&= s.outbox.filter(e => !mine(s, e)); }); };
-// End of the Target lifecycle (ADR-0030).
+// End of the Target lifecycle (ADR-0031).
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
@@ -509,7 +509,7 @@ export function normalize(raw, c, t, meta = {}) {
   for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
   const survivors = [],
     ids = new Set();
-  // classify (outcome.cjs, ADR-0029) set short, severity, plain, public and the junk rule at run time; a mutant without them gets defaults.
+  // classify (outcome.cjs, ADR-0030) set short, severity, plain, public and the junk rule at run time; a mutant without them gets defaults.
   for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, ...m } of mutants) {
     if (m.ignored) continue;
     const id = hash(`${m.file}:${m.line}:${m.mutator}:${m.method}:${m.mutation_key||''}`);
@@ -585,7 +585,7 @@ export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({
 export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
-// One mutation run of the Target record t (ADR-0029): the Runner, classified one time and normalized, or the Result of its failure
+// One mutation run of the Target record t (ADR-0030): the Runner, classified one time and normalized, or the Result of its failure
 // (agentCause, ADR-0002; attempts: the count of an error Result, ADR-0003). { clipped }: a Clipped run (ADR-0005), never a Result.
 // Writes no session state. The last log stays as <key>.prev.log; the report dir goes unless MUTAGATE_DEBUG=1.
 async function execute(c, key, t, choices, start, attempts, runner) {
@@ -604,7 +604,7 @@ async function execute(c, key, t, choices, start, attempts, runner) {
       if (!tests.length) throw runtimeRequire('./outcome.cjs').fail('unscored', `its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`, { deleted: true });
       const run = runner ||
         runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
-      const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0029); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
+      const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0030); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
       result = normalize(produced.raw, c, t, {
         started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
       });

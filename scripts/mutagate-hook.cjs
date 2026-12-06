@@ -604,7 +604,7 @@ async function execute(c, key, t, choices, start, attempts, runner) {
       if (!tests.length) throw runtimeRequire('./outcome.cjs').fail('unscored', `its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`, { deleted: true });
       const run = runner ||
         runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
-      const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0029); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
+      const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0030); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
       result = normalize(produced.raw, c, t, {
         started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
       });

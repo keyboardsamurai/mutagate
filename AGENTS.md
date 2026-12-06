@@ -43,7 +43,7 @@ npm run generate:runtime                          # regenerate scripts/mutagate-
 npm run generate:hooks                            # regenerate scripts/hooks.json
 node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 300 KB)
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
-node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0030), gate, --mutate handler, or Copilot agentStop, queue or drain; `--anchors` checks only the anchors
+node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0031), gate, --mutate handler, or Copilot agentStop, queue or drain; `--anchors` checks only the anchors
 node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState; `--anchors` checks only the anchors
 node .claude/skills/verify-run-history/check.mjs  # compare cached and clean runs after runner history or build reuse changes (--full, --mutants, --anchors)
 node .claude/skills/verify-hook-atomicity/check.mjs # cut write and Stop hooks at each state write after changes to PostToolUse, gate, Target transitions or the Copilot outbox (--only, --mutants, --anchors)
@@ -85,9 +85,9 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     `runner` field names it for `execute`. The `runners()` accessor loads it
     lazily and injects the engine helpers; tests reach runner symbols
     through `m.runners().x`.
-  - `runTarget` calls `execute`, which passes each Runner outcome through `classify` (ADR-0029);
+  - `runTarget` calls `execute`, which passes each Runner outcome through `classify` (ADR-0030);
     `normalize` turns it into the Result, and `report` into survivor text.
-  - Target lifecycle (ADR-0030): one section owns the session state;
+  - Target lifecycle (ADR-0031): one section owns the session state;
     `blankState` and `newTarget` declare it, only its transitions and `copilot.cjs`
     (outbox, `stopStreak`) write it, `situation` gives `verdict` and run facts to `gate`,
     the async hook, the worker and `status`; `exitCode` folds codes for `gate`
@@ -145,7 +145,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   once per process. `mutmut-bridge.cjs`: the mutmut config and result bridge per
   mutmut version (2, 3.0 to 3.5, 3.6+). `errors.cjs`: `agentCause` and
   `gateAdvice` (ADR-0002, ADR-0005, ADR-0012). `outcome.cjs`: `fail`, `classify`,
-  `MUTATORS`, `plainMutation`, `isPublic`, `rustPublic`, `junkRule`, `pytestFailed` (ADR-0029). `dotnet.cjs`: the `.csproj` of a
+  `MUTATORS`, `plainMutation`, `isPublic`, `rustPublic`, `junkRule`, `pytestFailed` (ADR-0030). `dotnet.cjs`: the `.csproj` of a
   file, the Stryker.NET test filter, the per-project lock list, the test-project
   check and the scoped scratch copy (ADR-0001). `runners.cjs`: the mutation tools
   (the runners, `command`, `tool`, `TOOLS`, `jars`, `parseCargo`); `command` runs
@@ -202,7 +202,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   the install files. Edit a list only on purpose, with a CHANGELOG entry.
 - Only the Target lifecycle section of `mutagate.mjs` writes the session state
   or reads its lifecycle fields, apart from the outbox and `stopStreak` writes of
-  `copilot.cjs` (`test/protocol.test.mjs`, ADR-0030).
+  `copilot.cjs` (`test/protocol.test.mjs`, ADR-0031).
 - `scripts/hooks.json` is generated from `hookConfig('codex')`. Regenerate it
   after changing hook wiring.
 - `scripts/mutagate.mjs` must stay under 1,400 lines

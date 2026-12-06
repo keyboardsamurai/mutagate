@@ -1,4 +1,4 @@
-// Golden Results (ADR-0029): the same tool outputs give the same published Results, loaded Results, reports and verdicts as the engine at d2d729c.
+// Golden Results (ADR-0030): the same tool outputs give the same published Results, loaded Results, reports and verdicts as the engine at d2d729c.
 // MUTAGATE_GOLDEN_ENGINE=<checkout dir> runs another engine; MUTAGATE_GOLDEN_WRITE=<file> writes the golden JSON to <file> instead of comparing.
 import {test, after} from 'node:test';
 import assert from 'node:assert/strict';

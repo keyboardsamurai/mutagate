@@ -1,5 +1,5 @@
 'use strict';
-// Runners drive the mutation engines and give a Runner outcome (ADR-0029): the tool's mutants, or an error made by fail; lazy, off the hook
+// Runners drive the mutation engines and give a Runner outcome (ADR-0030): the tool's mutants, or an error made by fail; lazy, off the hook
 // path. mutagate.mjs injects the engine helpers.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto'), { spawn, spawnSync } = require('node:child_process'), { createRequire } = require('node:module');
 const ROOT = path.dirname(__dirname), read = p => fs.readFileSync(p, 'utf8'), exists = p => fs.existsSync(p), mkdir = p => fs.mkdirSync(p, { recursive: true }),
@@ -321,7 +321,7 @@ async function goRunner(c, t, dir, opts) {
     const tags = c.config.goTags ? [`--tags=${c.config.goTags}`] : [];
     if (runner === 'gomutants') {
       const rel = slash(path.relative(mod, pkgDir));
-      // Without --cache=off, gomutants reuses kills from .gomutants-cache.json in the module when the package and the tests that cover it are unchanged (ADR-0031).
+      // Without --cache=off, gomutants reuses kills from .gomutants-cache.json in the module when the package and the tests that cover it are unchanged (ADR-0032).
       await command(exe, [`--config=${cfg}`, `--output=${path.join(dir, 'gomutants.json')}`, `--stryker-output=${path.join(dir, 'mutation.json')}`, '--cache=off', workers, ...tags,
         ...(siblings.length ? [`--exclude-files=${siblings.join(',')}`] : []), ...(others.length ? [`--test-flags=-skip=^(${[...new Set(others)].join('|')})$`] : []),
         rel ? './' + rel : '.'], { ...opts, cwd: mod });

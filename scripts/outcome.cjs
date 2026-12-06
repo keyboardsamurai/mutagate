@@ -1,5 +1,5 @@
 'use strict';
-// The Runner outcome (ADR-0029). A Runner with a score returns { raw, kotlinTier?, runner? }: the mutants in the words of its tool.
+// The Runner outcome (ADR-0030). A Runner with a score returns { raw, kotlinTier?, runner? }: the mutants in the words of its tool.
 // classify gives them their category, plain text, public and Kotlin junk rule one time, in the process that runs the Runner.
 // Required by runners.cjs and by execute in mutagate.mjs, never on the hook path; it gets no engine helpers.
 const fs = require('node:fs'), path = require('node:path'), { read } = require('./inputs.cjs'); // read: '' for a file mutagate cannot read

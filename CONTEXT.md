@@ -63,7 +63,7 @@ The classification of one target: pending, retry (an error result with a second 
 _Avoid_: target state, decision
 
 **Target lifecycle**:
-The steps of a target from its registration to its delivered report: edit, run, publish or invalidate, target verdict and block. One section of `scripts/mutagate.mjs` owns them, and only its transitions write the session state, apart from the Copilot outbox and `stopStreak` (ADR-0030).
+The steps of a target from its registration to its delivered report: edit, run, publish or invalidate, target verdict and block. One section of `scripts/mutagate.mjs` owns them, and only its transitions write the session state, apart from the Copilot outbox and `stopStreak` (ADR-0031).
 _Avoid_: state machine, state store
 
 ### Runs

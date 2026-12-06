@@ -1,4 +1,4 @@
-// Restore one pre-ADR-0031 behavior in a private copy. Match each edit exactly once.
+// Restore one pre-ADR-0032 behavior in a private copy. Match each edit exactly once.
 import fs from 'node:fs';
 import path from 'node:path';
 
