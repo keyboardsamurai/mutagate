@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { inputFiles, stamp } from '../scripts/inputs.cjs';
+import inputs, { inputFiles, stamp } from '../scripts/inputs.cjs';
 import * as m from '../scripts/mutagate.mjs';
 
 // Use a real Session base (base.cjs#record) and exclude the fixture cache from discovery.
@@ -47,6 +47,96 @@ export function stopRaces(fixture, mutants) {
     return { ...f, bar, key, barKey: m.targetKey(registered.targets[0]) };
   }
   const score = (name, status) => ({ raw: mutants(status).map(x => ({ ...x, class: 'acme.' + name, file: name + '.java' })) });
+  test('F3: the recheck reads an unchanged pass once', async t => {
+    const f = await pair(t);
+    let reads;
+    const g = await m.gate(f.c, { hook: true, runner: async () => {
+      reads = t.mock.method(inputs, 'inputFiles');
+      return score('Bar', 'KILLED');
+    } });
+    assert.equal(g.code, 0);
+    // After Bar runs, the recheck takes Foo's Fingerprint. Judging Foo again would take it again.
+    assert.equal(reads.mock.calls.filter(call => call.arguments[1].target === 'acme.Foo').length, 1);
+  });
+
+  test('F3: check clears the new run from the outbox even when its report is identical', async t => {
+    const f = await pair(t), noMutants = async () => ({ raw: [] });
+    const old = await m.runTarget(f.c, f.key, noMutants);
+    const now = Date.parse(old.started_at) + 1;
+    t.mock.method(Date, 'now', () => now);
+    const g = await m.gate(f.c, { runner: async () => {
+      const current = await m.runTarget(f.c, f.key, noMutants);
+      assert.notEqual(current.started_at, old.started_at);
+      assert.equal(m.report(current), m.report(old));
+      await m.harness().profiles.copilot.survivor(f.c, f.key, current, m.report(current));
+      assert.equal(m.state(f.c).outbox[0].run, current.started_at);
+      return score('Bar', 'KILLED');
+    } });
+    assert.equal(g.code, 0);
+    assert.match(g.report, /acme\.Foo unscored: no mutants to test/);
+    assert.deepEqual(m.state(f.c).outbox, []);
+  });
+
+  test('F3: a gate with two cached passes reads each Target in one pass', async t => {
+    const f = await pair(t);
+    await m.runTarget(f.c, f.barKey, async () => score('Bar', 'KILLED'));
+    const reads = t.mock.method(inputs, 'inputFiles');
+    const g = await m.gate(f.c, { hook: true });
+    assert.equal(g.code, 0);
+    // Each cached visit takes the initial Fingerprint and checks it again before the verdict.
+    assert.deepEqual(reads.mock.calls.map(call => call.arguments[1].target), ['acme.Foo', 'acme.Foo', 'acme.Bar', 'acme.Bar']);
+  });
+
+  test('F3: a Copilot block ends the pass with one block claim', async t => {
+    const f = await pair(t), { c } = f;
+    Object.assign(c, { harness: 'copilot', profile: m.harness().profiles.copilot, args: { harness: 'copilot' } });
+    const pit = t.mock.method(m.runners(), 'pit', async () => {
+      await m.runTarget(c, f.key, async () => score('Foo', 'SURVIVED'));
+      return score('Bar', 'SURVIVED');
+    });
+    const g = await m.copilot().agentStop(c, {});
+    assert.equal(pit.mock.callCount(), 1);
+    assert.match(g.block, /acme\.Bar score 0\.00/);
+    assert.doesNotMatch(g.block, /acme\.Foo/);
+    assert.equal(m.situation(c, f.key).kind, 'below');
+    assert.equal(m.situation(c, f.key).blocks, 0);
+    assert.equal(m.situation(c, f.barKey).blocks, 1);
+    assert.equal(m.state(c).stopStreak, 1);
+  });
+
+  test('F3: a waiver edit replaces the report of the same passing run', async t => {
+    const f = await pair(t);
+    const raw = Array.from({ length: 5 }, (_, i) => ({ ...mutants(i ? 'KILLED' : 'SURVIVED')[0], line: i + 1 }));
+    const old = await m.runTarget(f.c, f.key, async () => ({ raw }));
+    assert.equal(old.status, 'pass');
+    const g = await m.gate(f.c, { runner: async () => {
+      f.put('.mutagate/waivers.json', JSON.stringify({ waivers: [{ id: old.survivors[0].id, target: old.target, reason: 'equivalent' }] }));
+      return score('Bar', 'KILLED');
+    } });
+    assert.equal(g.code, 0);
+    const current = m.situation(f.c, f.key).result;
+    assert.equal(current.started_at, old.started_at);
+    assert.equal(current.waived, 1);
+    assert.match(g.report, /^mutagate: acme\.Foo score 1\.00 \(4\/4\)/);
+    assert.doesNotMatch(g.report, /acme\.Foo score 0\.80/);
+  });
+
+  test('F3: a Target with no mutants to test can block on the recheck', async t => {
+    const f = await pair(t);
+    await m.runTarget(f.c, f.key, async () => ({ raw: [] }));
+    const before = m.situation(f.c, f.key);
+    assert.equal(before.obligation, 'none');
+    assert.match(before.result.error, /^no mutants to test/);
+    const g = await m.gate(f.c, { hook: true, runner: async () => {
+      await m.runTarget(f.c, f.key, async () => score('Foo', 'SURVIVED'));
+      return score('Bar', 'KILLED');
+    } });
+    assert.equal(g.code, 1);
+    assert.equal(g.block, true);
+    assert.match(g.reason, /acme\.Foo score 0\.00/);
+    assert.doesNotMatch(g.report, /no mutants to test/);
+  });
+
   for (const change of ['pending', 'below', 'unchanged']) test('F3: earlier pass is ' + change + ' when a later run reaches the deadline', async t => {
     const f = await pair(t), calls = [];
     let now = Date.now();
