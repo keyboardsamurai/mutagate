@@ -1,6 +1,6 @@
 name: release
 # A maintainer pushes a vX.Y.Z tag by hand (docs/releasing.md). This workflow
-# tests it, publishes the generated skill branch (ADR-0014) and the GitHub Release.
+# tests it, publishes the skill tag and GitHub Release, and updates skill only for stable releases (ADR-0014).
 on:
   push:
     tags: ['v*.*.*']
@@ -72,7 +72,11 @@ jobs:
           git commit -q -m "mutagate $TAG skill package from $GITHUB_SHA"
           git tag "skill-$TAG"
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force "$remote" HEAD:refs/heads/skill
+          # A prerelease must not change the source of a plain install.
+          case "${TAG#v}" in
+            0.*|*-*) ;;
+            *) git push --force "$remote" HEAD:refs/heads/skill;;
+          esac
           git push "$remote" "refs/tags/skill-$TAG"
       - name: Install from the skill tag
         run: MUTAGATE_INSTALL_SOURCE="$GITHUB_REPOSITORY#skill-$TAG" npm run test:installer
@@ -94,5 +98,5 @@ jobs:
             echo "::error::CHANGELOG.md has no '## [$version]' section"; exit 1
           fi
           flags=()
-          case "$version" in 0.*) flags+=(--prerelease);; esac
+          case "$version" in 0.*|*-*) flags+=(--prerelease);; esac
           gh release create "$TAG" "mutagate-$TAG.tgz" SHA256SUMS --verify-tag --title "mutagate $TAG" --notes-file release-notes.md "${flags[@]}"

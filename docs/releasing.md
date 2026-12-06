@@ -1,6 +1,8 @@
 # Releasing
 
-A release starts when the maintainer pushes a `vX.Y.Z` tag by hand. `.github/workflows/release.yml` does the rest: it tests the tag, builds the package with `test/package.mjs`, force-pushes it as the orphan `skill` branch with the tag `skill-vX.Y.Z` ([ADR-0014](adr/0014-skill-branch-distribution.md)), installs from that tag, and creates the GitHub Release with `mutagate-vX.Y.Z.tgz`, `SHA256SUMS`, a build provenance attestation and the `CHANGELOG.md` section as notes. `0.x` releases are marked prerelease. Tags are not signed before 1.0; the attestation is the integrity record.
+A release starts when the maintainer pushes a `vX.Y.Z` tag, with a suffix for a candidate (`v1.0.0-rc.1`). `.github/workflows/release.yml` tests the tag, builds the package with `test/package.mjs`, publishes `skill-vX.Y.Z`, installs from that tag, and creates the GitHub Release with `mutagate-vX.Y.Z.tgz`, `SHA256SUMS`, a build provenance attestation and the matching `CHANGELOG.md` section as notes. Each name keeps the full version, including its suffix.
+
+`0.x` versions and versions with a suffix are prereleases. They publish the versioned skill tag and release assets but do not move the `skill` branch that a plain install follows. Only a stable release force-pushes the package to that orphan branch ([ADR-0014](adr/0014-skill-branch-distribution.md)). Release tags from `v1.0.0-rc.1` on must be signed with SSH; earlier tags were not signed.
 
 Never commit to the `skill` branch or create `skill-v*` tags by hand.
 
@@ -8,10 +10,14 @@ Never commit to the `skill` branch or create `skill-v*` tags by hand.
 
 The release goes through a pull request from the release branch (`fix/X.Y.Z`) to `main`. The bump commit is on the release branch; the tag is on the merge commit.
 
-From 1.0 on, release candidates included, `npm test` fails when a ✅ pair of the README matrix has a record in `test/evidence/live/` from another minor line than `VERSION`, or from another harness version than its pin in `test/harness-versions.json`. So a minor release needs a full sweep after the regeneration (step 2), which puts the new `VERSION` into the hook runtime, and before the test (step 4): `npm run eval -- --repeat 2`. A new harness pin needs a sweep of that harness (`--harness <name>`). A patch release keeps the records. The first sweep is on `1.0.0-rc.1`, after all other 1.0 work. The records keep the package digest for audit; the test does not check it, because each README or runner fix would then cost a full sweep.
+From 1.0 on, release candidates included, `npm test` fails when a ✅ pair of the README matrix has a record in `test/evidence/live/` from another minor line than `VERSION`, or from another harness version than its pin in `test/harness-versions.json`. So a minor release needs a full sweep after the regeneration (step 2), which puts the new `VERSION` into the hook runtime, and before the test (step 4): `npm run eval -- --lang java,kotlin,python,typescript,go,csharp --repeat 2`. A new harness pin needs a sweep of that harness (`--harness <name>`). A patch release keeps the records. The first sweep is on `1.0.0-rc.1`, after all other 1.0 work. The records keep the package digest for audit; the test does not check it, because each README or runner fix would then cost a full sweep.
 
 ```sh
-OLD=0.9.1 V=0.9.2                                 # OLD = previous version
+OLD=0.9.5 V=1.0.0-rc.1                            # OLD = previous version
+# 0. Once before the first signed tag: choose an existing SSH public key.
+#    Replace the path below with that key and add it as a signing key on GitHub.
+git config gpg.format ssh
+git config user.signingkey ~/.ssh/id_ed25519.pub
 # 1. On the release branch: bump the version.
 npm pkg set version=$V
 sed -i.bak -E "s/^export const VERSION = '[^']+';/export const VERSION = '$V';/" scripts/mutagate.mjs && rm scripts/mutagate.mjs.bak
@@ -45,9 +51,9 @@ At merge:
 # 6. Set the release date in the "## [$V]" heading, then merge with a merge commit.
 git commit -am "changelog: $V release date" && git push origin HEAD
 gh pr merge <number> --merge
-# 7. Tag the merge commit. release.yml makes the skill branch and skill-v$V.
+# 7. Sign the merge commit tag. release.yml makes skill-v$V; only stable releases move skill.
 git switch main && git pull --ff-only
-git tag -a v$V -m v$V
+git tag -s v$V -m v$V
 git push origin v$V
 ```
 
@@ -63,7 +69,7 @@ d=$(mktemp -d) && cd "$d" && git init -q && DISABLE_TELEMETRY=1 npx --yes skills
   && .claude/skills/mutagate/scripts/mutagate --version          # prints: mutagate $V
 ```
 
-If `verify` fails, nothing is published: fix on `main` and release the next patch version. Do not reuse the tag: the "release tags" ruleset blocks deletion of `v*` tags. If `publish` fails after the branch push, re-run the failed job; the skill commit is reproducible. If the job fails again at the same step, the cause is in the tagged code: fix on `main` and release the next patch version. `skill-vX.Y.Z` then has no GitHub Release and no attestation; say so in `CHANGELOG.md` (0.9.4 is such a version).
+If `verify` fails, nothing is published: fix on `main` and release the next patch version. Do not reuse the tag: the "release tags" ruleset blocks deletion of `v*` tags. If `publish` fails after a skill ref was pushed, re-run the failed job; the skill commit is reproducible. If the job fails again at the same step, the cause is in the tagged code: fix on `main` and release the next patch version. `skill-vX.Y.Z` then has no GitHub Release and no attestation; say so in `CHANGELOG.md` (0.9.4 is such a version).
 
 ## First public release (one-time)
 
@@ -208,8 +214,3 @@ The criteria are in [docs/prd.md §12](prd.md#12-acceptance-criteria-release-gat
 The Show HN goes out with `1.0.0`. If the installs are under 50 at 30 days after `rc.1`, it goes out on the release candidate instead, and the count is checked again 30 days later.
 
 The Claude Code plugin is not on the 1.0 path.
-
-## Before 1.0
-
-- **SSH tag signing** ([#60](https://github.com/keyboardsamurai/mutagate/issues/60)). `git config gpg.format ssh && git config user.signingkey ~/.ssh/id_ed25519.pub`, add the key as a signing key on GitHub, then tag with `git tag -s`. Update this doc.
-- **Release candidate tags** ([#60](https://github.com/keyboardsamurai/mutagate/issues/60)). `release.yml` marks only `0.*` as prerelease. A tag with a suffix (`v1.0.0-rc.1`) must be a prerelease too.
