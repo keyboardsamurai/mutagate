@@ -135,3 +135,29 @@ export async function drive(m, tmp, name, order, fault) {
     return {trace:trace.slice(0,-1),failures,knownGap,scope,missing: !Object.keys(m.state(c).targets).length};
   });
 }
+
+// Reports arrive while Stop waits. The adapter holds each wake, then drops it on a block.
+export const wakeRows = ['pi-wake-during-stop','opencode-wake-during-stop','pi-error-wake-during-stop','opencode-error-wake-during-stop'];
+export async function replayWake(m, tmp, name) {
+  const agent = name.startsWith('pi-') ? 'pi' : 'opencode', error = name.includes('-error-');
+  return withWriteRepo(m,tmp,{agent,realWait:true},async ({c,put,post}) => {
+    const key = m.hash('acme.Foo'); let shown = 0;
+    for (const n of error ? [1] : [1,2]) {
+      put(test,suite(false)+' // '+n); const p=post(test,String(n));
+      await m.handleHook(c,p,'PostToolUse'); await m.updateState(c,s=>{s.editedAt=0;});
+      let started,finish; const running=new Promise(r=>started=r),done=new Promise(r=>finish=r);
+      const outcome=()=>{if(error)throw Error('pitest failed (1): 1 tests did not pass without mutation when calculating line coverage');return {raw:[{...javaSurvivor,line:n}]};};
+      const asyncCall=m.handleHook({...c,args:{mutate:true},runner:async()=>{started();await done;return outcome();}},p,'PostToolUse');
+      await running; const stop=m.gate(c,{hook:true,runner:async()=>outcome()}); finish();
+      const wake=await asyncCall, gate=await stop;
+      assert.equal(wake.wake,true,'async call must claim the held wake');
+      // A warning releases the held wake; a block replaces it. Only one reaches the agent.
+      shown += Number(gate.block || wake.wake);
+      const t=m.state(c).targets[key],claimed=t.blocks+Number(!!t.errorBlocked);
+      assert.equal(claimed,shown,'dropped wake claim');
+      assert.equal(gate.block,true,'waiting Stop must take over the held wake');
+    }
+    assert.equal((await m.gate(c,{hook:true,runner:async()=>{throw Error('unexpected rerun');}})).block,false);
+    return error ? 'one error block, no round' : 'two Stops block, rounds 1 then 2';
+  });
+}

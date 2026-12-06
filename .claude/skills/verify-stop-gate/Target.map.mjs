@@ -113,6 +113,7 @@ export function cause(v, facts, invariant) {
     DrainSendsNoReplacedReport: "the outbox delivered a report after its run or generation changed",
     SilentStopMeansPassOnTheseFiles: "the gate allowed a silent stop without a current pass for every Target",
     UsableResultIsOfTheseFiles: "a usable Result measured other bytes",
-    BlocksAreBounded: "the number of claims for a Target exceeds its cap",
+    BlocksAreBounded: "the number of gate blocks for a Target exceeds its cap",
+    NoDroppedWakeClaim: "the gate spends a second claim and drops the held wake",
   })[invariant];
 }

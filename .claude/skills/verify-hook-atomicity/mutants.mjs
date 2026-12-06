@@ -18,5 +18,9 @@ export const mutants = [
   {id:'M11',name:'base-timeout',why:'Stop recorded a Session base after the timeout marker',edits:[['if (exists(baseOff(c))) return null;','']]},
   {id:'M12',names:registrationRows.filter(rootRecovers).map(row=>row.name),why:recoveryAssertion,
     edits:[['more = await discover(c)','more = []']]},
-  {id:'M13',names:['pi-test-edit-weak','opencode-test-edit-weak'],file:'harness.cjs',why:'showed more blocks than claimed',edits:[['await claimBlock(c, key, v.once)','true']]},
+  {id:'M13',names:['pi-test-edit-weak','opencode-test-edit-weak'],file:'harness.cjs',why:'showed more blocks than claimed',edits:[['await claimBlock(c, key, v.once, undefined, true)','true']]},
+  {id:'M14',names:['pi-wake-during-stop','opencode-wake-during-stop'],why:'dropped wake claim',edits:[
+    ["    if (t && typeof wake === 'number' && t.woke >= wake && (!once || once === 'errorBlocked')) { delete t.woke; return true; }",'']]},
+  {id:'M15',names:['pi-error-wake-during-stop','opencode-error-wake-during-stop'],why:'waiting Stop must take over the held wake',edits:[
+    ["(!once || once === 'errorBlocked')","!once"]]},
 ];

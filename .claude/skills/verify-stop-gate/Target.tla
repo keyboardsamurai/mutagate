@@ -12,7 +12,7 @@ ASSUME NumTargets \in {1, 2} /\ (Copilot => NumTargets = 1) /\ ~(Adapted /\ Copi
 VARIABLES
   content,  \* the bytes of the target's input files now, as one value; fingerprint() hashes them (mutagate.mjs#fingerprint, mutagate.mjs#stamp)
   target,   \* s.targets[key] of the session state (mutagate.mjs#newTarget); blocks counts below blocks (mutagate.mjs#claimBlock:"t.blocks++");
-            \* belowBlocks and allBlocks are ghost counts of the below blocks and of every block
+            \* belowBlocks and allBlocks count gate blocks, including wakes as late blocks; dropped counts replaced wake claims not taken over
   result,   \* the result file (mutagate.mjs#publish:"atomic(resultFile"); ranOn is a ghost: the bytes that the runner measured
   lock,     \* the holder of the target lock (mutagate.mjs#runTarget:"lock(targetLock")
   run,      \* the runTarget call that holds the lock (mutagate.mjs#runTarget)
@@ -40,7 +40,7 @@ IdleGate == [phase |-> "idle", retry |-> 0, had |-> FALSE, worked |-> FALSE]
 Init ==
   /\ content = [i \in Targets |-> 0]
   /\ target = [i \in Targets |-> [registered |-> FALSE, found |-> FALSE, generation |-> 0, resultGeneration |-> 0, fingerprint |-> None,
-               wake |-> "none", blocks |-> 0, pendingBlocked |-> FALSE, errorBlocked |-> FALSE, belowBlocks |-> 0, allBlocks |-> 0]]
+               wake |-> "none", woke |-> FALSE, dropped |-> 0, blocks |-> 0, pendingBlocked |-> FALSE, errorBlocked |-> FALSE, belowBlocks |-> 0, allBlocks |-> 0]]
   /\ result = [i \in Targets |-> NoResult]
   /\ lock = [i \in Targets |-> "free"]
   /\ run = [i \in Targets |-> NoRun]
@@ -147,7 +147,7 @@ AskStop ==
   /\ LET rec == base.at = "none"
          found(i) == Discovery /\ ChangedInSession(i) /\ ~target[i].registered
      IN /\ base' = IF rec THEN [at |-> "stop", test |-> test] ELSE base
-        /\ target' = [i \in Targets |-> IF found(i) THEN [target[i] EXCEPT !.registered = TRUE, !.generation = 1, !.found = TRUE] ELSE target[i]]
+        /\ target' = [i \in Targets |-> IF found(i) THEN [target[i] EXCEPT !.registered = TRUE, !.generation = 1, !.found = TRUE] ELSE [target[i] EXCEPT !.woke = FALSE]]
         /\ test' = [i \in Targets |-> IF found(i) THEN None ELSE test[i]]
         /\ IF target'[1].registered
            THEN /\ gate' = [IdleGate EXCEPT !.phase = "wait"]
@@ -255,7 +255,8 @@ HandlerGivesUp(i) ==
 
 ----------------------------------------------------------------------------
 \* An adapted report claims the same round or error flag as Stop (harness.cjs#adapted:"await claimBlock",
-\* mutagate.mjs#handleHook:"await pf.wake"). Mode, parent ownership and duplicate delivery are real-code tests.
+\* mutagate.mjs#handleHook:"await pf.wake"). woke records a claim after gate start (mutagate.mjs#claimBlock:"t.woke = Date.now()").
+\* AskStop clears the abstract mark: an older timestamp cannot be taken over. Mode, parent ownership and duplicate delivery are real-code tests.
 WakeClaims(i) ==
   /\ Adapted /\ target[i].wake # "none"
   /\ LET t == target[i]
@@ -263,7 +264,7 @@ WakeClaims(i) ==
          claim == Claims(t, o)
      IN target' = At(target, i, IF claim
           THEN [t EXCEPT !.wake = "none", !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),
-                         !.errorBlocked = @ \/ o = "error",
+                         !.errorBlocked = @ \/ o = "error", !.woke = gate.phase # "idle",
                          !.belowBlocks = @ + (IF o = "below" THEN 1 ELSE 0), !.allBlocks = @ + 1]
           ELSE [t EXCEPT !.wake = "none"])
   /\ UNCHANGED <<content, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc, cp, test, base, worker>>
@@ -290,18 +291,21 @@ WorkerQuits(i) ==
 Decide(i, t, r, k) ==
   LET o == Obligation(k, r)
       limited == Copilot /\ cp.streak >= StreakCap
-      claim == Claims(t, o) /\ ~limited
+      takeover == t.woke /\ o \in {"below", "error"}  \* mutagate.mjs#claimBlock:"t.woke >= wake"
+      claim == (takeover \/ Claims(t, o)) /\ ~limited
       answer == IF claim \/ acc = "blocked" THEN "blocked"
                 ELSE IF k # "pass" \/ acc = "warned" THEN "warned" ELSE "allowed"
       more == i < NumTargets /\ target[NumTargets].registered /\ acc # "recheck"
       \* After a wait or run, check the earlier pass before a silent answer (mutagate.mjs#gate:"if (!worked", mutagate.mjs#gate:"const v = situation(c, key)").
       revisit == i = 2 /\ answer = "allowed" /\ gate.worked
       claimed == At(target, i, IF claim
-               THEN [t EXCEPT !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),  \* mutagate.mjs#claimBlock:"t.blocks++"
+               THEN [t EXCEPT !.blocks = @ + (IF o = "below" /\ ~takeover THEN 1 ELSE 0),  \* mutagate.mjs#claimBlock:"t.blocks++"
                               !.pendingBlocked = @ \/ o = "pending",
-                              !.errorBlocked = @ \/ o = "error",
-                              !.belowBlocks = @ + (IF o = "below" THEN 1 ELSE 0),
-                              !.allBlocks = @ + 1]
+                              !.errorBlocked = @ \/ (o = "error" /\ ~takeover),
+                              !.woke = IF takeover THEN FALSE ELSE @,
+                              !.dropped = @ + (IF t.woke /\ o \in {"below", "error"} /\ ~takeover THEN 1 ELSE 0),
+                              !.belowBlocks = @ + (IF o = "below" /\ ~takeover THEN 1 ELSE 0),
+                              !.allBlocks = @ + (IF takeover THEN 0 ELSE 1)]
                ELSE t)
   IN
   /\ worker' = At(worker, i, worker[i] \/ (~Copilot /\ k = "pending" /\ t.found /\ lock[i] \in {"free", "gate"}))
@@ -535,6 +539,7 @@ BelowBlocksBeforeStop == \A i \in Targets :
   (stop = "warned" /\ judged[i].kind = "below" /\ ~judged[i].limited) => target[i].belowBlocks > 0
 BlocksAreBounded == \A i \in Targets :
   target[i].belowBlocks <= MaxRounds /\ target[i].allBlocks <= MaxRounds + 2
+NoDroppedWakeClaim == \A i \in Targets : target[i].dropped = 0
 DrainSendsNoReplacedReport == ~cp.stale
 StreakBounded == cp.inRow <= StreakCap
 

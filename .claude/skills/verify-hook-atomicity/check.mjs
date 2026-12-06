@@ -5,14 +5,14 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { report } from '../verify-stop-gate/anchors.mjs';
-import { drive, orders, scenarios } from './rows.mjs';
+import { drive, orders, scenarios, wakeRows, replayWake } from './rows.mjs';
 import { discoveryRows, replayDiscovery } from './discovery.mjs';
 import { noEarlyBase, registrationRows, replayRegistration } from './registration.mjs';
 import { mutants } from './mutants.mjs';
 import { scrubEnv } from '../../../test/scratch.mjs';
 
 const root = path.resolve(import.meta.dirname,'../../..'), here = path.relative(root,import.meta.dirname);
-const SYNC = '7dd9cd0', FLOOR = 27, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs'];
+const SYNC = '1753716', FLOOR = 28, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs'];
 const git = spawnSync('git',['--version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mg-hook-atomicity-')), started = Date.now();
 Error.stackTraceLimit = 40;
@@ -58,6 +58,7 @@ function engine(id, edits = [], target = 'mutagate.mjs') {
 async function replayMutant(entry, name, cut) {
   const registration = registrationRows.find(row=>row.name === name);
   try {
+    if (wakeRows.includes(name)) { await replayWake(await import(entry),tmp,name); return {failures:[]}; }
     if (registration) { await replayRegistration(await import(entry),tmp,registration); return {failures:[]}; }
     if (discoveryRows.includes(name)) return {...await replayDiscovery(entry,tmp,name,cut), failures:[]};
     return await drive(await import(entry),tmp,name,orders(name)[0],cut);
@@ -70,7 +71,7 @@ async function replayMutant(entry, name, cut) {
 async function main() {
   const args=process.argv.slice(2), pos=args.indexOf('--only');
   const selected=pos < 0 ? null : args.splice(pos,2)[1]?.split(',');
-  if (pos>=0 && (!selected || selected.some(n=>![...scenarios,...discoveryRows,...registrationRows.map(row=>row.name),'b3-real-busy'].includes(n))) ||
+  if (pos>=0 && (!selected || selected.some(n=>![...scenarios,...wakeRows,...discoveryRows,...registrationRows.map(row=>row.name),'b3-real-busy'].includes(n))) ||
       args.length>1 || args.some(a=>!['--mutants','--anchors'].includes(a))) throw Error('expected [--mutants|--anchors] [--only scenario,...]');
   failed+=report(root,[path.join(here,'SKILL.md')],FLOOR);
   if (args.includes('--anchors')) {
@@ -136,6 +137,10 @@ async function main() {
     }
     console.log(name,order.slice(0,2).join(','),cuts.length,'rows,',pass,'pass,',bad,'FAIL,',[...gaps].map(([gap,n])=>'KNOWN GAP '+gap+'='+n).join(', ')+',',scope,'SCOPE');
     failed+=bad;
+  }
+  for (const name of wakeRows.filter(wants)) {
+    try { console.log(name,await replayWake(m,tmp,name)); }
+    catch (e) { failed++; console.error('FAIL',name,e); }
   }
   for (const name of discoveryRows.filter(wants)) {
     if (!git) { console.log(name,'SKIPPED: git unavailable'); skipped++; continue; }
