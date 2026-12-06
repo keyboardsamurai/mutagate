@@ -952,7 +952,7 @@ test('D2 cost: the hook runs git only for a Rust file with inline tests that is 
   const PATH = process.env.PATH;
   process.env.PATH = bin + path.delimiter + PATH;
   t.after(() => { process.env.PATH = PATH; });
-  const diffs = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n') : []).filter(l => /^diff |--error-unmatch/.test(l)).length;
+  const diffs = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n') : []).filter(l => /^(--no-optional-locks )?diff |--error-unmatch/.test(l)).length;
   const off = rustRepo(t, {}, true);
   off.put('src/lib.rs', LIB);
   off.put('tests/zzz.rs', '#[test]\nfn t() {}\n');

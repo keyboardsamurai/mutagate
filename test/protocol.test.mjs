@@ -67,7 +67,7 @@ for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])test(executable+' C
 });
 test('every result-affecting helper is hashed into fingerprint',()=>{
  const list=JSON.parse(fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').match(/const helpers = (\[[^\]]*\])/)[1].replaceAll("'",'"'));
- for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')&&!['install.cjs','doctor.cjs','prune.cjs','copilot.cjs','harness.cjs','mutagate-hook.cjs'].includes(f)))assert.ok(list.includes(f),f);
+ for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')&&!['install.cjs','doctor.cjs','prune.cjs','copilot.cjs','harness.cjs','base.cjs','mutagate-hook.cjs'].includes(f)))assert.ok(list.includes(f),f);
 });
 test('size limits and Kotlin labeled-corpus precision',()=>{
  assert.ok(fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').split('\n').length<1400);
@@ -98,10 +98,15 @@ test('only the Target lifecycle section writes the session state and reads its l
  assert.ok(skip.every(([i,j])=>i>=0&&j>i),'both markers in order, state and updateState');
  // A line scan: the fields no query gives in any form (dot, bracket, destructuring), the state only as .targets or .warnings (no alias), the
  // fields of situation and sessionFacts only from them, no bracket access and no destructuring of the state or of a record of it.
+ const foundField=/(?<!\.)\.\s*found\b|\[\s*(['"`])found\1\s*\]|(?:\{|,)\s*found\s*(?::\s*\w+)?\s*(?:[,=][^{};]*)?\}\s*(?:=|\)\s*(?:=>|\{)|of\b)/;
+ const workerOption='const key = args.key, marked = args.found;',worker=src.findIndex(l=>l.trim()==="if (cmd === 'worker') {"),workerEnd=src.indexOf('    }',worker);
+ assert.ok(worker>=0&&workerEnd>worker);
+ assert.equal(src.slice(a,b).join('\n').match(/\bupdateState\(/g)?.length,12,'lifecycle transactions');
  const rules=[/\bupdateState\(/,/\b(generation|resultGeneration|pendingBlocked|errorBlocked|reported|configWarned|rerun_[r]equested)\b|\.fingerprint\b/,/\bstate\((?!c\)\.(targets|warnings)\b)/,/(?<!\bv|\.)\.(lastRunMs|blocks|changedAt)\b/,/(?<!sessionFacts\(c\))\.(edited|editedAt|choices)\b/,/\bs\.(targets|choices|edited|config|events|notified)\b/,
-  /\[\s*(['"`])(lastRunMs|blocks|changedAt|edited|editedAt|choices|fingerprint)\1\s*\]/,/\}\s*(=\s*|\]?\s*\bof\b.*)\bstate\(|\bstate\(\w*\)\.targets\)\.\w+\(\s*\(\s*(\{|\[[^\]]*\{)/],flag=l=>rules.filter(r=>r.test(l)),bad=[];
- for(const l of ['const {pendingBlocked} = state(c).targets[key]','t["generation"]','const s = state(c);'])assert.ok(flag(l).length,`the scan misses ${l}`);
- src.forEach((l,i)=>{if(skip.some(([x,y])=>i>=x&&i<=y)||/^\s*\/\//.test(l))return;for(const r of flag(l))bad.push(`${i+1}: ${r}: ${l.trim().slice(0,100)}`);});
+  /\[\s*(['"`])(lastRunMs|blocks|changedAt|edited|editedAt|choices|fingerprint)\1\s*\]/,/\}\s*(=\s*|\]?\s*\bof\b.*)\bstate\(|\bstate\(\w*\)\.targets\)\.\w+\(\s*\(\s*(\{|\[[^\]]*\{)/],flag=(l,inWorker=false)=>[...rules,foundField].filter(r=>r.test(inWorker&&l.trim()===workerOption?l.replace('args.found','true'):l)),bad=[];
+ assert.deepEqual(flag(workerOption,true),[]);assert.ok(flag(workerOption).length);
+ for(const l of ['const {pendingBlocked} = state(c).targets[key]','t["generation"]','const s = state(c);','t.found',"t['found']",'const {found: mark}=t','args.found = true'])assert.ok(flag(l).length,`the scan misses ${l}`);
+ src.forEach((l,i)=>{if(skip.some(([x,y])=>i>=x&&i<=y)||/^\s*\/\//.test(l))return;for(const r of flag(l,i>worker&&i<workerEnd))bad.push(`${i+1}: ${r}: ${l.trim().slice(0,100)}`);});
  assert.deepEqual(bad,[]);
  // The helpers: only copilot.cjs calls state or updateState (its 3 writes: the outbox and stopStreak), so no other helper reaches a session field;
  // none reads a lifecycle field of a record. t.choices in runners.cjs, the Runner input of execute, is the one .choices a helper may read.
@@ -109,6 +114,8 @@ test('only the Target lifecycle section writes the session state and reads its l
  for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')&&f!=='mutagate-hook.cjs')){// the generated runtime is mutagate.mjs, scanned above
   const code=fs.readFileSync(path.join(root,'scripts',f),'utf8').split('\n').filter(l=>!/^\s*\/\//.test(l)),n=re=>code.join('\n').match(re)?.length??0;
   assert.equal(n(f==='copilot.cjs'?/\bupdateState\(/g:/\bupdateState\b/g),f==='copilot.cjs'?3:0,f);if(f!=='copilot.cjs')assert.equal(n(/\bstate\(/g),0,f);
-  assert.deepEqual(code.filter(l=>own.test(l)),[],f);
+  // doctor destructures its harness install list. Keep the exception on that exact parameter.
+  const installList=l=>f==='doctor.cjs'&&l==='function copilotChecks(c, { inst, cp, found, detected, cli }) {';
+  assert.deepEqual(code.filter(l=>own.test(l)||foundField.test(l)&&!installList(l)),[],f);
  }
 });

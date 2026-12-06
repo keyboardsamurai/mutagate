@@ -14,7 +14,9 @@ const digestCache = new Map();
 const digest = value => crypto.createHash('sha1').update(value).digest('hex');
 const inside = (root, file) => file === root || file.startsWith(root + path.sep);
 // A file or directory mutagate cannot read counts as empty: '' here, no entries in dirEntries, a fixed digest in fileDigest.
-const read = file => { try { return fs.readFileSync(file, 'utf8'); } catch (e) { if (unreadable.has(e.code)) return ''; throw e; } };
+// Also '' for a file that is no regular file: a read of a FIFO or a device does not end (O_NONBLOCK: the open of a FIFO does not wait for a writer).
+const read = file => { let fd; try { fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0)); return fs.fstatSync(fd).isFile() ? fs.readFileSync(fd, 'utf8') : ''; }
+  catch (e) { if (unreadable.has(e.code)) return ''; throw e; } finally { if (fd !== undefined) fs.closeSync(fd); } };
 
 // The stat values that change when a file changes; fileDigest and the loadResult memo compare them.
 const statKey = file => { const s = fs.statSync(file, { bigint: true }); return `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`; };

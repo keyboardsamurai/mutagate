@@ -185,6 +185,7 @@ agent edits production file
 
 agent tries to stop / complete task / subagent finishes
   -> mutagate hook Stop | SubagentStop | TaskCompleted
+  -> root Stop and check only: register the test files changed since the session base that no hook saw (ADR-0029)
   -> gate: for each target touched this session: fresh score above threshold? allow.
      stale or missing? run now within budget. below threshold? block with survivors.
      round cap reached? allow + system warning.
@@ -415,7 +416,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-5.1 | The gate evaluates every target in `state.targets` that has at least one test file written or edited in this session. Targets touched only on the production side without a test write are not gated (they are invalidated, and a later test write picks them up). | P0 |
+| FR-5.1 | The gate evaluates every target in `state.targets` that has at least one test file written or edited in this session. In a Git repo, the root Stop and `check` first register the test files changed since the session base (ADR-0029: SessionStart records it) that no hook saw, for example a test written by a shell command; at most 20 per call. Targets touched only on the production side without a test write are not gated (they are invalidated, and a later test write picks them up). | P0 |
 | FR-5.2 | Per target decision: `pass` (fresh result, score at or above threshold, or all survivors waived) allows. `below` blocks with the report. `stale` or `unscored` with no run in flight: run synchronously if remaining `gateBudgetSec` (default 120) allows, else block once with "results pending, run `mutagate check --wait 120`", then on the next gate allow with a system warning. In flight: wait up to `gateWaitSec` (default 60) polling the lock, then decide. `error` allows with a system warning naming the error. | P0 |
 | FR-5.3 | Round cap: each target may block at most `maxRounds` (default 2) times per session for a score below the threshold; the one-time pending and agent-caused error blocks use no round (ADR-0002, ADR-0004). On the cap, allow and emit `systemMessage`. `stop_hook_active: true` alone does not force allow, the count does. Under Copilot, allow-time messages are `{"type":"progress"}` lines that the model does not see, and the gate also allows after 8 blocks in a row (ADR-0018). | P0 |
 | FR-5.4 | `SubagentStop` uses the subagent's own session scope when the payload carries `agent_id`, otherwise the parent. | P1 |
@@ -551,7 +552,7 @@ Pi has no permission system, so waiver protection is a hard block in `tool_call`
 | ID | Requirement |
 |---|---|
 | NFR-1 | Runtime: Node 22 LTS or later. Also runs under Bun (OpenCode) for the adapter path. No `package.json` dependencies. No build step. No Python for the core. |
-| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 300 KB excluding `test/`. The package ships the engine once, as `mutagate-hook.cjs`, without its source `mutagate.mjs` (#58: 266.7 KB, from 348.6 KB). The limit was 350 KB from 2026-11-10 until then. |
+| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 320 KB excluding `test/` (300 KB until the 1.0 fixes). The package ships the engine once, as `mutagate-hook.cjs`, without its source `mutagate.mjs` (#58: 266.7 KB, from 348.6 KB). The limit was 350 KB from 2026-11-10 until then. |
 | NFR-3 | Portability: macOS, Linux, Windows (Git Bash and PowerShell shims). CI runs Ubuntu and macOS, Windows smoke only. |
 | NFR-4 | Performance: sync hook paths under 80 ms p95. Scoped pitest on the Java fixture under 90 s cold, under 30 s warm (compile cache) on a GitHub-hosted 4-core runner. Report generation under 50 ms. |
 | NFR-5 | Security: the CLI never executes strings taken from tool payloads. File paths from payloads are resolved and must stay inside the repo root or they are ignored. Jar downloads are pinned by SHA-256 and fetched only from `https://repo1.maven.org/maven2`. No other network access. `MUTAGATE_OFFLINE=1` disables downloads. Hook stdout never includes secrets or environment dumps. |

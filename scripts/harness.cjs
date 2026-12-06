@@ -2,7 +2,7 @@
 // Harness profiles (ADR-0022): `pick` names the profile of a call; `base` is Claude-shaped, the others change only what differs. `write` encodes a
 // handleHook intent as {code, stdout, stderr}, no side effects. Loaded by context(). Not hashed into fingerprint: it shapes output and delivery, not results.
 const os = require('node:os'), path = require('node:path');
-module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, deliverReport }) => {
+module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, deliverReport }) => {
   let own;
   const none = { code: 0, stdout: '', stderr: '' }, json = o => ({ code: 0, stdout: JSON.stringify(o) + '\n', stderr: '' });
   // The Copilot root agent shell: a session command, COPILOT_AGENT_SESSION_ID and no hook session id, whatever its CLAUDE_* env (ADR-0020).
@@ -29,7 +29,7 @@ module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, sch
     rerun() {}, // after a sync PostToolUse; else the async --mutate hook reruns
     // A --mutate run: the report to send now, or null. Redeliver changed results; a pass resets delivery.
     survivor: async (c, key, r, text) => await deliverReport(c, key, text) && text || null, // a pass has no text: it clears the delivered report
-    async stop(c) { const g = await gate(c, { hook: true }); return g.block ? { block: g.reason } : g.reason ? { warn: g.reason } : {}; },
+    async stop(c, p, event) { const g = await (event === 'Stop' ? rootGate : gate)(c, { hook: true }); return g.block ? { block: g.reason } : g.reason ? { warn: g.reason } : {}; },
     write(i, event) {
       const specific = x => json({ hookSpecificOutput: { hookEventName: event, ...x } }), text = i.context ?? i.survivors;
       if (i.block) return { code: 2, stdout: JSON.stringify({ decision: 'block', reason: i.block }) + '\n', stderr: i.block + '\n' };

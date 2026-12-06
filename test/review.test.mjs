@@ -219,7 +219,12 @@ test('a Go selection reads each workspace file once', t => {
   for (const mod of mods) put(mod+'/go.mod','module '+mod);
   put('m0/x.go',''); put('go.work','use (\n'+mods.map(mod => ' ./'+mod).join('\n')+'\n)\n');
   let reads = 0;
-  t.mock.method(fs,'readFileSync',function(file,...args) { if (file === work) reads++; return read.call(this,file,...args); });
+  const {dev,ino} = fs.statSync(work,{bigint:true});
+  t.mock.method(fs,'readFileSync',function(file,...args) {
+    const stat = typeof file === 'number' && fs.fstatSync(file,{bigint:true});
+    if (file === work || stat && stat.dev === dev && stat.ino === ino) reads++;
+    return read.call(this,file,...args);
+  });
   assert.ok(inputFiles(c,{ language:'go', file:'m0/x.go' }).includes('m3/go.mod'));
   assert.equal(reads,1);
 });

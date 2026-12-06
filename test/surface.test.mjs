@@ -50,7 +50,7 @@ const USAGE={ // command: its `--help` line
  version:'mutagate: version',
 };
 const INTERNAL=['help','hook','worker','prune'],FLAGS=['agent','apply','help','json','reason','repo','scope','sync','target','version','wait'],
- INTERNAL_FLAGS=['harness','installed','key','mutate','record','timeout'],BOOLEAN=['apply','json','mutate','record','sync','version']; // BOOLEAN: never takes the next word
+ INTERNAL_FLAGS=['found','harness','installed','key','mutate','record','timeout'],BOOLEAN=['apply','found','json','mutate','record','sync','version']; // BOOLEAN: never takes the next word
 // args → exit code of the CLI in an empty repo with no session targets
 const EXITS=[[['version'],0],[['help'],0],[[],0],[['run','-h'],0],[['nosuch'],2],[['run'],2],[['waive'],2],[['check','--wait','-1'],2],[['install','--agent','auto'],2],[['install','--agent','nosuch'],2],[['uninstall','--agent','claude','--scope','x'],2],[['check'],1],[['status'],0],[['detect'],0],[['doctor'],3]];
 // args → exit code of run in that repo with test_probe.py, a Python test with no production file: a disabled language 0, no single Target 1

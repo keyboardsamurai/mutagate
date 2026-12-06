@@ -41,9 +41,9 @@ npm run test:performance                          # hook p95 <= 80 ms; 15k-file 
 npm run test:installer
 npm run generate:runtime                          # regenerate scripts/mutagate-hook.cjs
 npm run generate:hooks                            # regenerate scripts/hooks.json
-node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 300 KB)
+node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 320 KB)
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
-node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0031), gate, --mutate handler, or Copilot agentStop, queue or drain; `--anchors` checks only the anchors
+node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0031), gate, rootGate, discover, base.cjs, --mutate handler, or Copilot agentStop, queue or drain; `--anchors` checks only the anchors
 node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState; `--anchors` checks only the anchors
 node .claude/skills/verify-run-history/check.mjs  # compare cached and clean runs after runner history or build reuse changes (--full, --mutants, --anchors)
 node .claude/skills/verify-hook-atomicity/check.mjs # cut write and Stop hooks at each state write after changes to PostToolUse, gate, Target transitions or the Copilot outbox (--only, --mutants, --anchors)
@@ -94,16 +94,13 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     and `run --sync`.
   - `gate` implements the gate (options `wait`, `hook`, `budget`, `streak`,
     `schedulePending`, `blocksOnly`; ADR-0002, ADR-0003, ADR-0005, ADR-0018).
+    `rootGate` runs `discover` at root Stop, `agentStop` and `check`. `sessionFacts` gives known tests and warning order.
     `doctor` assembles the checks, and `doctor.cjs` renders them.
   - State: `cacheRoot`, `atomic`, `cacheJson`, `lock`, `abandoned`,
     `updateState` (compute `fingerprint` before it), `schedule` and
     `schedulePrune` (ADR-0023, ADR-0024). `handleHook` with `--mutate` is the
     async rerun branch (ADR-0005, ADR-0019).
-- Hook path: on POSIX the harness runs the `scripts/hook` wrapper, which picks
-  Node and runs `mutagate-hook.cjs hook <Event>` with the JSON payload on stdin;
-  on Windows the command is the absolute Node and runtime (ADR-0013). The CLI
-  wrappers `scripts/mutagate` and `mutagate.cmd` run it too; the package has no
-  `mutagate.mjs`. `fingerprint` and detached spawns use `ENGINE`, the file
+- POSIX `scripts/hook` selects Node for `mutagate-hook.cjs hook <Event>` (JSON on stdin). Windows uses absolute paths (ADR-0013). CLI wrappers `scripts/mutagate` and `mutagate.cmd` share this runtime. `fingerprint` and detached spawns use `ENGINE`, the file
   that runs (ADR-0027). `install`
   stamps `--installed <VERSION>:<scope>` into the SessionStart command and
   `__MUTAGATE_INSTALLED__` into the adapters (payload `installed`);
@@ -129,9 +126,8 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   installable harnesses, `TOOLS` the write tools and `SESSION_CMDS` the commands
   that use the Git top of cwd in the Copilot root agent shell.
 - Harness profiles (ADR-0022): `context` sets `c.profile` and `c.harness` (the
-  harness name in traces). `harness.cjs` holds `pick`, `shell`, `base` and every
-  profile except Copilot; `copilot.cjs` exports the Copilot `profile`. Method
-  and field names: the ADR.
+  harness name in traces); `copilot.cjs` exports the Copilot `profile`,
+  `harness.cjs` the others. Method and field names: the ADR.
 - `mutagate.mjs` loads its CommonJS helpers lazily through `runtimeRequire` to
   keep hook latency low. Per helper: its scope, symbols, ADR.
   `languages.cjs`, loaded on every call (no I/O, no `require` at load): one
@@ -159,7 +155,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   `--harness copilot` hook calls, session commands in the Copilot root agent
   shell, an inherited SessionStart without a native hook file, `doctor` and
   `install`. `prune.cjs`: the cache prune that the internal `prune` command runs
-  (ADR-0024). `install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs` and
+  (ADR-0024). `base.cjs` records the Session base at SessionStart and lists changed files (`record`, `changed`, ADR-0029). `install.cjs`, `doctor.cjs`, `prune.cjs`, `base.cjs`, `copilot.cjs` and
   `harness.cjs` are not hashed into `fingerprint`; every other helper affects
   results and is in its list.
 - `references/` ships with the skill: `jars.json` (SHA-256-pinned PIT jars),
@@ -175,7 +171,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   swap, a temp cache root linked to the real `jars/` and `tools/`, one CLI call, and `scrubEnv`, which removes the inherited harness,
   `MUTAGATE_*` and token vars. `test/installer.mjs` and the eval `agentEnv` use
   `scrubEnv` too; `test/corpus/generate.mjs` uses `copyRepo`.
-- `test/eval/` is the live eval suite, not part of the skill package. Spec:
+- `test/eval/` is the live eval suite. Spec:
   `docs/eval_suite_spec.md` (Implementation Decisions, Run lifecycle); the run
   dir is the seam between drivers, checker and tests. `run.mjs` (`parseArgs`,
   `planSweep`, `aggregate` are pure exports), `harnesses.mjs` (one driver per
@@ -195,7 +191,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   code (`cache-jars.mjs`) and tests can `require` it.
 - Every `scripts/*.cjs` that affects results is in the `fingerprint` helper list
   (`helpers`; the engine itself is `ENGINE`, the file that runs);
-  helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`) are listed as exceptions in
+  helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`, `base.cjs`) are listed as exceptions in
   `test/protocol.test.mjs`.
 - The stable surface (ADR-0028) is pinned in literal lists in `test/surface.test.mjs`:
   config keys and defaults, commands and flags, exit codes, the result schema and
@@ -211,7 +207,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
 - The `## Architecture` section of this file stays under 1,100 words
   (`test/protocol.test.mjs`): a code map with ADR pointers, no ADR text.
 - The packaged skill (`SKILL.md`, `README.md`, `LICENSE`, `scripts/` without
-  `mutagate.mjs`, `references/`) must stay under 300 KB.
+  `mutagate.mjs`, `references/`) must stay under 320 KB.
 - Every ✅ in the README harness × language matrix needs passing `natural`
   and `forced` records in `test/evidence/live/` (`test/eval.test.mjs`).
 - Hooks fail open: exceptions and malformed payloads exit 0. Hook exit 2 is only

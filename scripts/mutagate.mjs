@@ -55,7 +55,7 @@ export function parseArgs(args) {
     if (!a.startsWith('--')) out._.push(a);
     else {
       const [k, v] = a.slice(2).split(/=(.*)/s);
-      out[k] = v ?? (args[i + 1] && !args[i + 1].startsWith('--') && !['sync', 'json', 'apply', 'mutate', 'record', 'version'].includes(k) ? args[++i] : true);
+      out[k] = v ?? (args[i + 1] && !args[i + 1].startsWith('--') && !['sync', 'json', 'apply', 'mutate', 'record', 'version', 'found'].includes(k) ? args[++i] : true);
     }
   }
   return out;
@@ -219,14 +219,14 @@ export function moduleRoot(repo, file) {
   }
   return repo;
 }
-export function resolveTargets(c, test, explicit) {
+export function resolveTargets(c, test, explicit, all) { // all: the Repo file list, when the caller has it
   const abs = safePath(c.repo, test);
   if (!abs || !fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) throw usageError('test file is missing, not a file or outside repository');
   test = slash(path.relative(c.repo, abs));
   if (!language(test)) throw usageError(`${test} has no supported language; mutagate supports ${Object.keys(languages.PROFILES).join(', ')}`);
   const src = read(abs); // a file with inline tests (profile hook inline) is its own test
   if (!isTestFile(c, test, src) || languages.matches(test, 'support')) throw usageError(`${test} is not a test file; run it on the test, and name the production target with --target`);
-  const chosen = explicit || sessionFacts(c).choices[test], opts = { test, files: files(c.repo, c.config), config: c.config,
+  const chosen = explicit || sessionFacts(c).choices[test], opts = { test, files: all ?? files(c.repo, c.config), config: c.config,
     read: f => f === test ? src : readOrEmpty(path.join(c.repo, f)), module: slash(path.relative(c.repo, moduleRoot(c.repo, test))), exclude: languages.profile(test).inTestProject?.(c.repo) }, r = languages.resolve({ ...opts, chosen });
   if (r.unmatched) throw usageError(`no production file matches --target ${chosen}; use a repo-relative path or one of the listed candidates`);
   if (r.candidates) return { test, ambiguous: true, candidates: r.candidates,
@@ -260,7 +260,7 @@ export function buildRunning(c) {
   return ps.split('\n').some(l => [c.repo + '/', c.repo + ' '].some(p => (l + ' ').includes(p)) && /plexus\.classworlds\.launcher\.Launcher|gradle-wrapper\.jar/.test(l));
 }
 // Drop unresolved warnings for deleted tests.
-const liveWarnings = c => state(c).warnings.filter(w => { const f = w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1]; return !f || exists(path.join(c.repo, f)); });
+const unresolved = w => w.match(/^mutagate: target unresolved for (.+?)\. Candidates:/)?.[1], liveWarnings = c => state(c).warnings.filter(w => { const f = unresolved(w); return !f || exists(path.join(c.repo, f)); });
 // Edited files without targets: hints, not obligations.
 // A file with only test code (src/foo_test.rs), or that a Target has as its test, is no production file without a test.
 const untargeted = c => { const targets = Object.values(state(c).targets), l = sessionFacts(c).edited.filter(f => !languages.matches(f, 'config') && !languages.profile(f)?.inTestProject?.(c.repo)(f) && !targets.some(t => t.file === f || t.tests.includes(f)) && exists(path.join(c.repo, f)) &&
@@ -285,6 +285,50 @@ export function status(c, json) {
 }
 // prune.cjs removes a data dir whose marked repo path is gone.
 const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)) atomic(f, c.repo); };
+// The Session base (ADR-0029, base.cjs). carries: a file that can carry tests; the language first, as the globs of 15k files cost 90 ms. sessionRef: R, else 'HEAD' (no base, an error).
+// baseOff: the marker of a Git call of the base with no answer in 3 s; the session then has no base, so a hung Git costs it once (baseError).
+const baseFile = c => path.join(c.data, 'base', c.session + '.json'), baseOff = c => path.join(c.data, 'base', c.session + '.off'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
+const baseError = (c, e) => { trace(c, 'base', { decision: 'error', error: clean(e.message) }); if (e.code === 'ETIMEDOUT') try { atomic(baseOff(c), e.message); } catch {} };
+const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = !exists(baseOff(c)) && b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { baseError(c, e); return 'HEAD'; } };
+// Writes the base once and gives {base, created}; null outside Git, after a marker, and on an error, which is traced (fails open).
+function sessionBase(c) {
+  if (exists(baseOff(c))) return null;
+  try { const r = runtimeRequire('./base.cjs').record(c.repo, baseFile(c), carries(c)); if (r?.created) markRepo(c); return r; } catch (e) { baseError(c, e); return null; }
+}
+// The root Stop and check register each test changed in the session that no hook saw, as a PostToolUse write does (ADR-0029 D4 to D6),
+// at most 20 a call. With no base yet, the call records it and registers nothing. Gives the hint lines for the gate output; fails open.
+const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toLowerCase() : f;
+async function discover(c) {
+  const r = sessionBase(c), out = [];
+  if (!r || r.created) { if (r) trace(c, 'base', { decision: 'recorded' }); return out; }
+  try {
+    // all: the Repo file list, once for the look-up and each Registration in it; a file that it drops (exclude, node_modules, a hidden dir) does not count.
+    // real: the path that register stores (a symlink: its target), null outside the repo. A test with the unresolved hint is tried again, after the others,
+    // first the one whose hint is oldest (register moves a hint to the end), so that over 20 each one gets its turn.
+    const { ref, files: changed, unsure } = runtimeRequire('./base.cjs').changed(c.repo, r.base, carries(c)), { known, warned } = sessionFacts(c, true), on = f => c.config.languages.includes(language(f)),
+      real = f => { const a = safePath(c.repo, f); return a && slash(path.relative(c.repo, a)); }, ok = f => on(f) && (isTest(f, c.config) ? !languages.matches(f, 'support') : !!languages.profile(f).inline);
+    let all, set; const inList = f => (set ??= new Set(all = files(c.repo, c.config))).has(f);
+    const cand = [...new Set(changed.filter(ok).map(real))].filter(f => f && !known.has(fold(f)) && ok(f) && isTestFile(c, f) && inList(f)),
+      pre = manyHunks(c, cand.filter(f => !isTest(f, c.config)), ref), // one git diff for the files with inline tests, not one each
+      found = cand.filter(f => isTest(f, c.config) || ownWrite(c, f, ref, pre.get(f))).sort((a, b) => (warned.get(a) ?? -1) - (warned.get(b) ?? -1)),
+      doubt = unsure.filter(f => on(f) && carries(c)(f) && inList(f));
+    if (doubt.length) trace(c, 'base', { decision: 'unsure', file: doubt.slice(0, 20), count: doubt.length }); // dirty at the base, not kept (scope): no Registration
+    for (const f of found.slice(0, 20)) try { const x = await register(c, f, undefined, all, true); trace(c, 'base', { decision: x.ambiguous ? 'unresolved' : 'registered', file: f }); if (x.ambiguous) out.push(x.message); }
+    catch (e) { trace(c, 'base', { decision: 'error', file: f, error: clean(e.message) }); }
+    const rest = found.slice(20).filter(f => !warned.has(f)); // a test with the hint has its line
+    if (rest.length) out.push(`mutagate: ${rest.length} more test files changed in this session have no Registration yet: ${rest.slice(0, 8).join(', ')}${rest.length > 8 ? ', ...' : ''}. The next Stop or check registers them, or run ${cliName(c)} run <test>.`);
+  } catch (e) { baseError(c, e); }
+  return out;
+}
+// The gate of the root Stop, the Copilot agentStop and check: discover first; a hook gate gets its budget less the look-up (ADR-0029 D7) and
+// starts a worker for a pending Target that discover registered (found), as no --mutate handler runs it, and the worker stops when a hooked write clears the mark;
+// the Copilot agentStop for each one. The gate output
+// gets each hint line of discover that it does not have (the cap; an unresolved test at the no-targets exit of check).
+export async function rootGate(c, o = {}) {
+  const start = Date.now(), more = await discover(c), g = await gate(c, o.hook ? { ...o, schedulePending: o.schedulePending || 'found', budget: (o.budget ?? c.config.gateBudgetSec) - (Date.now() - start) / 1000 } : o),
+    add = text => [text, ...more.filter(l => !text.includes(l))].filter(Boolean);
+  return more.length ? { ...g, reason: joinReports(add(g.reason), 1800), report: add(g.report).join('\n'), warnings: [...g.warnings, ...more.filter(l => !g.warnings.includes(l))] } : g;
+}
 // Own Registration (ADR-0026 D1, D2): the rules for a file with inline tests, each written once here; resolveTargets, register, untargeted,
 // runTarget and PostToolUse call them. ownStays, unregisterSelf and elsewhere, the D2 rules over stored Targets, are in the Target lifecycle section. inlineOf: the answer of the profile hook inline for a repo file ({ ranges, own, only, modules }),
 // null when its profile has no hook (then no read); text: the file text when the caller has it.
@@ -297,19 +341,30 @@ const onlyTestCode = (c, f) => !!inlineOf(c, f)?.only;
 const testsGone = (c, f) => !isTest(f, c.config) && inlineOf(c, f)?.own === false;
 // D2: a written path that can carry its own tests: no test-glob path, its language in config.languages, a profile with the hook inline.
 const canOwn = (c, f) => !isTest(f, c.config) && c.config.languages.includes(language(f)) && !!languages.profile(f).inline;
-const diffHead = (c, file) => spawnSync('git', ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', 'HEAD', '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
+const diffHead = (c, file, ref = 'HEAD') => spawnSync('git', ['--no-optional-locks', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', ref, '--unified=0', '--', file], { cwd: c.repo, encoding: 'utf8', timeout: 2000 }); // plain, unfused hunks, also with diff.external, color.ui=always or diff.interHunkContext
 // [start, count] of each hunk of a --unified=0 diff, on the new side; count 0: lines were removed after line start (0: at the top).
 const hunks = diff => [...diff.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].map(m => [Number(m[1]), Number(m[2] ?? 1)]);
+// The look-up at Stop (ADR-0029 D6): the hunks of many files in one git diff, as a Map of file to hunks; null (counts as changed) for an untracked
+// file. A file that the diff does not name as expected (a quoted path) is not in it, nor is any file when the diff fails: testsChanged runs its diff.
+const manyHunks = (c, files, ref, m = new Map()) => { const git = a => spawnSync('git', a, { cwd: c.repo, encoding: 'utf8', timeout: 2000, maxBuffer: 2 ** 28 });
+  if (!files.length) return m;
+  const d = git(['--no-optional-locks', '-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', '--inter-hunk-context=0', '--no-renames', '--relative', '--src-prefix=a/', '--dst-prefix=b/', ref, '--unified=0', '--', ...files]);
+  if (d.status !== 0) return m;
+  const by = new Map(files.map(f => [`diff --git a/${f} b/${f}`, f]));
+  for (const part of d.stdout.split(/^(?=diff --git )/m)) { const f = by.get(part.slice(0, part.indexOf('\n'))); if (f) m.set(f, hunks(part)); }
+  const rest = files.filter(f => !m.has(f)), tracked = rest.length ? git(['ls-files', '-z', '--', ...rest]) : null, known = new Set(tracked?.stdout?.split('\0'));
+  if (tracked?.status === 0) for (const f of rest) if (!known.has(f)) m.set(f, null);
+  return m; };
 // True when a write changed the test code (line ranges of the profile hook inline) of a file that is not yet a Target: a hunk
-// against HEAD meets a range, or removed lines between two of its lines. An untracked file, no commit or no Git count as changed.
-// ponytail: against HEAD (as in_diff): a commit in the session hides a change, a test change made before the session counts (#30).
-const testsChanged = (c, file, ranges) => { const d = diffHead(c, file), h = d.status === 0 ? hunks(d.stdout) : null;
+// against ref meets a range, or removed lines between two of its lines. An untracked file, no commit or no Git count as changed.
+// ref: R of the Session base (ADR-0029 D8), else HEAD; h: the hunks of manyHunks, null for an untracked file. ponytail: a test change made before the session counts (#30).
+const testsChanged = (c, file, ranges, ref = sessionRef(c), h = (d => d.status === 0 ? hunks(d.stdout) : null)(diffHead(c, file, ref))) => {
   if (!h) return true;
   if (!h.length) return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: c.repo, stdio: 'ignore', timeout: 2000 }).status !== 0; // untracked: the diff is empty
   return h.some(([start, count]) => ranges.some(([a, b]) => count ? start <= b && start + count - 1 >= a : a <= start && start < b)); };
 // D2: a write made a file that is not yet a Target its own test: it has tests of its own (a bare mod x; or use under #[cfg(test)] is none)
 // and the write changed its test code. A missing file reads as '' and has none.
-const ownWrite = (c, f) => { const x = inlineOf(c, f); return !!x?.own && testsChanged(c, f, x.ranges); };
+const ownWrite = (c, f, ref, h) => { const x = inlineOf(c, f); return !!x?.own && testsChanged(c, f, x.ranges, ref, h); };
 // D1, D2: a file with tests of its own whose choice (explicit or stored) names another Target is also its own Target, when it is its own
 // Target with no choice (languages.ownTarget). resolveTargets gives these own Targets apart (own); register keeps the ones that stay (ownStays).
 const alsoOwn = (c, test, src, chosen, targets) => !!chosen && !targets.some(t => t.file === test) && languages.ownTarget(test, () => src, c.config.testGlobs);
@@ -325,7 +380,7 @@ const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], e
 // changedAt: time of the last bump; blocks: claimBlock; pendingBlocked, errorBlocked: one-time blocks (claimBlock);
 // resultGeneration, fingerprint, lastRunMs: publish (resultGeneration null and lastRunMs also invalidate); reported: deliver.
 export const newTarget = r => ({ target: r.target, file: r.file, language: r.language, module: r.module, tests: r.tests, testNames: r.testNames, secondary: r.secondary,
-  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined });
+  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
 // The one generation bump: the Target is Stale until a run of the new generation publishes.
 const bump = t => { t.generation = (t.generation || 0) + 1; t.changedAt = Date.now(); };
 const resultFile = (c, key) => path.join(c.data, 'results', c.session, key + '.json');
@@ -347,8 +402,8 @@ const unregisterSelf = (c, r) => {
 // Target with --target (its tests check that Target); else false.
 const elsewhere = (c, t, r) => { if (!(r?.status === 'unscored' && r.no_mutants && !r.error?.startsWith(NO_MUTANTS)) || !t.tests.every(x => x === t.file)) return false;
   const ch = state(c).choices[t.file]; return !!ch && ch !== t.file && ch !== t.target && ch; };
-export async function register(c, test, explicit) {
-  const r = resolveTargets(c, test, explicit);
+export async function register(c, test, explicit, all, found) {
+  const r = resolveTargets(c, test, explicit, all);
   const id = language(test);
   if (!c.config.languages.includes(id)) return { test, targets: [], disabled: true, message: 'mutagate: language disabled by configuration' + (languages.byId(id).optIn ? `; ${id} is opt-in: add "${id}" to languages in .mutagate/config.json` : '') };
   // Keep unresolved warnings per test for the gate.
@@ -370,7 +425,7 @@ export async function register(c, test, explicit) {
       const tests = [...new Set([...(old?.tests || []), ...t.tests])], testNames = [...new Set([...(old?.testNames || []), ...t.testNames])],
         // Same tests keep fresh results; fingerprints cover contents.
         same = old && JSON.stringify([old.tests, old.testNames]) === JSON.stringify([tests, testNames]) && !(rechosen && languages.byId(t.language)?.readsChoice);
-      const rec = s.targets[key] = { ...newTarget(t), ...old, ...t, tests, testNames, secondary: old ? old.secondary && t.secondary : t.secondary, blocks: old?.blocks || 0 };
+      const rec = s.targets[key] = { ...newTarget(t), ...old, ...t, tests, testNames, secondary: old ? old.secondary && t.secondary : t.secondary, blocks: old?.blocks || 0, found: found || undefined };
       if (!same) bump(rec);
     }
   });
@@ -382,6 +437,8 @@ export const noteEdited = (c, files) => files.length ? updateState(c, s => { s.e
 // in paths is Stale (bump). known: the file of each Target to its key.
 export const recordWrite = (c, token, paths) => updateState(c, s => {
   const seen = s.events.includes(token), known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
+  // The write's handler takes over every pending Target. Copilot clears marks in its spawned handler.
+  if (c.args?.mutate || !seen && c.profile?.rerun === harness().base.rerun) for (const t of Object.values(s.targets)) delete t.found;
   if (!seen) { s.events = [...s.events.slice(-99), token]; s.editedAt = Date.now(); for (const t of Object.values(s.targets)) if (paths.includes(t.file)) bump(t); }
   return { seen, known };
 });
@@ -424,7 +481,7 @@ async function publish(c, key, t, result, fp, seen) {
   const after = runtimeRequire('./inputs.cjs').inputFiles(c, t), now = fingerprint(c, t, after), unwritten = stamp(c, after) === seen;
   return updateState(c, s => {
     const latest = s.targets[key];
-    if (!(latest && latest.generation === t.generation && now === fp && unwritten)) return false;
+    if (!(latest && latest.generation === t.generation && now === fp && unwritten && (!c.marked || latest.found))) return false;
     // A reused timestamp must not make an older queued report current again.
     if (s.outbox?.some(e => e.key === key && e.run === result.started_at)) s.outbox = s.outbox.filter(e => e.key !== key);
     atomic(resultFile(c, key), result);
@@ -463,15 +520,20 @@ export function verdict(c, key, t, r = loadResult(c, key, t)) {
 }
 // The situation of Target key (ADR-0031), the one answer for the run policies of the gate, the async hook, the worker and status:
 // null for no Target; else its Target verdict (verdict), open (pending or retry: a run can change it), t (the record), lastRunMs,
-// changedAt and blocks. r: the Result to judge (null: none); undefined: loadResult, with fp when the caller took the Fingerprint once.
+// changedAt, blocks and discovered (the found mark). r: the Result to judge (null: none); undefined: loadResult, with fp when the caller took the Fingerprint once.
 export function situation(c, key, { r, fp } = {}) {
   const t = state(c).targets[key]; if (!t) return null;
   const v = verdict(c, key, t, r !== undefined ? r : loadResult(c, key, t, fp));
-  return { ...v, open: v.kind === 'pending' || v.kind === 'retry', t, lastRunMs: t.lastRunMs, changedAt: t.changedAt, blocks: t.blocks };
+  return { ...v, open: v.kind === 'pending' || v.kind === 'retry', t, lastRunMs: t.lastRunMs, changedAt: t.changedAt, blocks: t.blocks, discovered: !!t.found };
 }
 // The session facts outside one Target: edited (the Edited files), lastEvent and editedAt (the newest write event and its time: the
 // quiet wait of the async hook), choices (the --target choice of each test), config (of the newest Registration: the worker).
-export function sessionFacts(c) { const s = state(c); return { edited: s.edited || [], lastEvent: s.events.at(-1), editedAt: s.editedAt || 0, choices: s.choices, config: s.config }; }
+export function sessionFacts(c, forDiscovery = false) {
+  const s = state(c);
+  if (forDiscovery) return { known: new Set(Object.values(s.targets).flatMap(t => t.tests.map(fold))), warned: new Map(s.warnings.map((w, i) => [unresolved(w), i])) };
+  return { edited: s.edited || [], lastEvent: s.events.at(-1), editedAt: s.editedAt || 0, choices: s.choices, config: s.config };
+}
+const hasFoundMark = (c, key) => !!state(c).targets[key]?.found;
 // once names a one-time block flag (no round used); else a below block, counted in t.blocks up to maxRounds. streak: Copilot blocks in a row (ADR-0018).
 export async function claimBlock(c, key, once, streak) {
   if (c.config.mode !== 'gate') return false;
@@ -584,8 +646,8 @@ export function report(r, cfg = DEFAULTS) {
 // Runners live in runners.cjs, loaded on first use.
 let loaded, copilotLoaded, harnessLoaded;
 export const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
-export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, currentRun, outboxGeneration, deliver, gate, detached, spawn }); // the copilot profile (ADR-0022)
-export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
+export const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, currentRun, outboxGeneration, deliver, rootGate, detached, spawn }); // the copilot profile (ADR-0022)
+export const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
 // One mutation run of the Target record t (ADR-0030): the Runner, classified one time and normalized, or the Result of its failure
@@ -637,8 +699,8 @@ const pendingText = (c, t, needed, s = `mutagate: ${t.target} results pending${n
 
 // input: the stdin text of a Copilot spawned handler (ADR-0019).
 const detached = (run, args, env, input) => { const ch = run(process.execPath, [ENGINE, ...args], { detached: true, stdio: input ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, env: { ...process.env, ...env } }).on('error', () => {}); ch.stdin?.on('error', () => {}).end(input); ch.unref(); }; // a failed spawn emits 'error' later; hooks fail open
-export function schedule(c, key, run = spawn) {
-  detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
+export function schedule(c, key, run = spawn, found) { // found: the worker runs only while the Target has the mark (rootGate)
+  detached(run, ['worker', '--repo', c.repo, '--session', c.sid, '--key', key, ...found ? ['--found'] : []], { MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: c.harness });
 }
 // SessionStart starts the cache prune (prune.cjs) at most once a day; the mtime of repos/.pruned records the last start (a clock jump also restarts it).
 export function schedulePrune(c, run = spawn) {
@@ -649,7 +711,7 @@ export function schedulePrune(c, run = spawn) {
 }
 const reportKey = s => hash(s.replace(/\x1b\[[0-9;]*m/g, '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|\bpid \d+|\d+ ms\b|log: \S+/g, ''));
 // The Copilot agentStop options: budget, its deadline G; streak, its blocks in a row, at 8 the gate allows; schedulePending: a worker for a pending target
-// (ADR-0018); blocksOnly: only a block makes a report the delivered report (ADR-0019).
+// (ADR-0018; 'found': only for one that discover registered); blocksOnly: only a block makes a report the delivered report (ADR-0019).
 export async function gate(c, { wait, hook = false, runner, budget, streak, schedulePending, blocksOnly } = {}) {
   const start = Date.now(), limited = streak >= 8,
     end = start + (budget ?? Math.max(c.config.gateBudgetSec, hook ? 0 : wait || 0)) * 1000,
@@ -680,7 +742,7 @@ export async function gate(c, { wait, hook = false, runner, budget, streak, sche
     }
     if (!v) continue;
     const t = v.t;
-    if (schedulePending && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn); // the session can end with no later tool call; c.spawn: test seam
+    if (schedulePending && (schedulePending !== 'found' || v.discovered) && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn, schedulePending === 'found'); // the session can end with no later tool call; c.spawn: test seam
     const r = v.result, text = r ? report(r, r.status === 'unscored' ? DEFAULTS : c.config) : pendingText(c, t, needed);
     if (needed && r) warnings.push(`mutagate: ${t.target}${needed}`);
     code = exitCode(code, v);
@@ -715,6 +777,7 @@ export async function handleHook(c, p, event, raw = p) {
     try { if (exists(c.data)) markRepo(c); schedulePrune(c); } catch {} // cache housekeeping never costs the banner; register marks new data dirs
     const off = pf.ready(c);
     if (off) return { notice: off };
+    sessionBase(c); // A resume or compact keeps the first Session base (ADR-0029).
     const diagnostics = await configDiagnostics(c);
     const d = detect(c);
     const rerunText = rerunNotice(c, c.args.installed ?? p.installed, pf.label || c.harness), banner = // install stamp: --installed in the hook command, installed in the adapter payload
@@ -783,7 +846,7 @@ export async function handleHook(c, p, event, raw = p) {
     const text = joinReports(msgs, 1800);
     return c.args.mutate ? { survivors: text, wake } : { context: text };
   }
-  if (['Stop', 'SubagentStop', 'TaskCompleted'].includes(event)) return pf.stop(c, p);
+  if (['Stop', 'SubagentStop', 'TaskCompleted'].includes(event)) return pf.stop(c, p, event);
   return {};
 }
 export function detect(c, all = files(c.repo, c.config)) { // all: the Repo file list, when the caller has it
@@ -976,13 +1039,14 @@ export async function main(argv = process.argv.slice(2)) {
     if (cmd === 'worker') {
       c.config = sessionFacts(c).config || c.config;
       await sleep(3000);
-      const key = args.key;
+      const key = args.key, marked = args.found;
       for (let n = 0; n < 2; n++) {
         const v = situation(c, key, { r: null }); if (!v) return 0; // only changedAt: no Result read, no Fingerprint
         const delay = Math.min(3000, 3000 - (Date.now() - v.changedAt)); // clock jumps
         if (delay > 0) await sleep(delay);
-        if (situation(c, key)?.kind !== 'pending') return 0;
-        await runTarget(c, key);
+        const current = situation(c, key);
+        if (current?.kind !== 'pending' || marked && !current.discovered) return 0;
+        await runTarget(marked ? { ...c, marked: true, settle: () => hasFoundMark(c, key) } : c, key);
       }
       return 0;
     }
@@ -1016,7 +1080,7 @@ export async function main(argv = process.argv.slice(2)) {
     }
     if (cmd === 'check') {
       if (args.wait !== undefined && (!Number.isFinite(Number(args.wait)) || Number(args.wait) < 0)) throw usageError('--wait must be a nonnegative number');
-      const g = await gate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
+      const g = await rootGate(c, { wait: args.wait === undefined ? undefined : Number(args.wait) }), notes = [...c.errors, ...c.unknown].map(u => 'mutagate: ' + u); // a config problem is in the report, not in the exit code (ADR-0028)
       if (notes.length) Object.assign(g, { report: [...notes, g.report].join('\n'), warnings: [...notes, ...g.warnings] });
       console.log(args.json ? JSON.stringify(g) : g.report);
       return g.code;
