@@ -38,14 +38,14 @@ PIT and cargo-mutants have runner stand-ins. The Java mutation survives a missin
 | --- | --- |
 | Default | 565 cuts across 22 scenario/order pairs. 431 pass, 120 reproduce known gaps and two cut the native call before it starts. Eleven show the late-base limit L1 and one the durable timeout marker. The additional real lock-timeout row reproduces B3. |
 | Mutants | All nine fail their named row with the expected assertion text. |
-| Anchors | All 25 resolve. |
+| Anchors | All 26 resolve. |
 
 Allow about three minutes for the full check and a few seconds for the mutants.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `f939b07`
+## Coverage at sync commit `bdfd14f`
 
 | Scenario | What it checks |
 | --- | --- |
@@ -68,7 +68,7 @@ The checker removes its temporary repositories, caches and patched engine copies
 
 mutagate.mjs#register:"found: found || undefined" sets the mark in the Registration. At each cut, the checker reads the saved mark and generation and counts persistent claims against visible block answers. A Worker uses the captured engine, arguments and session environment.
 
-M4 calls mutagate.mjs#reached before adding the claimed block to the gate answer. A busy report write then consumes an invisible round.
+M4 moves mutagate.mjs#reached ahead of mutagate.mjs#gate:"if (blocked) out.block = text". A busy report write then consumes an invisible round.
 
 ## Mutants
 

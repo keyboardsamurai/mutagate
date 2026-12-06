@@ -57,14 +57,14 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 
 - **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs#runTarget:"seen = stamp", mutagate.mjs#publish:"unwritten"; `stamp` inputs.cjs#stamp) and publishes only when they are the same (mutagate.mjs#publish:"now === fp && unwritten"); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
 - **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs#claimBlock:"once ? t[once] : t.blocks >= c.config.maxRounds", mutagate.mjs#claimBlock:"t.blocks++"); repro "holds (P3, F2 fixed)".
-- **F3.** After a wait or run, the gate rechecks passing Targets before allowing completion. A changed pass goes through the same gate rules. The replays cover a pending or below Target at the deadline, an unchanged pass, a new Result on unchanged files, a worker wait and an edit during a repeated check.
+- **F3.** Fixed in `bdfd14f`. After a wait or run, the gate rechecks passing Targets before allowing completion. A changed pass goes through the same gate rules. The replays cover a pending or below Target at the deadline, an unchanged pass, a new Result on unchanged files, a worker wait and an edit during a repeated check.
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot. Mutant 14 omits the generation check. Queue-order replays require delivery of the current error exactly once. A replay uses the same start time in two generations during queue, drain and CLI report delivery.
 
-## Coverage at sync commit `f939b07`
+## Coverage at sync commit `bdfd14f`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `f939b07` | Model |
+| Code at `bdfd14f` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs#fingerprint, `inputFiles` inputs.cjs#inputFiles | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `ShellWriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
