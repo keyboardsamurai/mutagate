@@ -206,22 +206,31 @@ test('a write stamp bounds a deep directory walk without comparing a partial sta
   put('build/classes/Foo.class','raced');
   assert.equal(stamp(),before,'a bounded walk returns one constant, not its partial file keys');
 });
-test('a write stamp bounds a wide directory walk without comparing a partial stamp', t => {
+// width class files in one directory, all mocked onto one real file; the bound counts the root too.
+const wideStamp = (t, width) => {
   const {c,put} = fixture(t), root = path.join(c.repo,'build/classes'), stamp = () => m.runners().classpathStamp(c.repo,[root],true);
   put('build/classes/Foo.class','clean');
   const file = path.join(root,'Foo.class'), read = fs.readdirSync, lstat = fs.lstatSync, stat = fs.statSync;
   let visited = 0;
   t.mock.method(fs,'readdirSync',function(dir,...args) {
-    return dir === root ? Array.from({length:10001},(_,i)=>'Foo'+i+'.class') : read.call(this,dir,...args);
+    return dir === root ? Array.from({length:width},(_,i)=>'Foo'+i+'.class') : read.call(this,dir,...args);
   });
   t.mock.method(fs,'lstatSync',function(p,...args) {
-    if (path.dirname(p) === root) { assert.ok(++visited <= 10000,'the walk must stop at its entry bound'); p = file; }
+    if (path.dirname(p) === root) { assert.ok(++visited <= 200000,'the walk must stop at its entry bound'); p = file; }
     return lstat.call(this,p,...args);
   });
   t.mock.method(fs,'statSync',function(p,...args) { return stat.call(this,path.dirname(p) === root ? file : p,...args); });
   const before = stamp(); assert.ok(before); visited = 0;
-  put('build/classes/Foo.class','raced');
-  assert.equal(stamp(),before,'a bounded walk returns one constant, not its partial file keys');
+  put('build/classes/Foo.class','raced!');
+  return [before, stamp()];
+};
+test('a write stamp bounds a wide directory walk without comparing a partial stamp', t => {
+  const [before, after] = wideStamp(t, 200001);
+  assert.equal(after,before,'a bounded walk returns one constant, not its partial file keys');
+});
+test('a write stamp sees a write in a classpath of a large project (#103): 12,000 class files are below the bound', t => {
+  const [before, after] = wideStamp(t, 12000);
+  assert.notEqual(after,before,'a large classpath must not hide a build during PIT');
 });
 
 // The fake tools run the real PIT adapter; only its pinned tool JAR manifest is empty.

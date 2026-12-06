@@ -108,8 +108,9 @@ const pitRaw = (out, xml) => /Created 0 mutation test units/.test(out) ? [] : pa
 function classpathStamp(repo, paths, writes = false) {
   const parents = new Set(), bound = Symbol('classpath bound'); let entries = 0;
   function entry(file, root, depth = 0) {
-    // Bound the write walk to 10,000 entries and 64 levels. Beyond either bound the WHOLE stamp is constant on both sides.
-    if (writes && (++entries > 10000 || depth > 64)) throw bound;
+    // Bound the write walk to 200,000 entries in all roots (about 1 s and 0.4 GB) and 64 levels. Beyond either bound the WHOLE stamp
+    // is constant on both sides, so a build during PIT is not seen there. A large project has some 10,000 to 100,000 entries.
+    if (writes && (++entries > 200000 || depth > 64)) throw bound;
     try {
       const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
       if (!stat) return [file, null];

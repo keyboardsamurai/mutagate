@@ -56,7 +56,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Known limitations
 
-- PIT cannot detect a build that changes compiled bytes and restores them with the same write stamp during the run. The stamp uses size, mtime, ctime and inode. It cannot see changes behind unreadable entries or when its walk exceeds 10,000 entries or 64 levels.
+- PIT cannot detect a build that changes compiled bytes and restores them with the same write stamp during the run. The stamp uses size, mtime, ctime and inode. It cannot see changes behind unreadable entries or when its walk exceeds 200,000 entries (all classpath files and directories together) or 64 levels.
 - A write hook that dies or meets a busy lock can lose a Registration. The next root Stop or `check` can recover an eligible changed test with a Session base from SessionStart. Without an early base, use `mutagate run <test> --sync`.
 - The gate rechecks only Targets it judged as pass, and only after it waited for a run or ran a Target. A Target that got a warning or a block (for example the round cap, an error, a pending Target) and changes during a later run waits for the next Stop. A Target registered during the gate call also waits for the next Stop.
 - A file can still change after the gate’s final check and before the harness receives its answer.
