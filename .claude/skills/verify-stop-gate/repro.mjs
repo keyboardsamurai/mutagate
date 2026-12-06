@@ -24,7 +24,7 @@ const mutant = status => [{ file: 'Foo.java', class: 'acme.Foo', line: 1, method
 // The stand-in for PIT: it reads the test file and kills the mutant only when the test is the strong one.
 const pit = f => async () => ({ raw: mutant(fs.readFileSync(path.join(f.c.repo, f.test), 'utf8') === STRONG ? 'KILLED' : 'SURVIVED') });
 const write = (f, text, id) => { f.put(f.test, text); return m.handleHook(f.c, { tool_use_id: id, tool_input: { file_path: path.join(f.c.repo, f.test) } }, 'PostToolUse'); };
-const stop = (f, runner, wait) => m.gate(f.c, { hook: true, runner, wait }); // the Claude Stop hook (harness.cjs#stop) with the runner seam
+const stop = (f, runner, wait) => m.gate(f.c, { hook: true, runner, wait }); // the gate on already registered Targets, with the runner seam
 
 test('holds: a Stop on the weak test blocks with the survivor', async t => {
   const f = fixture(t);
@@ -107,7 +107,7 @@ test('holds (P3, F2 fixed): a pending block and a failing-tests block use no rou
   assert.equal(m.situation(f.c, f.key).blocks, 1);
 });
 
-import { stopRaces } from '../../../test/stop-races.mjs';
+import { committed, stopRaces } from '../../../test/stop-races.mjs';
 stopRaces(fixture, mutant);
 
 test('holds: native agentStop warns at eight consecutive blocks', async t => {
@@ -118,4 +118,28 @@ test('holds: native agentStop warns at eight consecutive blocks', async t => {
   const result = await m.copilot().agentStop(f.c, { stop_hook_active: true });
   assert.match(result.warn, /Copilot block limit/);
   assert.equal(result.block, undefined);
+});
+
+const rootStop = (f, runner) => m.rootGate(f.c, { hook: true, runner }); // the root Stop hook (harness.cjs#stop, mutagate.mjs#rootGate): discover, then the gate
+
+test('holds (P1, shell write): a weak test written with no hook call gets its Registration at the root Stop, and the gate blocks', async t => {
+  const f = fixture(t);
+  await committed(f, true);                                    // SessionStart writes the Session base
+  f.put(f.test, WEAK);                                         // ShellWriteTest: a shell command writes the test, no hook call
+  const g = await rootStop(f, pit(f));                         // AskStop: discover registers it; the gate runs it in the hook
+  assert.equal(g.block, true);
+  assert.match(g.reason, /score 0\.00/);
+});
+
+test('limit (L1): with no Session base, the first Stop records it and lets the agent stop on the weak test; a later change counts', async t => {
+  const f = fixture(t);
+  await committed(f, false);                                   // no base: CLI-only use, hooks installed in the session
+  f.put(f.test, WEAK);                                         // ShellWriteTest
+  const first = await rootStop(f, pit(f));                     // AskStop: discover records the base and registers nothing
+  assert.equal(first.block, false); assert.equal(first.reason, '');
+  assert.equal((await rootStop(f, pit(f))).block, false, 'the test has the bytes the base saw');
+  f.put(f.test, WEAK2);                                        // ShellWriteTest: new bytes
+  const g = await rootStop(f, pit(f));
+  assert.equal(g.block, true);
+  assert.match(g.reason, /score 0\.00/);
 });

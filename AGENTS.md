@@ -43,7 +43,7 @@ npm run generate:runtime                          # regenerate scripts/mutagate-
 npm run generate:hooks                            # regenerate scripts/hooks.json
 node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 340 KB)
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
-node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0031), gate, rootGate, discover, base.cjs, --mutate handler, or Copilot agentStop, queue or drain; `--anchors` checks only the anchors
+node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0031), gate, rootGate, discover, base.cjs, schedule, the worker command, the --mutate handler, or Copilot agentStop, queue or drain; `--anchors` checks only the anchors
 node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState; `--anchors` checks only the anchors
 node .claude/skills/verify-run-history/check.mjs  # compare cached and clean runs after runner history or build reuse changes (--full, --mutants, --anchors)
 node .claude/skills/verify-hook-atomicity/check.mjs # cut write and Stop hooks at each state write after changes to PostToolUse, gate, Target transitions or the Copilot outbox (--only, --mutants, --anchors)

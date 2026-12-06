@@ -1,34 +1,30 @@
 ---
 name: verify-stop-gate
-description: Model-check the mutagate Stop gate, Target lifecycle, async rerun and Copilot agentStop and outbox. Run after changing these paths or their Fingerprint inputs.
+description: Model-check the mutagate Stop gate, Target lifecycle, Session base, marked workers, async rerun and Copilot agentStop and outbox. Run after changing these paths or their Fingerprint inputs.
 ---
 
 # Verify the Stop gate
 
-Two promises, checked over every interleaving of edits, the background run and the Stop hook in one bounded TLA+ model with one or two Targets:
+One bounded TLA+ model checks the gate at the instant it answers and checks each Result as files change.
 
-- **P1 `SilentStopMeansPassOnTheseFiles`.** The agent never stops without a message unless the target has a passing result measured on the tests and the code as they were when the gate answered. Harm: the agent stops on a weak test, and mutagate says nothing.
+- **P1 `SilentStopMeansPassOnTheseFiles`.** At a silent Stop, every test written in the session must have a passing Result measured on the bytes at the answer. This includes a test written by a shell command before discovery. F3 and L1 have separate counterexamples.
 - **P2 `UsableResultIsOfTheseFiles`.** A result that the gate can use (loadResult returns it) was measured on the tests and the code as they are now. Harm: `status`, `check` and the gate show a score that belongs to other file contents.
-
-The gate and Copilot checks are:
-
 - **P3 `BelowBlocksBeforeStop`.** When the gate judges a Target below threshold, it blocks at least once before allowing with a warning. A Copilot streak limit permits a warning.
 - **P4 `BlocksAreBounded`.** The gate blocks at most `maxRounds` times for one target on a low score, and at most `maxRounds` + 2 times in all: the pending block and the failing-tests block happen once each and use no round (ghost counts `belowBlocks`, `allBlocks`).
-
 - **P5 `DrainSendsNoReplacedReport`.** Delivery under the state lock can send only a report whose run still supplies the Result.
 - **P6 `StreakBounded`.** The observed number of consecutive native blocks stays at or below the cap.
+- **P7 `WorkerOnlyWithMark`.** A hooked write clears the found marks on registered Targets. A marked worker needs the mark at the start of each attempt and at publication. The `marked` and `late` ghosts record those events.
 
-`GoalNeverStopsClean` is a goal, not a property: it must break, which shows that the model can reach a clean silent stop, so P1 does not pass only because no stop ever happens.
-
-Tool: TLA+ with the TLC model checker, because the question is about the order of steps among three actors (agent, background run, Stop hook), not about one function's input. `repro.mjs` replays the model paths on the real `scripts/mutagate.mjs` with the runner seam, so each finding is also shown on the code.
+The clean-Stop goal requires a pass on the last Target. TLC checks goals and expected counterexamples separately from the grouped safety properties. The skill replays the witnesses against the engine in `repro.mjs`.
 
 ## Run
 
 From the repo root:
 
 ```sh
-node .claude/skills/verify-stop-gate/check.mjs             # all four configurations
+node .claude/skills/verify-stop-gate/check.mjs             # five default configurations
 node .claude/skills/verify-stop-gate/check.mjs --mutants   # after you change Target.tla: each check must still catch its broken variant
+node .claude/skills/verify-stop-gate/check.mjs --combined   # also check marked workers with two Targets
 ONLY=two,copilot node .claude/skills/verify-stop-gate/check.mjs
 ONLY=two TWO_BOUNDS='MaxEdits = 3 MaxStops = 3 MaxRounds = 2' node .claude/skills/verify-stop-gate/check.mjs
 BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop-gate/check.mjs   # other bounds
@@ -36,42 +32,22 @@ BOUNDS='MaxEdits = 5 MaxStops = 5 MaxRounds = 3' node .claude/skills/verify-stop
 
 Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TOOLS`. Pinned: TLC2 Version 2026.10.24.013619 (rev 2ef2af8), sha256 `d15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f`; `check.mjs` warns on another jar. Exit 0: every outcome as expected. Exit 1: read the table. Exit 2: no TLC.
 
-Original one-Target baseline (unchanged from `2ba3a03`):
+| Configuration | Targets | Input edits / Stops | Properties that hold | Expected P1 counterexample | Distinct safety states | Time |
+| --- | ---: | --- | --- | --- | ---: | ---: |
+| revert | 1 | 5 / 5 | P1–P4, P7 | — | 959,029 | 55.6 s |
+| noRevert | 1 | 5 / 5 | P1–P4, P7 | — | 1,365,431 | 42.1 s |
+| lateBase | 1 | 5 / 5 | P1 with L1, P2–P4, P7 | L1 | 1,299,334 | 37.3 s |
+| two | 2 | 3 / 2 | P2–P4 | F3 | 641,531 | 25.7 s |
+| copilot | 1 | 2 / 3 | P1–P6 | — | 961,128 | 24.2 s |
+| combined (opt-in) | 2 | 3 / 2 | P2–P4, P7 | F3 | 3,666,819 | 251.7 s |
 
-```
-revert   SilentStopMeansPassOnTheseFiles  holds   ok
-revert   UsableResultIsOfTheseFiles       holds   ok
-revert   BelowBlocksBeforeStop            holds   ok
-revert   BlocksAreBounded                 holds   ok
-revert   GoalNeverStopsClean              broken  ok, goal reached
-noRevert SilentStopMeansPassOnTheseFiles  holds   ok
-noRevert UsableResultIsOfTheseFiles       holds   ok
-noRevert BelowBlocksBeforeStop            holds   ok
-noRevert BlocksAreBounded                 holds   ok
-noRevert GoalNeverStopsClean              broken  ok, goal reached
-real-code replays: 5 "holds" tests pass
-```
+The combined check alone exceeded the 210-second budget for the full default run. Each configuration reaches a clean Stop. Copilot also reaches a streak-limit warning, a delivery and an ordinary worker run. `revert` and `lateBase` permit a write to restore earlier bytes. All other configurations give each edit new bytes. `BOUNDS` sets the bounds for the three single-Target discovery configurations, `TWO_BOUNDS` for both pair configurations and `COPILOT_BOUNDS` for native Copilot. `ONLY=combined` runs the combined check alone.
 
-`revert` lets an edit restore bytes that an earlier fingerprint saw; `noRevert` makes each edit new bytes. Before the F1 fix, P1 and P2 broke under `revert`; mutant 6 puts that code back and must break them.
-
-The two-Target run expects a P1 counterexample for the shipped gate (F3). P2 through P4 must hold.
-Only the mutant comparisons use the withdrawn final pass. M7 removes it and reaches the P1 counterexample.
-Copilot checks P1 through P6. Its goals must reach a clean Stop, a limit warning, an outbox delivery and a scheduled worker.
-The real-code replays include the original five. Each TLC output and counterexample stays in the printed scratch directory.
-
-| Configuration | Targets | Edits | Stops | Distinct safety states | Approximate time |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| revert | 1 | 5 | 5 | 498,214 | 11 s |
-| noRevert | 1 | 5 | 5 | 667,627 | 15 s |
-| two (shipped gate, P2–P4) | 2 | 3 | 2 | 641,531 | about 20 s |
-| copilot | 1 | 2 | 3 | 961,128 | 34 s including mutants |
-
-Both original clean-stop goals still reach their witness at 169 states. TLC checks all safety invariants together and each goal separately.
-`BOUNDS` applies to the original pair. `TWO_BOUNDS` and `COPILOT_BOUNDS` override the named configurations.
+M1–M6 change freshness and block guards, including F1 and F2. M7 removes the final pass in the F3 comparison. M8–M12 change Copilot delivery, streak, watchdog or scheduling. M13 changes the block on a newly low score in the final pass. M14 changes the generation check in drain. M15–M21 disable discovery, base recording, mark clearing on a Target edit, the worker’s initial check, its retry check, its publication check and mark clearing on an unrelated write, respectively. `--mutants` lists each expected property outcome and the TLC trace directory.
 
 Read every TLC result with the pstack `/statechart` skill: it tells each violation as its shortest path in plain words and shows which violations a change fixes; on a pass it draws how the target moves between states. Its inputs are here: `Target.tla`, `Target.cfg` (the `revert` configuration, smaller bounds) and `Target.map.mjs` (the labels in this repo's words). Expected broken there: `GoalNeverStopsClean` only.
 
-## Known findings (not fixed at the sync commit)
+## Known gaps and limits
 
 **KNOWN GAP kill-after-claimBlock.** A process killed after mutagate.mjs#claimBlock commits can consume a round before the harness receives the block. The hook-atomicity skill replays those cuts.
 
@@ -79,21 +55,28 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 The two replays change Foo during Bar’s run. One leaves Foo pending. The other publishes a low score.
 Stop answers silently in both cases. P1 checks the bytes at the answer, independently of the gate’s earlier observations.
 
+**Stated limit L1.** With no Session base, the first root Stop records the current test bytes and can allow silently. Outside Git or after a persistent Git failure, a base may never exist. `SilentStopMeansPassOrBaseLimit` permits only an unregistered shell test at the bytes recorded by the first Stop, or one in a session that never obtains a base. The L1 replay also checks that changing those bytes makes the next Stop block.
+
 ## Fixed
 
 - **F1.** Fixed in `7d3b733`. A run whose files changed and changed back before it ended published a result of the other bytes as current (P1, P2; the agent alone could do it by undoing an edit during the background run). Now `runTarget` also takes the stat keys of every fingerprinted file before the first fingerprint and after the second (mutagate.mjs#runTarget:"seen = stamp", mutagate.mjs#publish:"unwritten"; `stamp` inputs.cjs#stamp) and publishes only when they are the same (mutagate.mjs#publish:"now === fp && unwritten"); model: `edits` copied to `run.stamp` in `StartRun` and `RunStartsOver`, checked in `Fresh`; repro "holds (P1, P2, F1 fixed)", both variants.
 - **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs#claimBlock:"once ? t[once] : t.blocks >= c.config.maxRounds", mutagate.mjs#claimBlock:"t.blocks++"); repro "holds (P3, F2 fixed)".
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot. Mutant 14 omits the generation check. Queue-order replays require delivery of the current error exactly once. A replay uses the same start time in two generations during queue, drain and CLI report delivery.
 
-## Coverage at sync commit `ee348db`
+## Coverage at sync commit `fa4362a`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `ee348db` | Model |
+| Code at `fa4362a` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs#fingerprint, `inputFiles` inputs.cjs#inputFiles | `content`: one value for every byte that the fingerprint hashes |
-| `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
+| `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `ShellWriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
 | `register` mutagate.mjs#register, `newTarget` mutagate.mjs#newTarget | `WriteTest` (same tests keep the generation); a new `--target` choice of a Target whose Runner reads it (`readsChoice`, mutagate.mjs#register:"readsChoice") raises the generation like new tests, a CLI step, not modeled; an explicit `--target` keeps the Registration of a file with inline tests with itself and removes it only when its own Target has other tests and a usable Result with no mutant (mutagate.mjs#unregisterSelf, mutagate.mjs#register:"unself"): it changes another target, not modeled; a choice of another file also registers a file with its own tests with itself when that Registration is new (`own` of mutagate.mjs#resolveTargets tries without a choice first, then with the file as its own choice, mutagate.mjs#ownStays), and leaves one that exists as it is: another target, not modeled |
+| mutagate.mjs#handleHook:"sessionBase(c)", mutagate.mjs#sessionBase, base.cjs#load, base.cjs#record, base.cjs#refs, base.cjs#differ, base.cjs#changed, base.cjs#sha1 | `base.at` and `base.test` store the recording time and unregistered test bytes. `ChangedInSession` compares them. |
+| harness.cjs#stop, mutagate.mjs#rootGate, mutagate.mjs#discover:"inList(f)", mutagate.mjs#discover:"real = f", mutagate.mjs#sessionFacts, mutagate.mjs#discover:"warned.get(a)", mutagate.mjs#discover:"await register", mutagate.mjs#discover:"found.slice(20)" | `AskStop` scans once and enters the gate with the newly registered Targets. Scope gives the file selection and cap. |
+| mutagate.mjs#sessionRef, mutagate.mjs#manyHunks, mutagate.mjs#testsChanged, mutagate.mjs#ownWrite, mutagate.mjs#alsoOwn | The inline test filter uses the Session base reference. Each modeled test resolves to one Target. |
+| mutagate.mjs#register:"found: found", mutagate.mjs#bump, mutagate.mjs#recordWrite:"delete t.found", harness.cjs#rerun | Discovery sets `found` without queuing a handler. `WriteTest`, `EditTarget` and `OtherWrite` clear the marks before the handler scan. |
+| mutagate.mjs#schedule, mutagate.mjs#main:"args.found", mutagate.mjs#situation:"discovered:", mutagate.mjs#hasFoundMark, mutagate.mjs#publish:"latest.found", mutagate.mjs#publish:"atomic(resultFile" | `Decide` schedules a pending, unlocked, marked Target. `WorkerStarts`, `WorkerQuits`, `RunStartsOver` and `Publishable` check the mark. |
 | `recordWrite` (the generation bump, `bump`: mutagate.mjs#recordWrite:"bump(t)", mutagate.mjs#recordWrite:"paths.includes(t.file)"); `handleHook` PostToolUse mutagate.mjs#handleHook: own-file write mutagate.mjs#handleHook:"ownWrite(c, f)", `--mutate` settle mutagate.mjs#handleHook:"const settle" and loop mutagate.mjs#handleHook:"const v = situation(c, key)" | `EditTarget`, `WriteTest`, `queued`, `HandlerStarts`, `HandlerSkips`, `HandlerGivesUp`, `HandlerPublishes` |
 | `runTarget` mutagate.mjs#runTarget: lock mutagate.mjs#runTarget:"lock(targetLock", cached mutagate.mjs#runTarget:"!retryable(cached)", attempts mutagate.mjs#runTarget:"attempt < 2" (stat keys, then fingerprint mutagate.mjs#runTarget:"seen = stamp"), settle mutagate.mjs#runTarget:"c.settle", runner mutagate.mjs#execute:"classify", clipped kill mutagate.mjs#execute:"killed && clipped" and mutagate.mjs#invalidate, attempts count mutagate.mjs#runTarget:"cached.attempts", publish mutagate.mjs#runTarget:"if (published) return identify" with `publish` (fingerprint, then stat keys; generation, fingerprint and stat keys: mutagate.mjs#publish:"now === fp && unwritten"; the write mutagate.mjs#publish:"resultGeneration =") | `StartRun`, `RunnerMeasures`, `Fresh`, `RunStartsOver`, `NewResult`, `Published`, `GateRunClipped` (`run.stamp`) |
 | `retryable` mutagate.mjs#retryable, `loadResult` mutagate.mjs#loadResult:"t.fingerprint !==", `verdict` mutagate.mjs#verdict:"pendingBlocked", `situation` mutagate.mjs#situation:"open:" (an unscored Result with no mutant of a file that chose another Target passes, `elsewhere` mutagate.mjs#elsewhere, with a text that names the choice, mutagate.mjs#verdict:"its tests check": unscored, not modeled) | `Retryable`, `Usable`, `Kind`, `Obligation` |
@@ -101,26 +84,29 @@ Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirm
 | `gate` mutagate.mjs#gate (it reads each Target through `situation`): wait loop mutagate.mjs#gate:"v.running && Date.now() < until", retry loop mutagate.mjs#gate:"retry < 2" with its run mutagate.mjs#gate:"await runTarget(scoped" and out of time mutagate.mjs#gate:"needed = advice(scoped.budgetSec)", decision mutagate.mjs#gate:"claimBlock(c, key, v.once" | `AskStop`, `GateWaitEnds`, `GateSeesResult`, `GateStartsRun`, `GateOutOfTime`, `GateStopsTrying`, `GateFindsBusy`, `GateRunPublishes`, `GateRunGivesUp`, `Decide` |
 | Target iteration mutagate.mjs#gate:"Object.entries(state(c).targets)" | `Decide` stores the first decision in `acc`. Only the reference model checks Target 1 again. |
 | copilot.cjs#agentStop:"p.stop_hook_active", copilot.cjs#watchdog:"deadline: true", mutagate.mjs#claimBlock:"s.stopStreak = streak + 1" | `StartStop`, `Watchdog`, `GateEffects`. Mutants 9–11 remove the limit, streak update or progress warning. |
-| mutagate.mjs#gate:"if (schedulePending", mutagate.mjs#main:"cmd === 'worker'" | `WorkerWakes`. Mutant 12 makes the scheduled worker unreachable. |
+| mutagate.mjs#gate:"if (schedulePending", mutagate.mjs#main:"cmd === 'worker'", copilot.cjs#gateOptions | `WorkerWakes`. Mutant 12 makes the scheduled worker unreachable. |
 | copilot.cjs#queue:"s.outbox.push", copilot.cjs#drain:"k.epoch !== outboxGeneration", mutagate.mjs#publish:"deliver(s, key, null)" | `HandlerQueues`, `DrainChecks`, `DrainSends`. Two handlers can queue in either order. The handler checks mutagate.mjs#currentRun under the lock in copilot.cjs#survivor. A CLI retry or generation bump can intervene during drain. A Result that cannot be read keeps the drain entry and lets the handler queue its report: not modeled. |
 | Claude `stop` and `write`, harness.cjs#stop, harness.cjs#write | `Decide`'s `stop`: block, warning, or nothing |
 | `DEFAULTS.maxRounds` mutagate.mjs#DEFAULTS:"maxRounds" | `MaxRounds = 2` |
 
-`check.mjs` prints each hunk of `scripts/mutagate.mjs`, `scripts/harness.cjs` `scripts/inputs.cjs` and `scripts/copilot.cjs` that changed since the sync commit. A hunk inside a row above needs a model review; a hunk elsewhere does not. The comments in `Target.tla` and this file cite code by anchor: `<file>#<symbol>` or `<file>#<symbol>:"<marker>"` (the file is in `scripts/`). A symbol resolves to its first definition, and its span runs to the next definition at the same or a smaller indent; a marker is a short exact text of that span. `check.mjs` resolves every anchor (`--anchors` alone, with no TLC) and exits 1 on one that does not resolve, on a citation with a bare line number (`<file>:<line>`) and on fewer anchors than its `FLOOR`. A moved line needs no change. A renamed or removed symbol or a changed marker needs a new anchor and a model review of its row.
+`check.mjs` prints each hunk of `scripts/mutagate.mjs`, `scripts/harness.cjs`, `scripts/inputs.cjs`, `scripts/base.cjs` and `scripts/copilot.cjs` that changed since the sync commit. A hunk inside a row above needs a model review; a hunk elsewhere does not. The comments in `Target.tla` and this file cite code by anchor: `<file>#<symbol>` or `<file>#<symbol>:"<marker>"` (the file is in `scripts/`). A symbol resolves to its first definition, and its span runs to the next definition at the same or a smaller indent; a marker is a short exact text of that span. `check.mjs` resolves every anchor (`--anchors` alone, with no TLC) and exits 1 on one that does not resolve, on a citation with a bare line number (`<file>:<line>`) and on fewer anchors than its `FLOOR`. A moved line needs no change. A renamed or removed symbol or a changed marker needs a new anchor and a model review of its row.
 
 ## Scope
 
-All configurations use gate mode and two rounds. Target IDs follow registration order. Each write changes one Target’s input.
-The two-Target run admits subagent test and source writes on registered Targets while Stop runs. A background edit can also occur without a hook.
-A queued flag per Target permits either background run order. Separate Target locks can be held concurrently.
-A wait may end at any time. The gate can clip a run. Native Copilot can instead hit its watchdog and allow with a progress line.
+All configurations use gate mode, two rounds and at most one test per Target. Each input edit changes one Target. A write to an unrelated file can clear every mark without consuming an input edit.
 
-The Copilot bound permits one CLI retry and a streak cap of two. A real agentStop replay checks the production cap of eight.
-The model treats different run IDs as distinct report texts. It merges duplicate workers and models their first pending check.
-The larger two-Target command above adds a third Stop. The default omits longer block sequences on the pair.
+- `revert`, `noRevert` and `lateBase` cover shell tests, discovery and marked workers on one Target. The first two start with a Session base. `lateBase` starts with a missing base that Stop records, or one that remains unavailable.
+- `two` covers two Targets, independent locks, either handler order and edits to an earlier Target during a later wait or run. `combined` adds shell tests, a base at SessionStart and marked workers at the same bounds. IDs follow registration order. A shell test for the second Target can appear once the first test exists. Stop takes one scan at entry. During the gate, only registered Targets can receive input edits.
+- `copilot` covers one registered Target, the ordinary worker, one CLI retry, the native outbox and a streak cap of two. Real-code replays check the production cap of eight and execute native Stop’s ordinary worker on a discovered Target after its mark clears.
+- The five default projections omit marked workers with two Targets. The opt-in check covers that combination with a start-time base. No configuration combines two Targets with a late base or native delivery, or native delivery with discovery or a marked worker. The real-code replays bridge particular schedules across those projections.
+
+A wait may end at any time. The gate can clip a run. Native Copilot can hit its watchdog and allow with a progress line. The model treats distinct run IDs as distinct report texts. It merges duplicate worker requests and outer iterations. Each run can still take two attempts. The larger `TWO_BOUNDS` example adds a third Stop.
 
 Assumptions; the result says nothing when one is false:
 
+- A hooked write and its mark-clearing hook are one step. The ordinary profiles clear on the first write call. Native Copilot clears in its spawned handler, and an ordinary test Registration clears its own mark. The marked worker’s pending and mark checks after quiet and its lock acquisition are one step. A real worker can wait for the lock between them. The retry settle and publication guards still check the live mark.
+- Discovery and the gate’s first read form one step. The scan assumes an eligible, unambiguous test in the Git Repo file list. Git selects R from the base commit, HEAD or the empty tree. After a reset, rebase or branch switch the scan also compares with the old base commit if available. A dirty file counts only when its saved SHA-1 changes. The model abstracts that comparison as equality of bytes. It omits nested repos, ignored files, out-of-repo symlinks, ambiguity and oldest-warning order, the 20-attempt cap and overflow hints, and unreadable or unsaved dirty files beyond the size or 1,000-path limits.
+- Root Stop performs discovery. SubagentStop and TaskCompleted skip the scan. The model excludes the CLI check envelope and the unknown profile, whose unrelated synchronous write can leave a mark intact.
 - The fingerprint covers every byte the runner reads (`inputFiles`). A runner that reads a file outside it is not modeled.
 - Every write to a fingerprinted file changes its stat key (size, mtime, ctime, inode). Ceiling: a filesystem whose timestamps are too coarse to see an edit and its undo, and a tool that restores the timestamps; there an edit and its undo during a run can again publish the result of the other bytes (F1).
 - No runner writes a fingerprinted file during a normal run; one that does would never publish (the target stays pending).
@@ -133,13 +119,13 @@ Assumptions; the result says nothing when one is false:
 - A handler run that starts less than `runBudgetSec` before the end of the handler (850 s) can be a Clipped run (mutagate.mjs#execute:"killed && clipped"); the model has `GateRunClipped` only. The code then clears `resultGeneration`, so the target is Stale and stays pending.
 - The model combines publication and the current Target decision. The M7 and M13 comparisons exclude edits during the extra pass. The model excludes edits during output (mutagate.mjs#publish).
 
-Not modeled: `unscored` results (a final "no mutants to test" lets the agent stop with no message by design, README exit codes), deleted tests, waivers, secondary targets (the gate skips them by design), a target whose file is gone (the gate removes it), a target whose language has no Language profile (a target of a newer mutagate in the same session state: the gate skips it with no message and keeps it for the gate of that mutagate), `advise` mode, the Codex, OpenCode and Pi profiles, and multiple sessions. The model excludes three or more Targets, two Targets under Copilot, new Registrations during Stop, subagent agentStop, the write probe, CLI report printing, duplicate spawns and process death after a claim. Two runs of one generation with equal `started_at` are indistinguishable. TLC assumes distinct run timestamps and an atomic fingerprint snapshot. Stop and drain are serialized. Stop needs an existing Target. An allowed or warned Stop ends the session. The watchdog cannot interrupt scheduling before the claim. It can interrupt synchronous phases in the model. The real timer runs when JavaScript yields. Wait completion, run cost, runner outcome and chain reset are nondeterministic. A real handler scans in insertion order. Independent file writes after drain hashes the inputs are outside P5. The model admits a generation bump while drain waits.
+Not modeled: `unscored` results (a final "no mutants to test" lets the agent stop with no message by design, README exit codes), deleted tests, waivers, secondary targets (the gate skips them by design), a target whose file is gone (the gate removes it), a target whose language has no Language profile (a target of a newer mutagate in the same session state: the gate skips it with no message and keeps it for the gate of that mutagate), `advise` mode, the Codex, OpenCode and Pi profiles, and multiple sessions. The model excludes three or more Targets, two Targets under Copilot, new Registrations after the entry scan, subagent agentStop, the write probe, CLI report printing, duplicate spawns and process death after a claim. Two runs of one generation with equal `started_at` are indistinguishable. TLC assumes distinct run timestamps and an atomic fingerprint snapshot. Stop and drain are serialized. An allowed or warned Stop ends the session. The watchdog cannot interrupt scheduling before the claim. It can interrupt synchronous phases in the model. The real timer runs when JavaScript yields. Wait completion, run cost, runner outcome and chain reset are nondeterministic. A real handler scans in insertion order. Independent file writes after drain hashes the inputs are outside P5. The model admits a generation bump while drain waits.
 
 ## Tell a real bug from a modeling error
 
 1. Read the counterexample with `/statechart`, or open `tlc.out` from the path that `check.mjs` prints.
 2. For each step, open the code that the action's anchor names at the current commit. When the code cannot take the step (a guard, a lock or an order that the model lacks), the model is wrong: fix the action, cite the anchor, rerun with `--mutants`.
-3. When the code can take every step, replay the path in `repro.mjs` with the fixture, `write` (PostToolUse) and a runner seam that changes files between reads, like the F1 tests. When the replay shows the bad stop, it is a real bug: report it with the steps in the code's words, add a `finding` test and an expected counterexample row with a new finding ID, and add it to Known findings. Never weaken a property or the model to make it pass, and change product code only when the user asks.
+3. When the code can take every step, replay the path in `repro.mjs` with the fixture, `write` (PostToolUse) and a runner seam that changes files between reads, like the F1 tests. When the replay shows the bad stop, it is a real bug: report it with the steps in the code's words, add a `finding` test and an expected counterexample row with a new finding ID, and add it to Known gaps and limits. Never weaken a property or the model to make it pass, and change product code only when the user asks.
 
 ## When a change is intended
 

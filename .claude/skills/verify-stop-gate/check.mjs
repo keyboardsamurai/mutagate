@@ -1,5 +1,5 @@
 // Model-checks Target.tla with TLC, then replays the findings on the real code (repro.mjs).
-// Run from the repo root: node .claude/skills/verify-stop-gate/check.mjs [--mutants | --anchors]
+// Run from the repo root: node .claude/skills/verify-stop-gate/check.mjs [--mutants] [--combined] [--anchors]
 // --anchors: only resolve the code anchors of this skill (no TLC); exit 1 when one does not resolve, a citation has a bare
 // line number, or there are fewer anchors than FLOOR.
 // Exit 0: every check gave its expected outcome. Exit 1: read the table. Exit 2: no TLC.
@@ -14,18 +14,22 @@ import { report as anchorReport } from './anchors.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = 'ee348db', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/copilot.cjs'];
+const SYNC = 'fa4362a', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/copilot.cjs', 'scripts/base.cjs'];
 const BOUNDS = process.env.BOUNDS || 'MaxEdits = 5 MaxStops = 5 MaxRounds = 2'; // MaxRounds 2 is DEFAULTS.maxRounds; BOUNDS='...' for another run
-const config = (targets, revert, copilot, bounds, cap = 8, cli = 0) =>
-  `${bounds} NumTargets = ${targets} Revert = ${revert} Copilot = ${copilot} StreakCap = ${cap} MaxCli = ${cli}`;
+const pairBounds = process.env.TWO_BOUNDS || 'MaxEdits = 3 MaxStops = 2 MaxRounds = 2';
+const config = (targets, bounds, { revert = false, discovery = false, lateBase = false, copilot = false } = {}) =>
+  (`NumTargets = ${targets} ${bounds} Revert = ${revert} Discovery = ${discovery} LateBase = ${lateBase} Copilot = ${copilot} ` +
+   `StreakCap = ${copilot ? 2 : 8} MaxCli = ${copilot ? 1 : 0}`).replace(/true|false/g, s => s.toUpperCase());
 const CONFIGS = {
-  revert: config(1, 'TRUE', 'FALSE', BOUNDS),
-  noRevert: config(1, 'FALSE', 'FALSE', BOUNDS),
-  two: config(2, 'FALSE', 'FALSE', process.env.TWO_BOUNDS || 'MaxEdits = 3 MaxStops = 2 MaxRounds = 2'),
-  copilot: config(1, 'FALSE', 'TRUE', process.env.COPILOT_BOUNDS || 'MaxEdits = 2 MaxStops = 3 MaxRounds = 2', 2, 1),
+  revert: config(1, BOUNDS, { discovery: true, revert: true }),
+  noRevert: config(1, BOUNDS, { discovery: true }),
+  lateBase: config(1, BOUNDS, { discovery: true, revert: true, lateBase: true }),
+  two: config(2, pairBounds),
+  copilot: config(1, process.env.COPILOT_BOUNDS || 'MaxEdits = 2 MaxStops = 3 MaxRounds = 2', { copilot: true }),
+  combined: config(2, pairBounds, { discovery: true }),
 };
-const configs = process.env.ONLY?.split(',') ?? Object.keys(CONFIGS);
-if (configs.some(k => !CONFIGS[k])) throw Error('ONLY takes revert,noRevert,two,copilot');
+const configs = process.env.ONLY?.split(',') ?? Object.keys(CONFIGS).filter(k => k !== 'combined' || process.argv.includes('--combined'));
+if (configs.some(k => !Object.hasOwn(CONFIGS, k))) throw Error(`ONLY takes ${Object.keys(CONFIGS)}`);
 const safety = ['SilentStopMeansPassOnTheseFiles', 'UsableResultIsOfTheseFiles', 'BelowBlocksBeforeStop', 'BlocksAreBounded'];
 const goals = ['GoalNeverStopsClean'];
 // Broken variants of the code, written into the model: each must break the properties it names (--mutants).
@@ -61,10 +65,30 @@ const MUTANTS = [
     [['two', 'BelowBlocksBeforeStop', 'broken']]],
   ['drain ignores the current generation', 'target[1].fingerprint = cp.fp /\\ target[1].resultGeneration = target[1].generation',
     'target[1].fingerprint = cp.fp', [['copilot', 'DrainSendsNoReplacedReport', 'broken']]],
+  ['root Stop skips discovery (harness.cjs#stop, mutagate.mjs#rootGate)',
+    'found(i) == Discovery /\\ ChangedInSession(i) /\\ ~target[i].registered', 'found(i) == FALSE',
+    [['revert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['noRevert', 'SilentStopMeansPassOnTheseFiles', 'broken']]],
+  ['discover leaves the missing base unrecorded (mutagate.mjs#discover:"sessionBase(c)")',
+    'base\' = IF rec THEN [at |-> "stop", test |-> test] ELSE base', "base' = base",
+    [['lateBase', 'SilentStopMeansPassOrBaseLimit', 'broken']]],
+  ['a hooked Target edit retains its found mark (mutagate.mjs#recordWrite:"delete t.found")',
+    '[ClearMarks EXCEPT ![i].generation = @ + 1]', '[target EXCEPT ![i].generation = @ + 1]',
+    [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['the marked worker starts after its mark clears (mutagate.mjs#main:"args.found")',
+    '  /\\ target[i].found\n', '', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['the second worker attempt starts after its mark clears (mutagate.mjs#hasFoundMark)',
+    '/\\ run[i].by = "foundWorker" => target[i].found', '/\\ TRUE', [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['the marked worker publishes after its mark clears (mutagate.mjs#publish:"latest.found")',
+    'Publishable(i) == Fresh(i) /\\ (run[i].by = "foundWorker" => target[i].found)', 'Publishable(i) == Fresh(i)',
+    [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['an unrelated hooked write retains the mark (mutagate.mjs#recordWrite:"delete t.found")',
+    "target' = ClearMarks\n", "target' = target\n", [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
 ];
 
 // The code anchors of the model, its map, the replays and this skill (anchors.mjs); fewer than FLOOR, the count at the last sync, fail.
-const FLOOR = 174, broken = anchorReport(REPO, ['Target.tla', 'Target.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f))), FLOOR);
+const FLOOR = 227;
+const citations = ['Target.tla', 'Target.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f)));
+const broken = anchorReport(REPO, [...citations, 'test/stop-races.mjs'], FLOOR);
 if (process.argv.includes('--anchors')) process.exit(broken ? 1 : 0);
 const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
 if (!fs.existsSync(JAR) || java.status !== 0) {
@@ -102,19 +126,20 @@ let bad = broken;
 const started = performance.now();
 console.log(`TLC | outputs ${OUT}`);
 for (const config of configs) {
-  const start = performance.now(), native = config === 'copilot';
+  const start = performance.now(), native = config === 'copilot', pair = config === 'two' || config === 'combined', late = config === 'lateBase';
   async function check(spec, invariants, expected, label = '') {
     const r = await tlc(spec, config, invariants, `${config}-${label}${invariants[0]}`);
     return invariants.map(inv => {
       const got = r.holds ? 'holds' : r.violated === inv ? 'broken' : 'unchecked';
       const ok = got === expected;
       if (!ok) bad++;
-      return `${label}${config.padEnd(8)} ${inv.padEnd(32)} ${got.padEnd(8)} ${r.states.padStart(7)} states  ${ok ? (label === 'F3 ' ? 'KNOWN GAP F3' : label ? 'ok, mutant caught' : expected === 'broken' ? 'ok, goal reached' : 'ok') : 'UNEXPECTED: ' + r.file}`;
+      return `${label}${config.padEnd(8)} ${inv.padEnd(32)} ${got.padEnd(8)} ${r.states.padStart(7)} states  ${ok ? (label === 'F3 ' ? 'KNOWN GAP F3' : label === 'L1 ' ? 'stated limit L1' : label ? 'ok, mutant caught' : expected === 'broken' ? 'ok, goal reached' : 'ok') : 'UNEXPECTED: ' + r.file}`;
     });
   }
   const rows = await Promise.all([
-    ...(config === 'two' ? [check(base, [safety[0]], 'broken', 'F3 ')] : []),
-    check(base, [...(config === 'two' ? safety.slice(1) : safety), ...(native ? ['StreakBounded', 'DrainSendsNoReplacedReport'] : [])], 'holds'),
+    ...(pair || late ? [check(base, [safety[0]], 'broken', late ? 'L1 ' : 'F3 ')] : []),
+    check(base, [...(pair || late ? safety.slice(1) : safety), ...(late ? ['SilentStopMeansPassOrBaseLimit'] : []),
+      ...(!native && config !== 'two' ? ['WorkerOnlyWithMark'] : []), ...(native ? ['StreakBounded', 'DrainSendsNoReplacedReport'] : [])], 'holds'),
     ...[...goals, ...(native ? ['GoalNeverLimited', 'GoalNeverDrains', 'GoalNeverRunsWorker'] : [])].map(inv => check(base, [inv], 'broken')),
   ]);
   console.log(rows.flat().join('\n'));

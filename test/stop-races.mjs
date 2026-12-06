@@ -2,7 +2,37 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { inputFiles, stamp } from '../scripts/inputs.cjs';
 import * as m from '../scripts/mutagate.mjs';
+
+// Use a real Session base (base.cjs#record) and exclude the fixture cache from discovery.
+export async function committed(f, base) {
+  const git = (...args) => {
+    const r = spawnSync('git', args, { cwd: f.c.repo, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  f.put('.gitignore', '.cache/\n');
+  git('init', '-q');
+  git('config', 'core.excludesFile', os.devNull);
+  git('add', '-A');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base');
+  if (base) {
+    f.put('.cache/repos/.pruned', '');
+    await m.handleHook({ ...f.c, unknown: [] }, {}, 'SessionStart');
+  }
+}
+
+function captureWorkers(c) {
+  const workers = [];
+  c.spawn = (_, args) => {
+    workers.push(args.slice(1));
+    return { on() { return this; }, unref() {} };
+  };
+  return workers;
+}
 
 export function stopRaces(fixture, mutants) {
   for (const measured of [false, true]) test('KNOWN GAP F3: earlier pass becomes ' + (measured ? 'below' : 'pending') + ' during a later inline run', async t => {
@@ -109,4 +139,59 @@ export function stopRaces(fixture, mutants) {
     assert.deepEqual(await cp.drain(c, { toolName:'create' }), []);
   });
 
+  test('a hooked README write clears both discovered Targets and neither gets another marked worker', async t => {
+    const f = fixture(t, { gateBudgetSec: 0 }), { c } = f, workers = captureWorkers(c);
+    f.put('src/main/java/acme/Bar.java', 'package acme; public class Bar {}');
+    await committed(f, true);
+    for (const name of ['Foo', 'Bar']) f.put(f.test.replace('Foo', name), `package acme; class ${name}Test { int weak; }`);
+    const first = await m.rootGate(c, { hook: true });
+    assert.equal(first.block, true);
+    const keys = ['acme.Bar', 'acme.Foo'].map(name => m.hash(name));
+    assert.deepEqual(workers.sort(), keys.map(key => ['worker', '--repo', c.repo, '--session', c.sid, '--key', key, '--found']).sort());
+    const inputs = () => keys.map(key => {
+      const t = m.state(c).targets[key];
+      const files = inputFiles(c, t);
+      return [t.generation, m.fingerprint(c, t, files), stamp(files.map(file => path.join(c.repo, file)))];
+    });
+    const before = inputs();
+    assert.ok(keys.every(key => m.situation(c, key).discovered));
+    f.put('README.md', 'changed');
+    await m.handleHook(c, { tool_use_id: 'readme', tool_input: { file_path: path.join(c.repo, 'README.md') } }, 'PostToolUse');
+    assert.deepEqual(inputs(), before);
+    for (const key of keys) {
+      const v = m.situation(c, key);
+      assert.equal(v.discovered, false);
+      assert.equal(v.kind, 'pending');
+    }
+    await m.rootGate(c, { hook: true });
+    assert.equal(workers.length, 2);
+  });
+
+  test('native agentStop discovers a shell test and its ordinary worker publishes after the mark clears', async t => {
+    const f = fixture(t, { gateBudgetSec: 0 }), { c } = f, key = m.hash('acme.Foo');
+    const env = { CLAUDE_PLUGIN_DATA: c.root, MUTAGATE_HOOK_SESSION: c.sid, MUTAGATE_HARNESS: 'copilot' };
+    for (const [k, value] of Object.entries(env)) {
+      const old = process.env[k];
+      t.after(() => { if (old === undefined) delete process.env[k]; else process.env[k] = old; });
+      process.env[k] = value;
+    }
+    // main(worker) opens the hashed session file, as it does for the spawned command.
+    c.session = m.hash(c.sid);
+    c.stateFile = path.join(c.data, 'state', c.session + '.json');
+    const workers = captureWorkers(c);
+    await committed(f, true);
+    Object.assign(c, { harness: 'copilot', profile: m.harness().profiles.copilot, args: { harness: 'copilot' } });
+    f.put(f.test, 'package acme; class FooTest { int weak; }');
+    assert.match((await m.copilot().agentStop(c, {})).block, /results pending/);
+    assert.deepEqual(workers, [['worker', '--repo', c.repo, '--session', c.sid, '--key', key]]);
+    assert.equal(m.situation(c, key).discovered, true);
+    f.put('README.md', 'changed');
+    // The native handler clears the mark in mutagate.mjs#recordWrite. Replay the argv from copilot.cjs#agentStop.
+    await m.recordWrite({ ...c, args: { ...c.args, mutate: true } }, 'readme', ['README.md']);
+    assert.equal(m.situation(c, key).discovered, false);
+    const pit = t.mock.method(m.runners(), 'pit', async () => ({ raw: mutants('SURVIVED') }));
+    assert.equal(await m.main(workers[0]), 0);
+    assert.equal(pit.mock.callCount(), 1);
+    assert.match((await m.copilot().agentStop(c, { stop_hook_active: true })).block, /acme\.Foo score 0\.00/);
+  });
 }
