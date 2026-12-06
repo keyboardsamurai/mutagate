@@ -112,16 +112,16 @@ function classpathStamp(repo, paths, writes = false) {
     // is constant on both sides, so a build during PIT is not seen there. A large project has some 10,000 to 100,000 entries.
     if (writes && (++entries > 200000 || depth > 64)) throw bound;
     try {
-      const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
+      const stat = fs.lstatSync(file, { throwIfNoEntry: !root, bigint: writes });
       if (!stat) return [file, null];
-      const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
+      const target = stat.isSymbolicLink() ? fs.statSync(file, { bigint: writes }) : stat;
       if (target.isFile()) {
         if (writes) return [file, require('./inputs.cjs').statKey(file)];
         const resolved = root && fs.realpathSync.native(file);
         return resolved && !resolved.startsWith(repo) ? [file, resolved, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
       }
       if (!(writes ? target : stat).isDirectory()) throw Error('incomplete classpath');
-      const key = target.dev + ':' + target.ino;
+      const key = target.dev + ':' + target.ino; // Exact IDs: large Windows inodes must not round into false cycles.
       if (parents.has(key)) throw Error('cyclic classpath');
       parents.add(key);
       try { return [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false, depth + 1))]; }
