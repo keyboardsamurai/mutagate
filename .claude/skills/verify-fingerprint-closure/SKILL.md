@@ -43,7 +43,7 @@ An unexpected difference, missing Result or surviving mutant exits 1. Inspect th
 | Mutants | 9 single-file witnesses across all 6 mutants | 0 | 60.5 s |
 | Anchors | 9 resolve | 0 | <1 s |
 
-## Coverage at sync commit `fa4362a`
+## Coverage at sync commit `f939b07`
 
 | Row | File whose bytes changed the pre-fix outcome | Mutant required to open the row |
 | --- | --- | --- |

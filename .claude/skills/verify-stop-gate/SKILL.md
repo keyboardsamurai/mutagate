@@ -63,11 +63,11 @@ Stop answers silently in both cases. P1 checks the bytes at the answer, independ
 - **F2.** Fixed in `4b9a140`. The one-time pending and failing-tests blocks used the rounds, so a low score never blocked (P3). Now `claimBlock` checks only the flag for a one-time block and counts only below blocks in `t.blocks` (mutagate.mjs#claimBlock:"once ? t[once] : t.blocks >= c.config.maxRounds", mutagate.mjs#claimBlock:"t.blocks++"); repro "holds (P3, F2 fixed)".
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot. Mutant 14 omits the generation check. Queue-order replays require delivery of the current error exactly once. A replay uses the same start time in two generations during queue, drain and CLI report delivery.
 
-## Coverage at sync commit `fa4362a`
+## Coverage at sync commit `f939b07`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `fa4362a` | Model |
+| Code at `f939b07` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs#fingerprint, `inputFiles` inputs.cjs#inputFiles | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `ShellWriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
@@ -104,8 +104,8 @@ A wait may end at any time. The gate can clip a run. Native Copilot can hit its 
 
 Assumptions; the result says nothing when one is false:
 
-- A hooked write and its mark-clearing hook are one step. The ordinary profiles clear on the first write call. Native Copilot clears in its spawned handler, and an ordinary test Registration clears its own mark. The marked worker’s pending and mark checks after quiet and its lock acquisition are one step. A real worker can wait for the lock between them. The retry settle and publication guards still check the live mark.
-- Discovery and the gate’s first read form one step. The scan assumes an eligible, unambiguous test in the Git Repo file list. Git selects R from the base commit, HEAD or the empty tree. After a reset, rebase or branch switch the scan also compares with the old base commit if available. A dirty file counts only when its saved SHA-1 changes. The model abstracts that comparison as equality of bytes. It omits nested repos, ignored files, out-of-repo symlinks, ambiguity and oldest-warning order, the 20-attempt cap and overflow hints, and unreadable or unsaved dirty files beyond the size or 1,000-path limits.
+- A hooked write and its mark-clearing hook are one step. The ordinary profiles clear on the first write call. Native Copilot clears in its spawned handler, and an ordinary test Registration clears its own mark. The marked worker’s pending and mark checks after quiet and its lock acquisition are one step. A real worker can wait for the lock between them. In `RunStartsOver`, the retry mark check (`c.settle` in `runTarget`), the stamp and the Fingerprint of the second attempt form one model step. If a hooked write clears the mark after the check and before the stamp, the Worker starts its second attempt without the mark. The publication guard prevents that attempt from publishing a Result.
+- Discovery and the gate’s first read form one step. The scan assumes an eligible, unambiguous test in the Git Repo file list. Git selects R from the base commit, HEAD or the empty tree. If a rebase, reset or branch switch leaves HEAD without the base commit in its history, R is HEAD and the scan misses a test committed earlier in the session. The scan also compares with the old base commit if available. A dirty file counts only when its saved SHA-1 changes. The model abstracts that comparison as equality of bytes. It omits nested repos, ignored files, out-of-repo symlinks, ambiguity and oldest-warning order, the 20-attempt cap and overflow hints, and unreadable or unsaved dirty files beyond the size or 1,000-path limits.
 - Root Stop performs discovery. SubagentStop and TaskCompleted skip the scan. The model excludes the CLI check envelope and the unknown profile, whose unrelated synchronous write can leave a mark intact.
 - The fingerprint covers every byte the runner reads (`inputFiles`). A runner that reads a file outside it is not modeled.
 - Every write to a fingerprinted file changes its stat key (size, mtime, ctime, inode). Ceiling: a filesystem whose timestamps are too coarse to see an edit and its undo, and a tool that restores the timestamps; there an edit and its undo during a run can again publish the result of the other bytes (F1).

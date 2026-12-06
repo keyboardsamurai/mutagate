@@ -8,7 +8,6 @@ import { recordedPayload, scrubEnv } from '../../../test/scratch.mjs';
 import { javaSurvivor } from './rows.mjs';
 import { intercept, verifyCut } from './intercept.mjs';
 
-const base = createRequire(import.meta.url)('../../../scripts/base.cjs');
 const source = 'src/main/java/acme/Foo.java', test = 'src/test/java/acme/FooTest.java', target = 'acme.Foo';
 const testText = 'package acme; class FooTest {}';
 const register = ['lock:register','temp:register','register'];
@@ -31,12 +30,13 @@ const boundaries = {
 export const discoveryRows = Object.keys(boundaries);
 
 // Force only the Git timeout input to sessionBase. The marker and its recovery use the real engine.
-async function timeoutOnce(fn) {
+async function timeoutOnce(base, fn) {
   const record = base.record;
   base.record = () => { throw Object.assign(Error('no answer in 3 s'), {code:'ETIMEDOUT'}); };
   try { return await fn(); } finally { base.record = record; }
 }
-export async function replayDiscovery(m, tmp, name, cut) {
+export async function replayDiscovery(entry, tmp, name, cut) {
+  const m = await import(entry), base = createRequire(entry)('./base.cjs');
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(tmp,'discovery-'))), repo = path.join(dir,'repo');
   const native = name.startsWith('copilot'), harness = native ? 'copilot' : 'claude';
   const env = {...scrubEnv(), CLAUDE_PLUGIN_DATA:path.join(dir,'cache')};
@@ -123,7 +123,8 @@ export async function replayDiscovery(m, tmp, name, cut) {
       assert.deepEqual(Object.keys(m.state(c).targets),present ? [key] : []);
       if (present) {
         const t = state();
-        assert.deepEqual([t.target,t.tests,t.generation,!!t.found],[target,[test],1,marked]);
+        assert.deepEqual([t.target,t.tests,t.generation],[target,[test],1]);
+        assert.equal(!!t.found,marked,marked ? 'missing found mark' : 'found mark was not cleared');
       }
     }
     function reason(r) { return r.answer.reason || r.answer.systemMessage || r.answer.message || ''; }
@@ -143,7 +144,7 @@ export async function replayDiscovery(m, tmp, name, cut) {
       const late = name === 'base-late', timeout = name === 'base-timeout';
       if (late) put(test,testText);
       const start = () => call(late ? 'Stop' : 'SessionStart',true);
-      const first = timeout ? await timeoutOnce(start) : await start();
+      const first = timeout ? await timeoutOnce(base,start) : await start();
       const installed = first.commits.some(p => ['link:base','rename:base'].includes(p));
       const disabled = first.commits.includes('base-off');
       assert.equal(fs.existsSync(baseFile),installed);
@@ -159,7 +160,7 @@ export async function replayDiscovery(m, tmp, name, cut) {
         limit = disabled ? 'base-off' : 'L1 late base';
       }
       const baseline = base.load(baseFile);
-      if (disabled) assert.equal(baseline,null);
+      if (disabled) assert.equal(baseline,null,'Stop recorded a Session base after the timeout marker');
       else assert.deepEqual(Object.keys(baseline.dirty),usable ? [] : [test]);
       put(test,testText+' // next change');
       const changed = await call('Stop');

@@ -9,5 +9,10 @@ export const mutants = [
     ['return updateState(c, s => {\n    const latest = s.targets[key];\n    if (!(latest','const ok = await updateState(c, s => {\n    const latest = s.targets[key];\n    if (!(latest'],
     ['    atomic(resultFile(c, key), result);',''],['  });\n}\n// Run identity','  });\n  if (ok) atomic(resultFile(c, key), result);\n  return ok;\n}\n// Run identity']]},
   // drain disconnected: the twin's new entry would hide it from the Stop rows.
-  {id:'M6',name:'copilot-redelivery',file:'copilot.cjs',why:'native write kept the stale outbox entry',edits:[['deliveries: cp.drain,','deliveries: async () => [],']]}
+  {id:'M6',name:'copilot-redelivery',file:'copilot.cjs',why:'native write kept the stale outbox entry',edits:[['deliveries: cp.drain,','deliveries: async () => [],']]},
+  {id:'M7',name:'worker-during',why:'no publication after the write',edits:[[' && (!c.marked || latest.found)','']]},
+  {id:'M8',name:'discover-stop',why:'missing found mark',edits:[['register(c, f, undefined, all, true)','register(c, f, undefined, all)']]},
+  {id:'M9',name:'worker-clear',why:'found mark was not cleared',edits:[['delete t.found','void t.found']]},
+  {id:'M10',name:'copilot-register',why:'found mark was not cleared',edits:[['found: found || undefined','found: found || old?.found']]},
+  {id:'M11',name:'base-timeout',why:'Stop recorded a Session base after the timeout marker',edits:[['if (exists(baseOff(c))) return null;','']]},
 ];

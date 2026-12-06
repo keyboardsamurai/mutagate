@@ -11,7 +11,7 @@ import { mutants } from './mutants.mjs';
 import { scrubEnv } from '../../../test/scratch.mjs';
 
 const root = path.resolve(import.meta.dirname,'../../..'), here = path.relative(root,import.meta.dirname);
-const SYNC = 'fa4362a', FLOOR = 25, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs'];
+const SYNC = 'f939b07', FLOOR = 25, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs'];
 const git = spawnSync('git',['--version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mg-hook-atomicity-')), started = Date.now();
 Error.stackTraceLimit = 40;
@@ -41,12 +41,12 @@ function registrationGap(name, cut, commits) {
 function lost(r, name) {
   return r.missing && r.failures.length && r.failures.every(f => f === (name.endsWith('strong') ? 'strong test lost its pass' : 'weak Stop lacked below Result: {}'));
 }
-async function engine(id, edits = [], target = 'mutagate.mjs') {
+function engine(id, edits = [], target = 'mutagate.mjs') {
   let dir = path.join(root,'scripts');
   if (edits.length) {
     const dest = path.join(tmp,id,'scripts');
     fs.cpSync(path.join(root,'references'),path.join(tmp,id,'references'),{recursive:true});
-    fs.cpSync(dir,dest,{recursive:true});
+    fs.cpSync(dir,dest,{recursive:true,dereference:true}); // Mutant edits must stay in the copy even if scripts is linked.
     dir=dest;
     const file = path.join(dir,target); let text=fs.readFileSync(file,'utf8');
     for (const [before,after] of edits) {
@@ -55,7 +55,15 @@ async function engine(id, edits = [], target = 'mutagate.mjs') {
     }
     fs.writeFileSync(file,text);
   }
-  return import(pathToFileURL(path.join(dir,'mutagate.mjs')));
+  return pathToFileURL(path.join(dir,'mutagate.mjs'));
+}
+async function replayMutant(entry, row, cut) {
+  if (!discoveryRows.includes(row.name)) return drive(await import(entry),tmp,row.name,orders(row.name)[0],cut);
+  try { return {...await replayDiscovery(entry,tmp,row.name,cut), failures:[]}; }
+  catch (e) {
+    if (e.code !== 'ERR_ASSERTION') throw e;
+    return {failures:[e.message.split('\n')[0]]}; // Node appends the value diff after the assertion text.
+  }
 }
 async function main() {
   const args=process.argv.slice(2), pos=args.indexOf('--only');
@@ -77,26 +85,26 @@ async function main() {
   const wants = n => !selected || selected.includes(n);
   const clean = scrubEnv();
   for (const k of Object.keys(process.env)) if (!(k in clean)) delete process.env[k];
-  const m=await engine();
   if (args.includes('--mutants')) {
     const rows=mutants.filter(row=>wants(row.name));
     if (!rows.length) throw Error('no mutants selected');
     for (const row of rows) {
-      if (!git && row.name.startsWith('copilot')) { console.log(row.id+' SKIPPED: git unavailable'); skipped++; continue; }
-      const mutant=await engine(row.id,row.edits,row.file), order=orders(row.name)[0];
-      const probe=await drive(mutant,tmp,row.name,order);
+      if (!git && (row.name.startsWith('copilot') || discoveryRows.includes(row.name))) { console.log(row.id+' SKIPPED: git unavailable'); skipped++; continue; }
+      const mutant=engine(row.id,row.edits,row.file);
+      const probe=await replayMutant(mutant,row);
       let r=probe, cut='uncut'; // a row without a cut kind must break the uncut run
       if (row.kind) {
         if (probe.failures.length) throw Error(row.id+' uncut control: '+probe.failures);
         cut=points(probe.trace).find(p=>p.i===row.i && p.kind===row.kind && p.label===row.label);
         if (!cut) throw Error('STALE MUTANT '+row.id+': missing cut '+JSON.stringify(points(probe.trace)));
-        r=await drive(mutant,tmp,row.name,order,cut);
+        r=await replayMutant(mutant,row,cut);
       }
       if (r.failures.includes(row.why)) console.log(row.id,'mutant caught',row.name,JSON.stringify(cut),r.failures[0]);
       else { failed++; console.error(row.id,'FAIL expected',row.why,'got',r.failures); }
     }
     return;
   }
+  const entry=engine(), m=await import(entry);
   for (const name of scenarios.filter(wants)) for (const order of orders(name)) {
     if (!git && name.startsWith('copilot')) { console.log(name,'SKIPPED: git unavailable'); skipped++; continue; }
     const probe=await drive(m,tmp,name,order);
@@ -120,12 +128,12 @@ async function main() {
   }
   for (const name of discoveryRows.filter(wants)) {
     if (!git) { console.log(name,'SKIPPED: git unavailable'); skipped++; continue; }
-    const probe = await replayDiscovery(m,tmp,name);
+    const probe = await replayDiscovery(entry,tmp,name);
     const cuts = points(probe.trace);
     let pass=0, claims=0;
     const limits = new Map();
     for (const cut of cuts) try {
-      const r = await replayDiscovery(m,tmp,name,cut);
+      const r = await replayDiscovery(entry,tmp,name,cut);
       if (r.knownGap) claims++;
       else if (r.limit) limits.set(r.limit,(limits.get(r.limit)||0)+1);
       else pass++;

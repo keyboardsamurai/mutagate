@@ -8,7 +8,7 @@ import { report } from '../verify-stop-gate/anchors.mjs';
 import { defaults, full } from './rows.mjs';
 import { mutants, mutate } from './mutants.mjs';
 
-const SYNC = 'fa4362a', FLOOR = 9, here = path.relative(root, import.meta.dirname);
+const SYNC = 'f939b07', FLOOR = 9, here = path.relative(root, import.meta.dirname);
 const keep = process.env.KEEP === '1', win = process.platform === 'win32';
 function result(s, row) {
   const p = s.cli(['run', row.test, ...row.args || [], '--sync', '--json']);

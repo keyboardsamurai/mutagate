@@ -39,7 +39,7 @@ Measured on macOS with the fixture dependencies installed. No row was skipped in
 | Mutants | 10 | 10 reproducible mismatches across 8 mutants (M8 skipped on a case-sensitive filesystem) | 88.1 s |
 | Anchors | 9 citations | All resolve | <1 s |
 
-## Coverage at sync commit `fa4362a`
+## Coverage at sync commit `f939b07`
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.

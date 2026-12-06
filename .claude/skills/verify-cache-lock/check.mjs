@@ -14,7 +14,7 @@ import { report as anchorReport, anchorsOf, resolve as resolveAnchor } from '../
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = 'fa4362a', FILE = 'scripts/mutagate.mjs';
+const SYNC = 'f939b07', FILE = 'scripts/mutagate.mjs';
 // The symbols that SKILL.md Coverage names, as anchors: a hunk of FILE that meets the span of one needs a model review.
 const COVERED = ['read', 'json', 'cacheJson', 'atomic', 'state', 'alive', 'owner', 'dead', 'abandoned', 'create', 'abandonedBreak', 'pause', 'breakLock', 'lock', 'updateState'].map(s => ['mutagate.mjs', s].join('#'));
 const PROCS = process.env.PROCS || '3'; // PROCS=4: only the kill rows, or the configurations in CONFIGS (CONFIGS=sleepKill,freeze)

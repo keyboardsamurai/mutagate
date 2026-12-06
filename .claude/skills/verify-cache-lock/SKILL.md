@@ -30,7 +30,7 @@ Needs Java 11+ and `tla2tools.jar` at `~/.cache/tla/tla2tools.jar` or in `TLA2TO
 
 The configurations say what goes wrong besides the order of steps. `kill`: a signal ends up to two processes at any step (a hook timeout). `sleep`: the system sleeps once for over 60 s. `sleepKill`: one kill and one sleep. `freeze`: one process stops once for over 60 s while the others run (SIGSTOP, a paused VM). `mixed`: one kill, one sleep and one freeze. `kill4`: `kill` with four processes. A row that ends in `Short` (`sleepShort`, `sleepKillShort`, `freezeShort`, `mixedShort`) gives process 1 a short budget: the prune (0), a runner lock wait near the run deadline, or `runTarget` with little budget left.
 
-Measured at sync commit `fa4362a` with the pinned TLC jar on macOS.
+Baseline times were measured at `fa4362a` with the pinned TLC jar on macOS.
 
 | Mode | Outcome | Time |
 | --- | --- | ---: |
@@ -86,11 +86,11 @@ Only four processes and two kills show that the token compare of a break lock (m
 
 `freeze OneHolder` is broken by design: the frozen holder loses its lock and does not know (ADR-0023, Consequences). It is listed as the ceiling, not as a finding.
 
-## Coverage at sync commit `fa4362a`
+## Coverage at sync commit `f939b07`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `fa4362a`, scripts/mutagate.mjs | Model |
+| Code at `f939b07`, scripts/mutagate.mjs | Model |
 | --- | --- |
 | `json` mutagate.mjs#json, `cacheJson` mutagate.mjs#cacheJson, `state` mutagate.mjs#state | `ReadState`: one read of the state file |
 | `atomic` mutagate.mjs#atomic | `WriteState`: the successful rename (mutagate.mjs#atomic:"fs.renameSync(tmp, p)") is the step. On Windows each refused attempt leaves the state file as it was |
@@ -111,7 +111,7 @@ The anchors have the form `<file>#<symbol>` or `<file>#<symbol>:"<marker>"` (the
 
 ## Scope
 
-The Session base lives in `<data>/base/<session>.json` outside `updateState`. base.cjs#record:"fs.writeFileSync(tmp" writes a private file. base.cjs#record:"fs.linkSync(tmp, file)" publishes it once. EEXIST reads the winner. If hard links fail and the destination is absent, base.cjs#record:"fs.renameSync(tmp, file)" publishes the file. The hook atomicity skill cuts these operations. The lock model covers the session state file.
+The Session base lives in `<data>/base/<session>.json` outside `updateState`. base.cjs#record:"fs.writeFileSync(tmp" writes a private file. base.cjs#record:"fs.linkSync(tmp, file)" publishes it once. EEXIST reads the winner. If hard links fail and the destination is absent, base.cjs#record:"fs.renameSync(tmp, file)" publishes the file. The hook atomicity skill cuts the private file write, the hard link and the fallback rename. No check covers concurrent Session base creation (EEXIST). The lock model covers the session state file.
 
 Verified: every order of the syscalls of 3 processes that each call `updateState` once on one session state file, with the faults of each configuration. A waiter may give up at any poll, a release may give up at any try, and a file may get old as soon as its process is dead or frozen, so time is free choice. Distinct states: 34,456 under `kill`, 64,021 under `sleepKill`, 75,805 under `freeze`, 1,190,527 under `mixed`, 2,424,383 under `kill4`. Each `Short` row has the state count of its row without `Short`: after the fix a short budget adds no state. One run of each other configuration with `PROCS=4` at `25e9a95`: `sleep` holds over 242,805 states, `sleepKill` over 3,936,029, `freeze` (P3) over 3,469,385. `sleepShort`, `sleepKillShort` and `freezeShort` were last run with four processes at `02555d0`, and `mixedShort` never. One run each with four processes and a `Lock.cfg` by hand, at `02555d0` (the model with no `watch`): two kills and one sleep hold over 4,912,591 states (P1), one kill and one freeze over 19,423,457 (P3), one sleep and one freeze over 6,673,305 (P3), and one kill, one sleep and one freeze over 58,961,829 (P3).
 

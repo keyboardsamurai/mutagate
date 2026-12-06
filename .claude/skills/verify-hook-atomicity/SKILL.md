@@ -37,7 +37,7 @@ PIT and cargo-mutants have runner stand-ins. The Java mutation survives a missin
 | Run | Observed on macOS, Node 22 |
 | --- | --- |
 | Default | 565 cuts across 22 scenario/order pairs. 431 pass, 120 reproduce known gaps and two cut the native call before it starts. Eleven show the late-base limit L1 and one the durable timeout marker. The additional real lock-timeout row reproduces B3. |
-| Mutants | All four reproduce their designated failure. |
+| Mutants | All nine fail their named row with the expected assertion text. |
 | Anchors | All 25 resolve. |
 
 Allow about three minutes for the full check and a few seconds for the mutants.
@@ -45,17 +45,17 @@ Use `--only` with a comma-separated list from the table below to replay a scenar
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `fa4362a`
+## Coverage at sync commit `f939b07`
 
 | Scenario | What it checks |
 | --- | --- |
-| claude-new-weak | Both call orders exercise the event-to-Registration gap. M2 skips Registration in the twin after a cut before the event commit. |
-| claude-test-edit-weak | A strong test becomes weak. M5 moves the Result rename after the state commit in mutagate.mjs#publish. |
+| claude-new-weak | Both call orders exercise the event-to-Registration gap. |
+| claude-test-edit-weak | A strong test becomes weak. The Stop after a cut in mutagate.mjs#publish must report the weak Result. |
 | claude-target-edit-weak | An edit to the registered Target makes the old pass stale. |
 | claude-new-strong | The uncut control passes. No cut produces a below-threshold block. |
 | copilot-new-weak | A native write can lose Registration before mutagate.mjs#handleHook spawns the handler. |
 | copilot-inline-weak | The first native write adds a weak Rust inline test. Each write through the first Registration has its own cut. |
-| copilot-redelivery | The test edit makes the prior report stale. The uncut native write must remove it from the outbox through copilot.cjs#drain. The gate still judges the Target. M6 disconnects the drain. |
+| copilot-redelivery | The test edit makes the prior report stale. The uncut native write must remove it from the outbox through copilot.cjs#drain. The gate still judges the Target. |
 | base-link, base-rename | Cut SessionStart before and after the private write, base publication and repo-path marker. A durable early base finds a shell-written test. A lost base makes the next Stop record a late base. Both find the test after its next edit. |
 | base-late | A shell write precedes the first Stop. The next uninterrupted Stop keeps the original edit in the base (L1). A further change creates one Registration. |
 | base-timeout | Cut the temporary and final `.off` marker. The durable marker disables discovery for the session. A lost marker permits a late base and discovery of the next edit. |
@@ -69,7 +69,22 @@ The checker removes its temporary repositories, caches and patched engine copies
 mutagate.mjs#register:"found: found || undefined" sets the mark in the Registration. At each cut, the checker reads the saved mark and generation and counts persistent claims against visible block answers. A Worker uses the captured engine, arguments and session environment.
 
 M4 calls mutagate.mjs#reached before adding the claimed block to the gate answer. A busy report write then consumes an invisible round.
-The checker reads the persistent claims and counts the blocks in actual Stop answers. Each mutant must break its own named row. M6 has no cut: it breaks the uncut run.
+
+## Mutants
+
+Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cut. M6 through M11 must fail on an uncut run. A passing row or a different assertion fails the check. M1 and M3 are retired. Their witnesses are in Known gaps.
+
+| Mutant | Change in the copy | Required row and cut | Required assertion text |
+| --- | --- | --- | --- |
+| M2 | Skip Registration in the Claude twin. | `claude-new-weak`, kill at `lock:recordWrite` | `weak Stop lacked below Result: {}` |
+| M4 | Move the report write ahead of the block answer. | `claude-new-weak`, busy at `reached` | `claimed 2, showed 1` |
+| M5 | Write the Result after the state commit. | `claude-test-edit-weak`, kill at `publish` | `weak Stop lacked below Result: {}` |
+| M6 | Disconnect the Copilot drain. | `copilot-redelivery` | `native write kept the stale outbox entry` |
+| M7 | Let a marked Worker publish after a write clears its mark. | `worker-during` | `no publication after the write` |
+| M8 | Omit the found mark from discovery Registration. | `discover-stop` | `missing found mark` |
+| M9 | Keep the mark on a hooked write. | `worker-clear` | `found mark was not cleared` |
+| M10 | Keep the old mark on ordinary Registration. | `copilot-register` | `found mark was not cleared` |
+| M11 | Ignore the session’s `.off` marker. | `base-timeout` | `Stop recorded a Session base after the timeout marker` |
 
 ## Known gaps
 
