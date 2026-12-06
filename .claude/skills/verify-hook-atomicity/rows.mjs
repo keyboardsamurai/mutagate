@@ -11,7 +11,7 @@ const src = 'package acme; public class Foo { public int price(int n) { return n
 const suite = strong => 'package acme; public class FooTest {' + (strong ? 'void check() { assert true; }' : '') + '}';
 export const javaSurvivor = {file:'Foo.java',class:'acme.Foo',line:1,method:'price',mutator:'CONDITIONALS_BOUNDARY',description:'changed boundary',status:'SURVIVED'};
 const calls = ['sync', 'twin', 'Stop', 'Stop', 'Stop'];
-export const scenarios = ['claude-new-weak','claude-test-edit-weak','claude-target-edit-weak','claude-new-strong','copilot-new-weak','copilot-redelivery','copilot-inline-weak'];
+export const scenarios = ['claude-new-weak','claude-test-edit-weak','claude-target-edit-weak','claude-new-strong','copilot-new-weak','copilot-redelivery','copilot-inline-weak','claude-mutants-dropped','copilot-mutants-dropped'];
 export const orders = name => name.startsWith('copilot') ? [calls] : [calls, ['twin','sync',...calls.slice(2)]];
 export async function withWriteRepo(m, tmp, {native, inline, strong, git = native, commit = inline, realWait}, exercise) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(tmp,'row-'))), repo = path.join(dir,'repo');
@@ -45,6 +45,7 @@ export async function withWriteRepo(m, tmp, {native, inline, strong, git = nativ
     const c = m.context({harness}, native ? m.copilot().normalize(post(test,'a')) : post(test,'a'), env);
     m.runners().pit = async () => {
       runs++;
+      if (fs.readFileSync(path.join(repo,source),'utf8').includes('EXCLUDE')) return {raw:[]};
       const killed = fs.readFileSync(path.join(repo,test),'utf8').includes('assert') &&
         !fs.readFileSync(path.join(repo,source),'utf8').includes('NEW');
       return {raw:[{...javaSurvivor,status:killed ? 'KILLED' : 'SURVIVED'}]};
@@ -82,16 +83,16 @@ export async function withWriteRepo(m, tmp, {native, inline, strong, git = nativ
 
 export async function drive(m, tmp, name, order, fault) {
   const native = name.startsWith('copilot'), inline = name === 'copilot-inline-weak';
-  const strong = name.endsWith('strong'), prior = name.includes('edit') || name.endsWith('redelivery');
-  return withWriteRepo(m,tmp,{native,inline,strong:strong || prior && !native,realWait:fault?.kind === 'contention'},async f => {
-    const {c,handler,harness,put,post,invoke,payload,target} = f, file = name.includes('target-edit') ? source : f.file;
+  const dropped = name.endsWith('mutants-dropped'), strong = name.endsWith('strong'), prior = dropped || name.includes('edit') || name.endsWith('redelivery');
+  return withWriteRepo(m,tmp,{native,inline,strong:strong || prior && !native && !dropped,realWait:fault?.kind === 'contention'},async f => {
+    const {c,handler,harness,put,post,invoke,payload,target} = f, file = name.includes('target-edit') || dropped ? source : f.file;
     if (inline) f.addInline();
     if (prior) {
       await invoke(handler,JSON.stringify(post(test,'seed')),null,[]);
       const v = m.situation(c,m.hash('acme.Foo'));
-      assert.equal(v?.result?.status,native ? 'below':'pass','seed Result');
+      assert.equal(v?.result?.status,native || dropped ? 'below':'pass','seed Result');
       if (native) assert.equal(m.state(c).outbox.length,1);
-      if (name.includes('target-edit')) put(source,src+' // NEW'); else put(test,suite(false) + (native ? ' // edited' : ''));
+      if (dropped) put(source,src+' // EXCLUDE'); else if (name.includes('target-edit')) put(source,src+' // NEW'); else put(test,suite(false) + (native ? ' // edited' : ''));
     }
     const input = JSON.stringify(post(file,'write')), spawned = [], trace = [], failures = [];
     let shown = 0, knownGap = false, scope = false, previousBlocked = false;
@@ -119,10 +120,11 @@ export async function drive(m, tmp, name, order, fault) {
       const {answer} = result, blocked = answer.decision === 'block', reason = answer.reason || answer.systemMessage || answer.message || '';
       previousBlocked = blocked; shown += Number(blocked);
       scope = (name === 'copilot-new-weak' || inline) && fault?.i === 0 && fault.kind === 'kill' && fault.n === 0;
-      if (!cut && !scope && !strong && !(reason.includes(target) && /score 0\.00/.test(reason))) failures.push('weak Stop lacked below Result: '+JSON.stringify(answer));
+      if (!cut && !scope && !strong && !dropped && !(reason.includes(target) && /score 0\.00/.test(reason))) failures.push('weak Stop lacked below Result: '+JSON.stringify(answer));
       if (strong && blocked && /score/.test(reason)) failures.push('strong test blocked: '+reason);
       const t = Object.values(m.state(c).targets).find(t => t.file === (inline ? file : source));
-      const claimed = (t?.blocks || 0) + Number(!!t?.pendingBlocked) + Number(!!t?.errorBlocked);
+      if (dropped && !cut && !(blocked && /went from 1 to 0/.test(reason)) && t?.mutantsDropped !== 0) failures.push('mutant drop lost its block');
+      const claimed = (t?.blocks || 0) + Number(!!t?.pendingBlocked) + Number(!!t?.errorBlocked) + Number(t?.mutantsDropped === 0);
       if (claimed > shown) {
         if (fault?.kind === 'kill' && order[fault.i] === 'Stop' && trace[fault.i]?.commits.includes('claimBlock') && claimed === shown+1) knownGap=true;
         else failures.push(`claimed ${claimed}, showed ${shown}`);

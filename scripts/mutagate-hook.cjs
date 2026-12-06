@@ -384,8 +384,10 @@ const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], e
 
 
 
+
+
 const newTarget = r => ({ target: r.target, file: r.file, language: r.language, module: r.module, tests: r.tests, testNames: r.testNames, secondary: r.secondary,
-  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
+  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, mutantsDropped: undefined, belowMutants: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
 
 const bump = t => { t.generation = (t.generation || 0) + 1; t.changedAt = Date.now(); };
 const resultFile = (c, key) => path.join(c.data, 'results', c.session, key + '.json');
@@ -473,7 +475,7 @@ async function runTarget(c, key, runner) {
       if (clipped) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: clipped.message }); return null; }
       const published = await publish(c, key, t, result, fp, seen);
       trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
-      if (published) return identify(result, t.generation);
+      if (published) return identify(dropResult(c, state(c).targets[key], result), t.generation);
     }
     return null;
   } finally { release(); }
@@ -489,6 +491,12 @@ async function publish(c, key, t, result, fp, seen) {
     if (!(latest && latest.generation === t.generation && now === fp && unwritten && (!c.marked || latest.found))) return false;
 
     if (s.outbox?.some(e => e.key === key && e.run === result.started_at)) s.outbox = s.outbox.filter(e => e.key !== key);
+    if (latest.mutantsDropped === undefined) { // compare with the last below Result of the session, also across error and other unscored Results
+      const before = cacheJson(resultFile(c, key)), last = before?.status === 'below' ? mutantCount(before) : latest.belowMutants, pass = passes(c, latest, result);
+      if (pass && last > mutantCount(result)) latest.mutantsDropped = last;
+      const kept = pass || result.status === 'below' ? undefined : last;
+      if (latest.mutantsDropped !== undefined || kept !== latest.belowMutants) { latest.belowMutants = kept; atomic(c.stateFile, s); } // Keep the facts if this process dies after replacing the Result.
+    }
     atomic(resultFile(c, key), result);
     latest.lastRunMs = Math.max(result.duration_ms, latest.lastRunMs || 0);
     latest.fingerprint = fp;
@@ -506,23 +514,30 @@ const publishedRun = (c, key, t) => t && t.resultGeneration === t.generation && 
 const currentRun = (c, key, t, r) => t && t.generation === runGeneration.get(r) && publishedRun(c, key, t) === r.started_at;
 
 const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
+
+const mutantCount = r => r.raw ? r.raw.filter(m => !m.ignored).length : r.killed + r.survived + r.waived + r.filtered_junk + r.error_mutants;
+const passes = (c, t, r) => r && !r.tests_deleted && (r.status === 'pass' || r.status === 'unscored' && (r.error?.startsWith(NO_MUTANTS) || elsewhere(c, t, r)));
+
+const droppedResults = new WeakSet();
+const dropResult = (c, t, r, total = r && mutantCount(r)) => { if (!(t?.mutantsDropped > 0 && passes(c, t, r) && total < t.mutantsDropped)) return r;
+  const view = { ...r, status: 'unscored', score: null, error: `the mutants of ${t.target} went from ${t.mutantsDropped} to ${total} in this session; the passing score has fewer mutants. If the code is gone, stop again; if an exclusion is right, a person records it with mutagate waive` }; droppedResults.add(view); return view; };
 const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
 function loadResult(c, key, t, expectedFingerprint, diff = true) {
 
   const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json')), diff].join('|'), r = cacheJson(file);
   if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
     (expectedFingerprint ?? fingerprint(c, t))) return null;
-  if (!r.raw) return identify(r, t.generation);
+  if (!r.raw) return identify(dropResult(c, t, r), t.generation);
   if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }, diff) });
-  return identify(normalized.get(file).r, t.generation);
+  return identify(dropResult(c, t, normalized.get(file).r, mutantCount(r)), t.generation);
 }
 
 
 function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const away = elsewhere(c, t, r); // its text names the choice, with no advice
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
+  const dropped = droppedResults.has(r), away = !dropped && elsewhere(c, t, r); // its text names the choice, with no advice
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : dropped ? [1, 'block', 'mutantsDropped'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
-  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? identify({ ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` }, runGeneration.get(r)) : r, code, obligation, once };
+  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? identify({ ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` }, runGeneration.get(r)) : r, code, obligation, once, ...dropped ? { attention: true } : {} };
 }
 
 
@@ -546,8 +561,8 @@ async function claimBlock(c, key, once, streak) {
   if (c.config.mode !== 'gate') return false;
   return updateState(c, s => {
     const t = s.targets[key];
-    if (!t || (once ? t[once] : t.blocks >= c.config.maxRounds)) return false;
-    if (once) t[once] = true;
+    if (!t || (once === 'mutantsDropped' ? !t[once] : once ? t[once] : t.blocks >= c.config.maxRounds)) return false;
+    if (once) t[once] = once === 'mutantsDropped' ? 0 : true;
     else t.blocks++;
     if (streak !== undefined) s.stopStreak = streak + 1;
     return true;
@@ -871,7 +886,7 @@ async function handleHook(c, p, event, raw = p) {
         if (runtimeRequire('./errors.cjs').gateAdvice(budgetSec, c.config.runBudgetSec, v.lastRunMs)) continue;
         const r = await runTarget({ ...c, settle, deadline: end, budgetSec }, key, c.runner), text = r && r.status !== 'pass' ? report(r, c.config) : null; // c.runner: test seam, as gate's runner
         const send = r && await pf.survivor(c, key, r, text); // the report to deliver in this call; the Copilot profile puts it in the outbox and gives null (ADR-0019)
-        if (send) { msgs.push(send); wake ||= r.status === 'below' || r.agent_caused; }
+        if (send) { msgs.push(send); wake ||= r.status === 'below' || r.agent_caused; if (situation(c, key, { r })?.attention) wake = true; }
       }
     } else pf.rerun(c, keys, raw, seen);
     if (!msgs.length) return {};
