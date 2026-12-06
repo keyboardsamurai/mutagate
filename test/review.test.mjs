@@ -193,18 +193,30 @@ if (out) fs.writeFileSync(out.slice(out.indexOf('=')+1),fs.readFileSync('pom.xml
   assert.equal(fs.statSync(cache).mtimeMs,1700000000000,'a compile cache hit must not write a second stamp');
 });
 
-test('a write stamp bounds a deep directory walk without comparing a partial stamp', t => {
+for (const mode of ['native','large inode IDs','linked large inode IDs']) test(`a write stamp bounds a deep directory walk without comparing a partial stamp (${mode})`, t => {
   const {c,put} = fixture(t), root = path.join(c.repo,'build/classes'), stamp = () => m.runners().classpathStamp(c.repo,[root],true);
   put('build/classes/Foo.class','clean');
+  if (mode === 'linked large inode IDs') {
+    const linked = path.join(c.repo,'linked'); fs.mkdirSync(linked);
+    fs.symlinkSync(linked,path.join(root,'d'),'junction');
+  }
   const deep = path.join(root,...Array(66).fill('d')); fs.mkdirSync(deep,{recursive:true});
-  const stat = fs.lstatSync;
-  t.mock.method(fs,'lstatSync',function(file,...args) {
-    assert.notEqual(file,deep,'the walk must stop before reaching the deepest entry');
-    return stat.call(this,file,...args);
-  });
+  for (const method of ['lstatSync','statSync']) {
+    const stat = fs[method];
+    t.mock.method(fs,method,function(file,...args) {
+      assert.notEqual(file,deep,'the walk must stop before reaching the deepest entry');
+      const s = stat.call(this,file,...args);
+      if (mode !== 'native' && s?.isDirectory()) {
+        const ino = 2n ** 60n + BigInt(path.relative(root,file).split(path.sep).filter(Boolean).length);
+        s.ino = args[0]?.bigint ? ino : Number(ino); // Distinct Windows file IDs can round to the same Number.
+      }
+      return s;
+    });
+  }
   const before = stamp(); assert.ok(before);
   put('build/classes/Foo.class','raced');
   assert.equal(stamp(),before,'a bounded walk returns one constant, not its partial file keys');
+  assert.equal(before,'bounded-classpath','the walk must reach its depth bound');
 });
 // width class files in one directory, all mocked onto one real file; the bound counts the root too.
 const wideStamp = (t, width) => {
@@ -227,6 +239,7 @@ const wideStamp = (t, width) => {
 test('a write stamp bounds a wide directory walk without comparing a partial stamp', t => {
   const [before, after] = wideStamp(t, 200001);
   assert.equal(after,before,'a bounded walk returns one constant, not its partial file keys');
+  assert.equal(before,'bounded-classpath','the walk must reach its entry bound');
 });
 test('a write stamp sees a write in a classpath of a large project (#103): 12,000 class files are below the bound', t => {
   const [before, after] = wideStamp(t, 12000);
@@ -234,19 +247,20 @@ test('a write stamp sees a write in a classpath of a large project (#103): 12,00
 });
 
 // The fake tools run the real PIT adapter; only its pinned tool JAR manifest is empty.
+const pitRaceSkip = process.platform === 'win32' && 'fake tools use POSIX shebangs and filesystem fixtures (symlinks, permissions, FIFOs)';
 for (const build of ['gradle','maven']) for (const language of ['java','kotlin']) for (const changes of ['once','twice'])
-  test(`PIT ${build}/${language} discards a JAR race ${changes}`, {skip:process.platform === 'win32'}, async t => {
+  test(`PIT ${build}/${language} discards a JAR race ${changes}`, {skip:pitRaceSkip}, async t => {
     await pitRace(t,{build,language,changes});
   });
-test('PIT keeps a quiet run with a link to nothing in a class directory', {skip:process.platform === 'win32'}, async t => {
+test('PIT keeps a quiet run with a link to nothing in a class directory', {skip:pitRaceSkip}, async t => {
   await pitRace(t,{build:'gradle',language:'java',changes:'dangling'});
 });
 for (const changes of ['link-cycle','directory-cycle','unreadable-directory','fifo','unreadable-stat'])
-  test(`PIT keeps a quiet run with ${changes} in a class directory`, {skip:process.platform === 'win32'}, async t => {
+  test(`PIT keeps a quiet run with ${changes} in a class directory`, {skip:pitRaceSkip}, async t => {
     await pitRace(t,{build:'gradle',language:'java',changes});
   });
 for (const changes of ['restore','class','alias','linked-directory','failed','missing-report','dangling-target'])
-  test(`PIT detects ${changes} during the tool run`, {skip:process.platform === 'win32'}, async t => {
+  test(`PIT detects ${changes} during the tool run`, {skip:pitRaceSkip}, async t => {
     await pitRace(t,{build:'gradle',language:'java',changes});
   });
 async function pitRace(t,{build,language,changes}) {
