@@ -496,6 +496,7 @@ async function publish(c, key, t, result, fp, seen) {
 
 const runGeneration = new WeakMap(); // publishing generation of the returned Result; never serialized
 const identify = (r, generation) => { runGeneration.set(r, generation); return r; };
+const sameRun = (a, b) => a.started_at === b.started_at && runGeneration.get(a) === runGeneration.get(b);
 const outboxGeneration = t => t?.resultGeneration;
 const publishedRun = (c, key, t) => t && t.resultGeneration === t.generation && cacheJson(resultFile(c, key))?.started_at;
 const currentRun = (c, key, t, r) => t && t.generation === runGeneration.get(r) && publishedRun(c, key, t) === r.started_at;
@@ -717,46 +718,68 @@ const reportKey = s => hash(s.replace(/\x1b\[[0-9;]*m/g, '').replace(/\d{4}-\d\d
 async function gate(c, { wait, hook = false, runner, budget, streak, schedulePending, blocksOnly } = {}) {
   const start = Date.now(), limited = streak >= 8,
     end = start + (budget ?? Math.max(c.config.gateBudgetSec, hook ? 0 : wait || 0)) * 1000,
-    reports = [],
-    warnings = liveWarnings(c),
-    blocks = [];
-  let code = 0;
+    warnings = liveWarnings(c), outputs = new Map(), resultText = r => report(r, r.status === 'unscored' ? DEFAULTS : c.config);
   if (!hook && !Object.values(state(c).targets).some(t => !foreign(t) && (!t.secondary || c.config.gateSecondaries))) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
-  for (const [key, original] of Object.entries(state(c).targets)) try { // an exception skips only this target
-    if (gone(c, original)) { if (foreign(original)) trace(c, 'Result', { target: original.target, decision: 'skipped', error: `no Language profile for ${original.language}` }); else await removeGone(c, key); continue; } // a foreign Target stays for the gate of its newer mutagate
-    if (original.secondary && !c.config.gateSecondaries) continue;
-    const t0 = state(c).targets[key]; if (!t0) continue;
-    const fp = fingerprint(c, t0); // once: the in-flight wait polls with it
-    let v = situation(c, key, { fp }), needed = '';
-    const advice = b => runtimeRequire('./errors.cjs').gateAdvice(b, c.config.runBudgetSec, v.lastRunMs, Date.now() - start, cliName(c));
-    const until = Math.min(end, Date.now() + (wait ?? c.config.gateWaitSec) * 1000);
-    while (v?.open && v.running && Date.now() < until) { await sleep(100); v = situation(c, key, { fp }); }
-    if (v?.result) v = situation(c, key);
-    for (let retry = 0; retry < 2 && v?.open && !v.running && Date.now() < end; retry++) {
-      const scoped = {
-        ...c, deadline: end, budgetSec: Math.max(1, Math.min(c.config.runBudgetSec, Math.floor((end - Date .now()) / 1000)))
-      };
-      needed = advice(scoped.budgetSec);
-      if (needed) break;
-      const r = await runTarget(scoped, key, runner);
-      v = situation(c, key, { r: r || (v.result ? undefined : null) }); if (!v) break; // a Result had: read it again; none: pending
-      if (!v.result) { needed = advice(0); break; }
-    }
-    if (!v) continue;
-    const t = v.t;
-    if (schedulePending && (schedulePending !== 'found' || v.discovered) && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn, schedulePending === 'found'); // the session can end with no later tool call; c.spawn: test seam
-    const r = v.result, text = r ? report(r, r.status === 'unscored' ? DEFAULTS : c.config) : pendingText(c, t, needed);
-    if (needed && r) warnings.push(`mutagate: ${t.target}${needed}`);
-    code = exitCode(code, v);
-    if (r && (r.status !== 'unscored' || v.obligation === 'none')) reports.push(text);
+  const targets = Object.entries(state(c).targets);
+  for (let recheck = false; ; recheck = true) {
+    let worked = false;
+    for (const [key, original] of targets) {
+      const out = { code: 0 };
+      try {
+        if (recheck) {
+          const prior = outputs.get(key); if (!prior?.pass) continue;
+          const v = situation(c, key);
+          if (v?.obligation === 'none' && sameRun(v.result, prior.pass) && prior.report === resultText(v.result)) continue;
+        }
+        outputs.set(key, out);
+        if (gone(c, original)) { if (foreign(original)) trace(c, 'Result', { target: original.target, decision: 'skipped', error: `no Language profile for ${original.language}` }); else await removeGone(c, key); continue; } // a foreign Target stays for the gate of its newer mutagate
+        if (original.secondary && !c.config.gateSecondaries) continue;
+        const t0 = state(c).targets[key]; if (!t0) continue;
+        const fp = fingerprint(c, t0); // once: the in-flight wait polls with it
+        let v = situation(c, key, { fp }), needed = '';
+        const advice = b => runtimeRequire('./errors.cjs').gateAdvice(b, c.config.runBudgetSec, v.lastRunMs, Date.now() - start, cliName(c));
+        const until = Math.min(end, Date.now() + (wait ?? c.config.gateWaitSec) * 1000);
+        while (v?.open && v.running && Date.now() < until) { worked = true; await sleep(100); v = situation(c, key, { fp }); }
+        if (v?.result) v = situation(c, key);
+        for (let retry = 0; retry < 2 && v?.open && !v.running && Date.now() < end; retry++) {
+          const scoped = {
+            ...c, deadline: end, budgetSec: Math.max(1, Math.min(c.config.runBudgetSec, Math.floor((end - Date .now()) / 1000)))
+          };
+          needed = advice(scoped.budgetSec);
+          if (needed) break;
+          worked = true;
+          const r = await runTarget(scoped, key, runner);
+          v = situation(c, key, { r: r || (v.result ? undefined : null) }); if (!v) break; // a Result had: read it again; none: pending
+          if (!v.result) { needed = advice(0); break; }
+        }
+        if (!v) continue;
+        const t = v.t;
+        if (schedulePending && (schedulePending !== 'found' || v.discovered) && v.kind === 'pending' && !v.running) schedule(c, key, c.spawn, schedulePending === 'found'); // the session can end with no later tool call; c.spawn: test seam
+        const r = v.result, text = r ? resultText(r) : pendingText(c, t, needed);
+        if (needed && r) (out.warnings ??= []).push(`mutagate: ${t.target}${needed}`);
+        out.kind = v.kind; out.code = v.code;
+        if (r && (r.status !== 'unscored' || v.obligation === 'none')) out.report = text;
 
-    const blocked = hook && v.obligation === 'block' && !limited && await claimBlock(c, key, v.once, streak),
-      sent = r && (blocked || ['below', 'error'].includes(r.status) && !blocksOnly);
-    if (blocked) blocks.push(text);
-    else if (v.obligation !== 'none' && (hook || v.kind !== 'below')) warnings.push(limited && v.obligation === 'block' ? `mutagate: Copilot block limit (8 in a row) reached for ${t.target}` : v.kind === 'below' && c.config.mode !== 'advise' ?
-      `mutagate: round cap reached for ${t.target}, score ${r.score.toFixed(2)} below ${c.config.threshold.toFixed(2)}` : text);
-    if (r) await reached(c, key, r, sent && text, !hook); // a sent key, and each key whose result check prints, loses the outbox entry of that run
-  } catch (e) { if (!code) code = 3; warnings.push(`mutagate: ${clean(original.target)} skipped: ${clean(e.message)}`); trace(c, 'Result', { target: original.target, decision: 'skipped', error: clean(e.message) }); }
+        const blocked = hook && v.obligation === 'block' && !limited && await claimBlock(c, key, v.once, streak),
+          sent = r && (blocked || ['below', 'error'].includes(r.status) && !blocksOnly);
+        if (blocked) out.block = text;
+        else if (v.obligation !== 'none' && (hook || v.kind !== 'below')) (out.warnings ??= []).push(limited && v.obligation === 'block' ? `mutagate: Copilot block limit (8 in a row) reached for ${t.target}` : v.kind === 'below' && c.config.mode !== 'advise' ?
+          `mutagate: round cap reached for ${t.target}, score ${r.score.toFixed(2)} below ${c.config.threshold.toFixed(2)}` : text);
+        if (r) await reached(c, key, r, sent && text, !hook); // a sent key, and each key whose result check prints, loses the outbox entry of that run
+        if (v.obligation === 'none') out.pass = r;
+      } catch (e) {
+        outputs.set(key, out); out.code ||= 3; (out.warnings ??= []).push(`mutagate: ${clean(original.target)} skipped: ${clean(e.message)}`);
+        trace(c, 'Result', { target: original.target, decision: 'skipped', error: clean(e.message) });
+      }
+    }
+    if (!worked || [...outputs.values()].some(out => out.block)) break;
+  }
+  const blocks = [], reports = []; let code = 0;
+  for (const out of outputs.values()) {
+    code = exitCode(code, out); if (out.warnings) warnings.push(...out.warnings);
+    if (out.block) blocks.push(out.block);
+    if (out.report) reports.push(out.report);
+  }
   const reason = joinReports([...blocks, ...warnings], 1800);
   return {
     code, block: c.config.mode === 'gate' && blocks.length > 0, reason,

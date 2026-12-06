@@ -31,19 +31,19 @@ Each run starts with a fresh project copy, build output and session cache.
 The dependency rows use strong tests. Controls use weak tests and must report survivors. It resolves the Target with mutagate.mjs#resolveTargets and computes its input set with inputs.cjs#inputFiles.
 First it runs the ordinary CLI command `run <test> --target <target> --sync --json`.
 The original must return a scored Result. In another copy the checker blanks every eligible regular file outside the set, then repeats the command.
-CLOSED means the status, score and sorted survivor IDs match. OPEN triggers single-file replays to identify witnesses.
+CLOSED means the checker blanked at least one file and the status, score and sorted survivor IDs matched. With zero eligible files, it still runs both copies and counts a match as NO FILE TO BLANK. OPEN triggers single-file replays to identify witnesses.
 An unexpected difference, missing Result or surviving mutant exits 1. Inspect the Runner logs for unexpected differences and rerun the individual row.
 
 ## Baseline
 
 | Mode | Outcome on macOS | SKIPPED | Time |
 | --- | --- | ---: | ---: |
-| Default | 10 closed | 0 | 85.0 s |
-| Full | 15 closed | 0 | 100.1 s |
-| Mutants | 9 single-file witnesses across all 6 mutants | 0 | 60.5 s |
+| Default | 3 closed, 7 with no file to blank | 0 | 69.0 s |
+| Full | 4 closed, 11 with no file to blank | 0 | 97.2 s |
+| Mutants | 9 single-file witnesses across all 6 mutants | 0 | 62.6 s |
 | Anchors | 9 resolve | 0 | <1 s |
 
-## Coverage at sync commit `f939b07`
+## Coverage at sync commit `db984f1`
 
 | Row | File whose bytes changed the pre-fix outcome | Mutant required to open the row |
 | --- | --- | --- |

@@ -5,8 +5,9 @@ description: Check recovery after a hook or marked Worker dies or a session lock
 
 # Verify hook atomicity
 
-With a usable Session base or Registration, the next uninterrupted root Stop must account for a weak test after a single cut. A pending Target gets a block or warning. After the run, Stop reports its below-threshold score.
-A busy lock must not consume a block the agent never sees.
+After a write hook loses the first Registration of a weak test, the next root Stop can recover it. The paired rows use one candidate that still differs from the Session base and a run that fits before the gate deadline. Stop must register the Target once and return the same block as the uncut write. With less time, the gate can give a pending block first. A busy lock must not consume a block the agent never sees.
+
+In the sweep of cuts, with a usable Session base or Registration, the next uninterrupted root Stop must account for a weak test after a single cut. A pending Target gets a block or warning. After the run, Stop reports its below-threshold score.
 
 ## Run
 
@@ -20,10 +21,10 @@ node .claude/skills/verify-hook-atomicity/check.mjs --anchors
 ```
 
 The check drives mutagate.mjs#runHook. It measures the commits and lock acquisitions in each uncut call.
-Each cut starts from fresh files. The write-hook rows cut one of the first four calls. The fifth Stop observes recovery. Each discovery row cuts its named call and runs recovery to completion.
+Each replay starts from fresh files. In the exhaustive write-hook sweep, the checker cuts one of the first four calls. The fifth call is an uninterrupted Stop. Each discovery row cuts its named call and runs recovery to completion.
 The two Claude write calls run in both orders. Native Copilot uses the actual handler argv and stdin from copilot.cjs#profile.
 A second Copilot scenario starts with an outbox entry and exercises copilot.cjs#drain.
-Redirect stdout and stderr to keep evidence. Each failure gives the scenario, call order, call index (zero based), cut type and ordinal.
+Redirect stdout and stderr to keep evidence. The sweep identifies a cut by scenario, call order, call index (zero based), cut type and ordinal. Each paired row names its harness, write boundary and base.
 
 A kill cuts before the call or after each file write, append, rename or successful Session base link under the repo data directory. This includes private lock files, logs, the native probe, and the temporary files and renames of mutagate.mjs#atomic.
 Subsequent writes, spawns and the answer of the cut call have no effect on the observed state.
@@ -36,16 +37,17 @@ PIT and cargo-mutants have runner stand-ins. The Java mutation survives a missin
 
 | Run | Observed on macOS, Node 22 |
 | --- | --- |
-| Default | 565 cuts across 22 scenario/order pairs. 431 pass, 120 reproduce known gaps and two cut the native call before it starts. Eleven show the late-base limit L1 and one the durable timeout marker. The additional real lock-timeout row reproduces B3. |
-| Mutants | All nine fail their named row with the expected assertion text. |
-| Anchors | All 25 resolve. |
+| Default, exhaustive sweep | 565 cuts across 22 scenario/order pairs. 431 pass, 120 reproduce known gaps and two cut the native call before it starts. Eleven show the late-base limit L1 and one the durable timeout marker. |
+| Default, named write cuts | 22 rows. Ten hold (eight root recoveries and two Claude twin recoveries), nine reproduce known gaps and three show the scope of intermediate completion hooks. One additional real lock timeout reproduces the gap without an early base. |
+| Mutants | All ten fail on their named rows with the expected assertion text. M12 fails on all eleven rows that require root recovery. |
+| Anchors | All 26 resolve. |
 
 Allow about three minutes for the full check and a few seconds for the mutants.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `f939b07`
+## Coverage at sync commit `db984f1`
 
 | Scenario | What it checks |
 | --- | --- |
@@ -68,11 +70,22 @@ The checker removes its temporary repositories, caches and patched engine copies
 
 mutagate.mjs#register:"found: found || undefined" sets the mark in the Registration. At each cut, the checker reads the saved mark and generation and counts persistent claims against visible block answers. A Worker uses the captured engine, arguments and session environment.
 
-M4 calls mutagate.mjs#reached before adding the claimed block to the gate answer. A busy report write then consumes an invisible round.
+The paired rows use names of the form `b3-<harness>-<cut>-<base>`. Select `claude` or `copilot` (native), and `early` or `late`. For example, `--only b3-claude-event-early,b3-claude-event-late` runs one pair. An early base comes from SessionStart before the edit. A late base comes from the first root Stop after the edit.
+
+| Cut or row | Early Session base | Late Session base |
+| --- | --- | --- |
+| `busy` at the Registration lock or `event` after mutagate.mjs#recordWrite | The event survives. The Claude twin sees a duplicate. The native write starts no handler. Root Stop registers the Target and blocks. | Two silent root Stops. |
+| `edited` after mutagate.mjs#noteEdited on a Rust inline test | The Edited file survives. The event has yet to commit. Root Stop runs before the Claude twin or after the native write and registers the Target. | Two silent root Stops in the same order. |
+| `marker` after mutagate.mjs#markRepo renames `repo-path` | SessionStart normally installs both the base and the marker. Cut SessionStart just after the base link, then cut the write just after the marker rename. Root Stop registers the Target and blocks. | The write installs the marker. Two silent root Stops follow its cut. |
+| `b3-claude-edited-twin-early`, `b3-claude-edited-twin-late` | When the Claude twin runs first, it registers the Target and delivers the report. Stop gives the control block. | The twin also recovers with a late base. |
+
+Each root recovery row checks the found mark, the test path, one generation, one run, one block claim and the full Stop answer (exit code, stdout and stderr). A native control checks the spawned handler and the report delivered at the next bash call. The write-time report can be lost even when Stop recovers it. If the run exceeds the gate deadline, the pending block directs the agent to `check --wait`. A Result that finishes after the last Stop can go undelivered.
+
+M4 moves mutagate.mjs#reached ahead of mutagate.mjs#gate:"if (blocked) out.block = text". A busy report write then consumes an invisible round.
 
 ## Mutants
 
-Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cut. M6 through M11 must fail on an uncut run. A passing row or a different assertion fails the check. M1 and M3 are retired. Their witnesses are in Known gaps.
+Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cut. M6 through M11 must fail on an uncut run. M12 must fail at the first root Stop after each named write cut. A passing row or a different assertion fails the check. M1 and M3 are retired. Their witnesses are in Known gaps.
 
 | Mutant | Change in the copy | Required row and cut | Required assertion text |
 | --- | --- | --- | --- |
@@ -85,26 +98,27 @@ Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cu
 | M9 | Keep the mark on a hooked write. | `worker-clear` | `found mark was not cleared` |
 | M10 | Keep the old mark on ordinary Registration. | `copilot-register` | `found mark was not cleared` |
 | M11 | Ignore the session’s `.off` marker. | `base-timeout` | `Stop recorded a Session base after the timeout marker` |
+| M12 | Skip discovery in the root gate. | The eight early-base cut rows and the three intermediate-hook rows at the subsequent root Stop. | `root Stop did not register the lost Target` |
 
 ## Known gaps
 
-The write-hook rows below have no usable early Session base. A lost first Registration leaves a missing Target and silent Stops. A later write with a new event token can register the test.
+**KNOWN GAP lost-Registration-without-early-base (B3).** A killed write or a busy session lock can leave a test without a Registration. When no other write call registers the test, a first root Stop that records a late Session base includes the changed bytes in that base and stays silent. The next Stop also stays silent. Outside Git there is no base. After two silent Stops, each late-base gap row runs `mutagate run <test> --sync` in the same session. It registers the test and returns exit 1 for the below-threshold Result.
 
-- **KNOWN GAP busy-before-Registration.** A busy lock can prevent native Registration or handler startup. In `b3-real-busy` the real lock times out after mutagate.mjs#recordWrite. The Claude twin sees a duplicate and skips Registration.
-- **KNOWN GAP kill-after-recordWrite.** Kill the first Claude write after it commits the event. The twin skips the seen test. This is the shipped B3 order formerly injected by M1.
-- **KNOWN GAP kill-after-noteEdited.** Kill the native inline write after mutagate.mjs#noteEdited. Stop has no Target and the handler has not started.
-- **KNOWN GAP kill-after-repo-path.** Kill the write after mutagate.mjs#markRepo renames the marker. The event exists but Registration has not committed.
-- **KNOWN GAP kill-before-event.** A native write cut at a private lock file or temporary state file can also leave no handler or Target. The busy native case formerly injected by M3 is now a baseline witness.
+Earlier reports used the cut as the gap ID. The aliases are `busy-before-Registration` (including `b3-real-busy`), `kill-after-recordWrite`, `kill-after-noteEdited`, `kill-after-repo-path` and `kill-before-event`. M1 and M3 previously injected the event-order and native busy cases.
+
+**KNOWN GAP dirty-test-restored-to-HEAD.** In `b3-restored-test`, a named test is dirty at SessionStart. The agent restores its committed bytes. The uncut write registers it and Stop blocks. After a lost Registration, Git lists no change to that test and two root Stops stay silent. The explicit run still registers it.
 
 **KNOWN GAP kill-after-claimBlock.** A process can die after mutagate.mjs#claimBlock commits and before the harness gets the answer.
 The next Stop still reports the weak test. One block round can be lost. Filesystem state and harness delivery have no shared commit.
 
 ## Scope
 
-**SCOPE.** A native Copilot call killed before its first persistent write can leave neither a Registration nor a handler.
-The checker counts that cut separately for a new weak test. Git is required for the native and discovery rows. Missing Git prints SKIPPED.
+**SCOPE.** `b3-SubagentStop`, `b3-TaskCompleted` and `b3-agentStop-subagent` check a missed write with an early Session base. The intermediate call stays silent. The following root Stop registers the Target and gives the control block. Only root Stop (including native Copilot agentStop) and CLI `check` run discovery. A call processes at most 20 candidates. A later call can register the rest. A file outside the candidate set, such as a Git-ignored or excluded test, gets no Registration from discovery.
+
+In the exhaustive sweep, a native Copilot call killed before its first persistent write can leave neither a Registration nor a handler. These rows have no early base.
+The checker counts that cut separately for a new weak test. Git is required for the native, discovery and paired Registration rows. Missing Git prints SKIPPED.
 The check covers sequential calls, a single Target, file writes and renames in a writable cache.
-The discovery rows run one scheduled worker synchronously in a child process, including one hooked write during its run. Multi-file writes, torn files, arbitrary overlapping processes, cross-process lock recovery and repeated cuts are outside the matrix.
+The discovery rows run one scheduled worker synchronously in a child process, including one hooked write during its run. Multi-file writes, torn files, arbitrary overlapping processes, cross-process lock recovery and repeated cuts other than the early marker setup are outside the matrix.
 See verify-stop-gate and verify-cache-lock for interleavings. Settle waits are shortened. The real Copilot watchdog timer is outside this check.
 Codex, Pi and OpenCode share the write branch. Their envelopes and the unknown harness are outside the matrix.
 

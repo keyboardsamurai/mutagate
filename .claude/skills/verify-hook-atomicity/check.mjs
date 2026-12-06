@@ -7,11 +7,12 @@ import { pathToFileURL } from 'node:url';
 import { report } from '../verify-stop-gate/anchors.mjs';
 import { drive, orders, scenarios } from './rows.mjs';
 import { discoveryRows, replayDiscovery } from './discovery.mjs';
+import { noEarlyBase, registrationRows, replayRegistration } from './registration.mjs';
 import { mutants } from './mutants.mjs';
 import { scrubEnv } from '../../../test/scratch.mjs';
 
 const root = path.resolve(import.meta.dirname,'../../..'), here = path.relative(root,import.meta.dirname);
-const SYNC = 'f939b07', FLOOR = 25, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs'];
+const SYNC = 'db984f1', FLOOR = 26, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs'];
 const git = spawnSync('git',['--version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mg-hook-atomicity-')), started = Date.now();
 Error.stackTraceLimit = 40;
@@ -28,15 +29,12 @@ function registrationGap(name, cut, commits) {
   if (cut.i !== 0 || !['claude-new-weak','claude-new-strong','copilot-new-weak','copilot-inline-weak'].includes(name)) return;
   const native = name.startsWith('copilot');
   if (cut.kind !== 'kill') {
-    if (cut.label === 'register' || native && ['noteEdited','recordWrite'].includes(cut.label)) return 'busy-before-Registration';
-    return;
+    return cut.label === 'register' || native && ['noteEdited','recordWrite'].includes(cut.label);
   }
   if (!cut.n) return;
   const prefix = commits.slice(0,cut.n);
   if (prefix.includes('register')) return;
-  if (prefix.includes('repo-path')) return 'kill-after-repo-path';
-  if (prefix.includes('recordWrite')) return 'kill-after-recordWrite';
-  if (native) return prefix.includes('noteEdited') ? 'kill-after-noteEdited' : 'kill-before-event';
+  return native || prefix.includes('recordWrite');
 }
 function lost(r, name) {
   return r.missing && r.failures.length && r.failures.every(f => f === (name.endsWith('strong') ? 'strong test lost its pass' : 'weak Stop lacked below Result: {}'));
@@ -57,9 +55,13 @@ function engine(id, edits = [], target = 'mutagate.mjs') {
   }
   return pathToFileURL(path.join(dir,'mutagate.mjs'));
 }
-async function replayMutant(entry, row, cut) {
-  if (!discoveryRows.includes(row.name)) return drive(await import(entry),tmp,row.name,orders(row.name)[0],cut);
-  try { return {...await replayDiscovery(entry,tmp,row.name,cut), failures:[]}; }
+async function replayMutant(entry, name, cut) {
+  const registration = registrationRows.find(row=>row.name === name);
+  try {
+    if (registration) { await replayRegistration(await import(entry),tmp,registration); return {failures:[]}; }
+    if (discoveryRows.includes(name)) return {...await replayDiscovery(entry,tmp,name,cut), failures:[]};
+    return await drive(await import(entry),tmp,name,orders(name)[0],cut);
+  }
   catch (e) {
     if (e.code !== 'ERR_ASSERTION') throw e;
     return {failures:[e.message.split('\n')[0]]}; // Node appends the value diff after the assertion text.
@@ -68,7 +70,7 @@ async function replayMutant(entry, row, cut) {
 async function main() {
   const args=process.argv.slice(2), pos=args.indexOf('--only');
   const selected=pos < 0 ? null : args.splice(pos,2)[1]?.split(',');
-  if (pos>=0 && (!selected || selected.some(n=>![...scenarios,...discoveryRows,'b3-real-busy'].includes(n))) ||
+  if (pos>=0 && (!selected || selected.some(n=>![...scenarios,...discoveryRows,...registrationRows.map(row=>row.name),'b3-real-busy'].includes(n))) ||
       args.length>1 || args.some(a=>!['--mutants','--anchors'].includes(a))) throw Error('expected [--mutants|--anchors] [--only scenario,...]');
   failed+=report(root,[path.join(here,'SKILL.md')],FLOOR);
   if (args.includes('--anchors')) {
@@ -86,22 +88,31 @@ async function main() {
   const clean = scrubEnv();
   for (const k of Object.keys(process.env)) if (!(k in clean)) delete process.env[k];
   if (args.includes('--mutants')) {
-    const rows=mutants.filter(row=>wants(row.name));
-    if (!rows.length) throw Error('no mutants selected');
-    for (const row of rows) {
-      if (!git && (row.name.startsWith('copilot') || discoveryRows.includes(row.name))) { console.log(row.id+' SKIPPED: git unavailable'); skipped++; continue; }
+    const selectedMutants = mutants.map(row=>({row,names:(row.names || [row.name]).filter(wants)})).filter(r=>r.names.length);
+    if (!selectedMutants.length) throw Error('no mutants selected');
+    let caught = 0;
+    for (const {row,names} of selectedMutants) {
       const mutant=engine(row.id,row.edits,row.file);
-      const probe=await replayMutant(mutant,row);
-      let r=probe, cut='uncut'; // a row without a cut kind must break the uncut run
-      if (row.kind) {
-        if (probe.failures.length) throw Error(row.id+' uncut control: '+probe.failures);
-        cut=points(probe.trace).find(p=>p.i===row.i && p.kind===row.kind && p.label===row.label);
-        if (!cut) throw Error('STALE MUTANT '+row.id+': missing cut '+JSON.stringify(points(probe.trace)));
-        r=await replayMutant(mutant,row,cut);
+      let witnesses = 0;
+      for (const name of names) {
+        if (!git && (name.startsWith('copilot') || name.startsWith('b3-') || discoveryRows.includes(name))) {
+          console.log(row.id,name,'SKIPPED: git unavailable'); skipped++; continue;
+        }
+        let r=await replayMutant(mutant,name), cut='uncut';
+        if (row.kind) {
+          if (r.failures.length) throw Error(row.id+' uncut control: '+r.failures);
+          cut=points(r.trace).find(p=>p.i===row.i && p.kind===row.kind && p.label===row.label);
+          if (!cut) throw Error('STALE MUTANT '+row.id+': missing cut '+JSON.stringify(points(r.trace)));
+          r=await replayMutant(mutant,name,cut);
+        }
+        if (r.failures.includes(row.why)) {
+          witnesses++;
+          console.log(row.id,'mutant caught',name,row.names ? 'write cut' : JSON.stringify(cut),row.why);
+        } else { failed++; console.error(row.id,name,'FAIL expected',row.why,'got',r.failures); }
       }
-      if (r.failures.includes(row.why)) console.log(row.id,'mutant caught',row.name,JSON.stringify(cut),r.failures[0]);
-      else { failed++; console.error(row.id,'FAIL expected',row.why,'got',r.failures); }
+      if (witnesses === names.length) caught++;
     }
+    console.log(caught,'of',selectedMutants.length,'mutants caught on all named rows');
     return;
   }
   const entry=engine(), m=await import(entry);
@@ -117,7 +128,7 @@ async function main() {
     for (const cut of cuts) {
       const r=await drive(m,tmp,name,order,cut);
       const gap=registrationGap(name,cut,probe.trace[cut.i].commits);
-      if (gap && lost(r,name)) gaps.set(gap,(gaps.get(gap)||0)+1);
+      if (gap && lost(r,name)) gaps.set(noEarlyBase,(gaps.get(noEarlyBase)||0)+1);
       else if (gap || r.failures.length) { bad++; console.error('FAIL',name,order.slice(0,2).join(','),JSON.stringify(cut),r.failures.join(' | ')); }
       else if (r.knownGap) gaps.set('kill-after-claimBlock',(gaps.get('kill-after-claimBlock')||0)+1);
       else if (r.scope) scope++;
@@ -141,9 +152,14 @@ async function main() {
     console.log(name,cuts.length,'rows,',pass,'pass,',claims,'KNOWN GAP kill-after-claimBlock,',
       [...limits].map(([label,n])=>n+' '+label).join(', ') || '0 limits');
   }
+  for (const row of registrationRows.filter(row=>wants(row.name))) {
+    if (!git) { console.log(row.name,'SKIPPED: git unavailable'); skipped++; continue; }
+    try { console.log(row.name,await replayRegistration(m,tmp,row)); }
+    catch (e) { failed++; console.error('FAIL',row.name,e); }
+  }
   if (wants('b3-real-busy')) {
     const r=await drive(m,tmp,'claude-new-weak',orders('claude-new-weak')[0],{i:0,n:2,kind:'contention'});
-    if (lost(r,'claude-new-weak')) console.log('b3-real-busy KNOWN GAP busy-before-Registration');
+    if (lost(r,'claude-new-weak')) console.log('b3-real-busy KNOWN GAP',noEarlyBase);
     else { failed++; console.error('b3-real-busy expected lost Registration',r.failures); }
   }
 }

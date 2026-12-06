@@ -35,7 +35,7 @@ NextContent(c) == IF Revert THEN 1 - c ELSE c + 1
 NoRun == [by |-> "none", phase |-> "idle", generation |-> 0, fp |-> None, stamp |-> 0, ranOn |-> None,
           attempt |-> 0, cachedAttempts |-> 0, cachedFp |-> None, marked |-> TRUE]
 NoResult == [id |-> 0, status |-> "none", attempts |-> 0, agentCaused |-> FALSE, ranOn |-> None, late |-> FALSE]
-IdleGate == [phase |-> "idle", retry |-> 0, had |-> FALSE]
+IdleGate == [phase |-> "idle", retry |-> 0, had |-> FALSE, worked |-> FALSE]
 
 Init ==
   /\ content = [i \in Targets |-> 0]
@@ -78,7 +78,7 @@ Working == cp.drain = 0 /\ gate.phase = "idle" /\ stop \in {"working", "blocked"
 \* PostToolUse on the test file. register keeps the generation when the tests are the same (mutagate.mjs#register:"same =").
 CanEdit == edits[1] + (IF NumTargets = 2 THEN edits[2] ELSE 0) < MaxEdits
 
-DuringWork == NumTargets = 2 /\ gate.phase # "idle" /\ acc # "recheck"
+DuringWork == NumTargets = 2 /\ gate.phase # "idle" /\ gate.worked /\ acc # "recheck"
 Wrote(i) == target[i].registered \/ test[i] # None
 ChangedInSession(i) == test[i] # None /\ base.at \in {"start", "stop"} /\ test[i] # base.test[i]
 ClearMarks == [u \in Targets |-> [target[u] EXCEPT !.found = FALSE]]
@@ -278,8 +278,8 @@ Decide(i, t, r, k) ==
       answer == IF claim \/ acc = "blocked" THEN "blocked"
                 ELSE IF k # "pass" \/ acc = "warned" THEN "warned" ELSE "allowed"
       more == i < NumTargets /\ target[NumTargets].registered /\ acc # "recheck"
-      \* The shipped gate visits each Target once (mutagate.mjs#gate:"Object.entries(state(c).targets)"). Compare the bounded repair in check.mjs.
-      revisit == FALSE  \* KNOWN GAP F3
+      \* After a wait or run, check the earlier pass before a silent answer (mutagate.mjs#gate:"if (!worked", mutagate.mjs#gate:"const v = situation(c, key)").
+      revisit == i = 2 /\ answer = "allowed" /\ gate.worked
       claimed == At(target, i, IF claim
                THEN [t EXCEPT !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),  \* mutagate.mjs#claimBlock:"t.blocks++"
                               !.pendingBlocked = @ \/ o = "pending",
@@ -294,7 +294,7 @@ Decide(i, t, r, k) ==
   /\ acc' = IF more THEN answer ELSE IF revisit THEN "recheck" ELSE "allowed"
   /\ stop' = IF more \/ revisit THEN stop ELSE answer
   /\ judged' = At(judged, i, [kind |-> k, ranOn |-> r.ranOn, content |-> content[i], limited |-> limited])
-  /\ gate' = IF more \/ revisit THEN [IdleGate EXCEPT !.phase = "wait"] ELSE IdleGate
+  /\ gate' = IF more \/ revisit THEN [IdleGate EXCEPT !.phase = "wait", !.worked = more /\ gate.worked] ELSE IdleGate
 
 \* Report delivery after a successful claim precedes the next gate call (mutagate.mjs#reached:"if (text || pass)").
 \* Schedule only when pending without a runner (mutagate.mjs#gate:"if (schedulePending").
@@ -311,9 +311,16 @@ GateEffects ==
                       !.outbox = IF report /\ @ = result'[1].id THEN 0 ELSE @,
                       !.reported = IF pass THEN 0 ELSE IF report THEN result'[1].id ELSE @]
 
+\* The first poll of a running Target records the wait before the runner can publish.
+GateWaits(i) ==
+  /\ gate.phase = "wait"
+  /\ Open(i) /\ lock[i] # "free"  \* mutagate.mjs#gate:"worked = true; await sleep(100)"
+  /\ gate' = [gate EXCEPT !.phase = "poll", !.worked = TRUE]
+  /\ UNCHANGED <<content, target, result, lock, run, queued, stop, judged, edits, stops, cur, acc, cp, test, base, worker>>
+
 \* A run still holds the target when the in-flight wait ends (mutagate.mjs#gate:"v.running && Date.now() < until", mutagate.mjs#gate:"retry < 2").
 GateWaitEnds(i) ==
-  /\ gate.phase = "wait"
+  /\ gate.phase \in {"wait", "poll"}
   /\ Open(i)  \* mutagate.mjs#gate:"v.running && Date.now() < until"
   /\ lock[i] # "free"  \* mutagate.mjs#gate:"v.running && Date.now() < until"
   /\ Decide(i, target[i], result[i], Kind(i))
@@ -322,7 +329,7 @@ GateWaitEnds(i) ==
 
 \* A final result is there (mutagate.mjs#gate:"if (v?.result) v = situation(c, key)"; in the retry loop runTarget returns it, mutagate.mjs#runTarget:"!retryable(cached)").
 GateSeesResult(i) ==
-  /\ gate.phase \in {"wait", "again"}
+  /\ gate.phase \in {"wait", "poll", "again"}
   /\ ~Open(i)  \* mutagate.mjs#gate:"v.running && Date.now() < until", mutagate.mjs#gate:"retry < 2"
   /\ gate.phase = "again" => lock[i] = "free"  \* mutagate.mjs#runTarget:"lock(targetLock"
   /\ Decide(i, target[i], result[i], Kind(i))
@@ -331,18 +338,18 @@ GateSeesResult(i) ==
 
 \* The gate runs the target in the hook (mutagate.mjs#gate:"await runTarget(scoped").
 GateStartsRun(i) ==
-  /\ gate.phase \in {"wait", "again"}
+  /\ gate.phase \in {"wait", "poll", "again"}
   /\ Open(i)  \* mutagate.mjs#gate:"retry < 2"
   /\ lock[i] = "free"  \* mutagate.mjs#gate:"retry < 2", mutagate.mjs#runTarget:"lock(targetLock"
   /\ gate.retry < 2  \* mutagate.mjs#gate:"retry < 2"
   /\ StartRun(i, "gate")
-  /\ gate' = [phase |-> "run", retry |-> gate.retry + 1, had |-> Kind(i) = "retry"]
+  /\ gate' = [phase |-> "run", retry |-> gate.retry + 1, had |-> Kind(i) = "retry", worked |-> TRUE]
   /\ UNCHANGED <<content, target, result, queued, stop, judged, edits, stops, cur, acc, test, base, worker>>
   /\ GateEffects
 
 \* No time is left for a run, or the last run does not fit in it (mutagate.mjs#gate:"needed = advice(scoped.budgetSec)").
 GateOutOfTime(i) ==
-  /\ gate.phase \in {"wait", "again"}
+  /\ gate.phase \in {"wait", "poll", "again"}
   /\ Open(i)  \* mutagate.mjs#gate:"retry < 2"
   /\ lock[i] = "free"  \* mutagate.mjs#gate:"retry < 2"
   /\ gate.retry < 2  \* mutagate.mjs#gate:"retry < 2"
@@ -493,7 +500,7 @@ Next ==
        \/ WorkerStarts(i) \/ WorkerQuits(i)
        \/ RunnerMeasures(i) \/ RunStartsOver(i) \/ HandlerStarts(i) \/ HandlerSkips(i) \/ HandlerGivesUp(i)
        \/ \E o \in Outcomes : BackgroundPublish(i, o)
-  \/ GateWaitEnds(cur) \/ GateSeesResult(cur) \/ GateStartsRun(cur) \/ GateOutOfTime(cur)
+  \/ GateWaits(cur) \/ GateWaitEnds(cur) \/ GateSeesResult(cur) \/ GateStartsRun(cur) \/ GateOutOfTime(cur)
   \/ GateStopsTrying(cur) \/ GateFindsBusy(cur) \/ GateRunGivesUp(cur) \/ GateRunClipped(cur)
   \/ \E o \in Outcomes : GateRunPublishes(cur, o)
   \/ Watchdog \/ HandlerQueues \/ DrainChecks \/ DrainSends \/ CliStarts \/ WorkerWakes

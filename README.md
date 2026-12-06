@@ -157,7 +157,7 @@ What blocks and what does not:
 | The target has nothing to mutate | Passes |
 | `mode: "advise"` | Reports, never blocks |
 
-Outside Git, or with more than 1,000 changed test files at session start, mutagate sees only tests written through the agent's edit tools; the agent registers the others with `mutagate run <test>`. A Stop registers at most 20 such tests and names the rest; when the run of such a test does not fit in the gate's time, it runs in the background, as for an edit-tool write. Without a SessionStart hook (CLI only), the first Stop or `check` records the session start and registers nothing.
+Outside Git, or with more than 1,000 changed test files at session start, mutagate sees only tests written through the agent's edit tools; the agent registers the others with `mutagate run <test>`. A Stop registers at most 20 such tests and names the rest; when the run of such a test does not fit in the gate's time, it runs in the background, as for an edit-tool write. Without a SessionStart hook (CLI only), the first Stop or `check` records the session start and registers nothing. If a write hook stops before Registration, the next root Stop or `check` uses the Session base from SessionStart to register an eligible changed test, or you can register it with `mutagate run <test> --sync` if the session has no early base.
 
 Some survivors are **equivalent mutants**: the change makes no difference any test could see, so no test can kill them. Waive those ([Waivers](#waivers)). For Kotlin, a filter drops mutants in code the compiler generated ([Kotlin](#kotlin)).
 

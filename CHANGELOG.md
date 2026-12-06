@@ -51,10 +51,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Stop shows a claimed block even if the state lock is busy when it records the delivered report. Before, it could consume a block round and show only a warning.
 - A test that asserts through a helper no longer passes on the kills of an earlier run. PIT and Stryker kept a history for each Target, and it did not see a change of a helper. The gomutants cache did not see a change in another package. Before, when the helper became a no-op, the next run used the old kills: pass, score 1.00. Now each run tests all mutants: below, score 0.00. A run after a test edit takes longer, 0.2 to 0.4 s on the Gradle fixtures. Cached Results run again one time, because the Fingerprint hashes `scripts/runners.cjs` (ADR-0032).
 - Java and Kotlin compile reuse now checks the bytes of project JARs and files in classpath directories, including linked files. Project JARs reached through a directory alias or a letter-case variant of the repo path count by their bytes. A cache hit preserves the stamp from compilation. A concurrent build can still change the classes that PIT tests after validation. An incomplete read or a directory link makes the Worker invoke the build tool again. External JARs still count by path, size and mtime. Maven can still accept stale classes when source timestamps are restored (ADR-0032).
+- Stop, SubagentStop, TaskCompleted, the Copilot root `agentStop` and `check` recheck passing Targets before allowing completion if the gate waited for a run or ran a Target. A test edit or a new below-threshold Result of a passing Target during that work now affects the same gate call.
 
 ### Known limitations
 
-- Stop checks each Target once. A change to an earlier passing Target during the run of a later one can go undetected until the next Stop.
+- A write hook that dies or meets a busy lock can lose a Registration. The next root Stop or `check` can recover an eligible changed test with a Session base from SessionStart. Without an early base, use `mutagate run <test> --sync`.
+- The gate rechecks only Targets it judged as pass, and only after it waited for a run or ran a Target. A Target that got a warning or a block (for example the round cap, an error, a pending Target) and changes during a later run waits for the next Stop. A Target registered during the gate call also waits for the next Stop.
+- A file can still change after the gate’s final check and before the harness receives its answer.
 
 ## [0.9.5] - 2026-11-15
 
