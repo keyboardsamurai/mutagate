@@ -379,7 +379,7 @@ const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], e
   edited: undefined, editedAt: undefined, config: undefined, configWarned: undefined, stopStreak: undefined, outbox: undefined, updated_at: undefined });
 // One Target record: the Registration r and each lifecycle field at its initial value (undefined: not written yet). generation: bump;
 // changedAt: time of the last bump; blocks: claimBlock; pendingBlocked, errorBlocked: one-time blocks (claimBlock);
-// resultGeneration, fingerprint, lastRunMs: publish (resultGeneration null and lastRunMs also invalidate); reported: deliver.
+// resultGeneration, fingerprint, lastRunMs: publish (resultGeneration null and lastRunMs also invalidate); reported: deliver; found: register for discover, cleared by register and recordWrite (ADR-0029).
 export const newTarget = r => ({ target: r.target, file: r.file, language: r.language, module: r.module, tests: r.tests, testNames: r.testNames, secondary: r.secondary,
   generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
 // The one generation bump: the Target is Stale until a run of the new generation publishes.
@@ -438,7 +438,7 @@ export const noteEdited = (c, files) => files.length ? updateState(c, s => { s.e
 // in paths is Stale (bump). known: the file of each Target to its key.
 export const recordWrite = (c, token, paths) => updateState(c, s => {
   const seen = s.events.includes(token), known = new Map(Object.entries(s.targets).map(([k, t]) => [t.file, k]));
-  // The write's handler takes over every pending Target. Copilot clears marks in its spawned handler.
+  // The write's handler takes over every pending Target. Copilot clears marks in its spawned handler. A profile with no handler (unknown) keeps the mark and its worker.
   if (c.args?.mutate || !seen && c.profile?.rerun === harness().base.rerun) for (const t of Object.values(s.targets)) delete t.found;
   if (!seen) { s.events = [...s.events.slice(-99), token]; s.editedAt = Date.now(); for (const t of Object.values(s.targets)) if (paths.includes(t.file)) bump(t); }
   return { seen, known };
@@ -529,6 +529,7 @@ export function situation(c, key, { r, fp } = {}) {
 }
 // The session facts outside one Target: edited (the Edited files), lastEvent and editedAt (the newest write event and its time: the
 // quiet wait of the async hook), choices (the --target choice of each test), config (of the newest Registration: the worker).
+// forDiscovery: known (the registered tests, case-folded) and warned (the order of the unresolved warnings), one read for discover.
 export function sessionFacts(c, forDiscovery = false) {
   const s = state(c);
   if (forDiscovery) return { known: new Set(Object.values(s.targets).flatMap(t => t.tests.map(fold))), warned: new Map(s.warnings.map((w, i) => [unresolved(w), i])) };

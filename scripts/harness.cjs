@@ -26,9 +26,10 @@ module.exports = ({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, roo
       event === 'SessionStart' ? { notice: `mutagate inactive: hooks run Node ${process.versions.node}; need 22+. Set MUTAGATE_NODE or rerun install.` } : {} : undefined,
     ready: () => '', // SessionStart: a notice when no state can be kept
     deliveries: async () => [], // reports a PostToolUse delivers
-    rerun() {}, // after a sync PostToolUse; else the async --mutate hook reruns
+    rerun() {}, // after a sync PostToolUse; else the async --mutate hook reruns (so a write clears the found mark, recordWrite)
     // A --mutate run: the report to send now, or null. Redeliver changed results; a pass resets delivery.
     survivor: async (c, key, r, text) => await deliverReport(c, key, text) && text || null, // a pass has no text: it clears the delivered report
+    // Only the root Stop looks for the tests that no hook saw (rootGate, ADR-0029 D5); SubagentStop and TaskCompleted do not.
     async stop(c, p, event) { const g = await (event === 'Stop' ? rootGate : gate)(c, { hook: true }); return g.block ? { block: g.reason } : g.reason ? { warn: g.reason } : {}; },
     write(i, event) {
       const specific = x => json({ hookSpecificOutput: { hookEventName: event, ...x } }), text = i.context ?? i.survivors;

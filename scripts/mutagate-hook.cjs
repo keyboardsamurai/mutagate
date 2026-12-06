@@ -529,6 +529,7 @@ function situation(c, key, { r, fp } = {}) {
 }
 
 
+
 function sessionFacts(c, forDiscovery = false) {
   const s = state(c);
   if (forDiscovery) return { known: new Set(Object.values(s.targets).flatMap(t => t.tests.map(fold))), warned: new Map(s.warnings.map((w, i) => [unresolved(w), i])) };
