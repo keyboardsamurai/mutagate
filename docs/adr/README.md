@@ -31,7 +31,7 @@
 - [ADR-0029](0029-session-base-and-tests-that-no-hook-saw.md) Session base, and the Registration of tests that no hook saw - accepted 2026-12-04
 - [ADR-0030](0030-runner-outcome.md) Runner outcome - accepted 2026-12-05
 - [ADR-0031](0031-target-lifecycle.md) Target lifecycle - accepted 2026-12-05
-- [ADR-0032](0032-no-tool-history.md) Runners keep no tool history - accepted 2026-12-05
+- [ADR-0032](0032-no-tool-history.md) Runners keep no tool history - accepted 2026-12-05, changed 2026-12-06
 
 ## Withdrawn
 

@@ -314,7 +314,8 @@ All languages: your build files and mutation-tool configs are never changed, and
 - mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it.
 - If JUnit 5's `junit-platform-launcher` is not declared, mutagate resolves the version that matches your JUnit.
 - Only one Maven or Gradle compile per repo runs at a time, so mutagate's own runs never compile over each other.
-- Maven caveat: PIT's compile step writes `target/`. If the agent runs its own Maven build at the same moment, one of them can read half-written classes ("Extra bytes at the end of class file"). Run it again, or use `mvn clean test`.
+- PIT checks classpath write stamps before and after the mutation run. If a build changes them, mutagate checks the build and tries once more within the same deadline. A second change gives an infrastructure error: run it again when no build runs. A write that restores both the bytes and their stamp (size, mtime, ctime and inode) cannot be detected.
+- Maven caveat: the compile step writes `target/`. Concurrent builds can still read half-written classes during compilation. Run it again when no other build runs, or use `mvn clean test`. Maven can also accept stale classes when source timestamps are restored.
 - PIT does not change a non-null Kotlin return value to null. So a Kotlin function that only returns an object or an array (a typical controller) has few mutants.
 
 **Python**

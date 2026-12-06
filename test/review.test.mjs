@@ -193,6 +193,72 @@ if (out) fs.writeFileSync(out.slice(out.indexOf('=')+1),fs.readFileSync('pom.xml
   assert.equal(fs.statSync(cache).mtimeMs,1700000000000,'a compile cache hit must not write a second stamp');
 });
 
+// The fake tools run the real PIT adapter; only its pinned tool JAR manifest is empty.
+for (const build of ['gradle','maven']) for (const language of ['java','kotlin']) for (const changes of ['once','twice'])
+  test(`PIT ${build}/${language} discards a JAR race ${changes}`, {skip:process.platform === 'win32'}, async t => {
+    await pitRace(t,{build,language,changes});
+  });
+for (const changes of ['restore','class','alias','linked-directory','failed','missing-report'])
+  test(`PIT detects ${changes} during the tool run`, {skip:process.platform === 'win32'}, async t => {
+    await pitRace(t,{build:'gradle',language:'java',changes});
+  });
+async function pitRace(t,{build,language,changes}) {
+  const {c,put} = fixture(t), calls = path.join(c.data,'pit-calls'), compiles = path.join(c.data,'compiles');
+  const test = `src/test/${language}/acme/FooTest.${language === 'java' ? 'java' : 'kt'}`;
+  if (language === 'kotlin') {
+    fs.rmSync(path.join(c.repo,'src'),{recursive:true});
+    put('src/main/kotlin/acme/Foo.kt','package acme\nclass Foo { fun value() = 1 }'); put(test,'package acme\nclass FooTest {}');
+  }
+  if (build === 'maven') { fs.rmSync(path.join(c.repo,'build.gradle')); put('pom.xml','<project/>'); }
+  const main = path.join(c.repo,build === 'maven' ? 'target/classes' : 'build/classes'), tests = path.join(c.repo,build === 'maven' ? 'target/test-classes' : 'build/test-classes'), jar = path.join(c.repo,'build/lib.jar');
+  const cls = path.join(main,'acme/Foo.class'), data = {cp:[main,tests,jar],main:[main],testClasses:[tests],source:[path.join(c.repo,'src/main',language)]};
+  put(path.relative(c.repo,cls),'clean'); fs.mkdirSync(tests,{recursive:true}); put('build/lib.jar','clean');
+  if (changes === 'alias') { fs.mkdirSync(c.data,{recursive:true}); fs.symlinkSync(c.repo,path.join(c.data,'alias'),'junction'); data.cp[2] = path.join(c.data,'alias/build/lib.jar'); }
+  if (changes === 'linked-directory') {
+    const linked = path.join(c.data,'classes'); fs.mkdirSync(c.data,{recursive:true});
+    fs.renameSync(path.dirname(cls),linked); fs.symlinkSync(linked,path.dirname(cls),'junction');
+  }
+  put(build === 'maven' ? 'mvnw' : 'gradlew',`#!${process.execPath}
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(compiles)},'x');
+fs.writeFileSync(${JSON.stringify(jar)},'clean'); fs.writeFileSync(${JSON.stringify(cls)},'clean');
+const out = process.argv.find(s => s.startsWith('-Dmdep.outputFile='));
+if (out) fs.writeFileSync(out.slice(out.indexOf('=')+1),${JSON.stringify(jar)});
+console.log('MUTAGATE_CP='+${JSON.stringify(JSON.stringify(data))});`);
+  put('jdk/bin/java',`#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2);
+if (args.includes('-version')) { console.error('openjdk version "21"'); process.exit(0); }
+fs.appendFileSync(${JSON.stringify(calls)},'x');
+const n = fs.readFileSync(${JSON.stringify(calls)},'utf8').length, change = n === 1 || ${changes === 'twice'};
+if (change) {
+ const file = ${JSON.stringify(['class','linked-directory'].includes(changes) ? cls : jar)}, old = fs.readFileSync(file), stat = fs.statSync(file);
+ fs.writeFileSync(file,'raced');
+ if (${changes === 'restore'}) { fs.writeFileSync(file,old); fs.utimesSync(file,stat.atime,stat.mtime); }
+}
+if (change && ${changes === 'failed'}) { console.error('baseline failed'); process.exit(1); }
+const dir = args[args.indexOf('--reportDir')+1];
+if (!change && ${changes === 'missing-report'}) process.exit(0);
+fs.writeFileSync(path.join(dir,'mutations.xml'),'<mutations><mutation status="'+(change?'KILLED':'SURVIVED')+'"><sourceFile>Foo.${language === 'java' ? 'java' : 'kt'}</sourceFile><mutatedClass>acme.Foo</mutatedClass><mutatedMethod>value</mutatedMethod><methodDescription>()I</methodDescription><lineNumber>1</lineNumber><mutator>RETURNS</mutator><index>0</index><block>0</block><description>return changed</description></mutation></mutations>');`);
+  for (const file of ['jdk/bin/java',build === 'maven' ? 'mvnw' : 'gradlew']) fs.chmodSync(path.join(c.repo,file),0o755);
+  const old = process.env.JAVA_HOME; process.env.JAVA_HOME = path.join(c.repo,'jdk');
+  t.after(() => { if (old === undefined) delete process.env.JAVA_HOME; else process.env.JAVA_HOME = old; });
+  const read = fs.readFileSync, manifest = path.resolve(import.meta.dirname,'../references/jars.json');
+  t.mock.method(fs,'readFileSync',function(file,...args) { return file === manifest ? '[]' : read.call(this,file,...args); });
+  const registration = await m.register(c,test), key = m.targetKey(registration.targets[0]);
+  const r = await m.runTarget(c,key);
+  assert.ok(fs.existsSync(calls),r.error);
+  assert.equal(fs.readFileSync(calls,'utf8'),'xx','one retry, including when PIT failed');
+  assert.equal(fs.readFileSync(compiles,'utf8'),'xx','retry checks the build again');
+  assert.equal(r.status, ['twice','missing-report'].includes(changes) ? 'error' : 'below',r.error);
+  if (changes === 'twice') {
+    assert.equal(r.agent_caused,false); assert.equal(r.score,null);
+    assert.match(r.error,/the compiled classes changed during the mutation run; run it again when no build runs/);
+    assert.equal(m.verdict(c,key,undefined,r).code,3);
+  }
+  if (changes === 'missing-report') assert.match(r.error,/ENOENT/,'a retry cannot read the discarded report');
+  assert.equal(m.loadResult(c,key,m.state(c).targets[key]).status,r.status,'no rejected pass was published');
+}
+
 test('TypeScript inputs follow local package links, parent runner config and relative tsconfig bases', t => {
   const { c, put } = fixture(t);
   put('app/package.json','{"dependencies":{"@acme/rates":"*"}}'); put('app/x.ts','');
