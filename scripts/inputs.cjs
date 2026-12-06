@@ -51,8 +51,9 @@ function dirEntries(dir, root = false) {
 function gitFiles(repo) {
   // Outside Git, avoid a failed child process on every Registration and spawned handler. Git keeps control of any environment
   // override, .git entry (directory, gitfile or link), possible bare repo (HEAD), or probe error. Do not cache a negative: git init can follow.
+  // Walk the path Git walks: the OS final path, which on Windows also resolves subst and mapped drives (the JS realpath keeps them).
   if (!Object.keys(process.env).some(k => /^GIT_/i.test(k))) try {
-    for (let dir = fs.realpathSync(repo); ; dir = path.dirname(dir)) {
+    for (let dir = fs.realpathSync.native(repo); ; dir = path.dirname(dir)) {
       if (fs.lstatSync(path.join(dir, '.git'), {throwIfNoEntry: false}) || fs.lstatSync(path.join(dir, 'HEAD'), {throwIfNoEntry: false})) break;
       if (dir === path.dirname(dir)) return null;
     }
