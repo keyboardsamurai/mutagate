@@ -12,7 +12,7 @@ A passing test proves little. A test with no assertions passes too. mutagate fin
 
 This runs in the background each time the agent writes a test. When the agent tries to finish, mutagate checks the scores. If the tests catch fewer than 80% of the bugs, it stops the agent from ending its turn and gives it the list of bugs that got through. The agent then writes better tests. You do nothing.
 
-Works with Claude Code, Codex CLI, OpenCode, Pi and GitHub Copilot CLI, for Java, Kotlin, Python, TypeScript/JavaScript, Go and C#, on macOS and Linux (Windows is experimental: CI runs the unit and installer tests there). MIT license. From 1.0, config keys and their defaults, commands and flags, exit codes, the result format, the waiver file and the files that `install` writes change only in a major version; report text can change in a minor version ([stable surface](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)). 0.9.x is a beta: a minor version can still change them.
+Works with Claude Code, Codex CLI, OpenCode, Pi and GitHub Copilot CLI, for Java, Kotlin, Python, TypeScript/JavaScript, Go and C#, on macOS and Linux (Windows is experimental: CI runs the unit and installer tests and the `java-gradle` smoke there). MIT license. From 1.0, config keys and their defaults, commands and flags, exit codes, the result format, the waiver file and the files that `install` writes change only in a major version; report text can change in a minor version ([stable surface](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)). 0.9.x is a beta: a minor version can still change them.
 
 ## Why you want this
 
@@ -232,7 +232,8 @@ A test edit starts a background run; its report reaches the agent with its next 
 - `-p` and text mode show nothing while the gate waits. When the gate allows, its messages (round cap, warnings, `advise` reports) are progress lines that the model does not see; `status` shows the scores.
 - Subagent edits are gated when the root agent stops. CLI calls in a subagent's shell do not join the root session.
 - `install` refuses a second scope. A blocking `agentStop` hook of another tool that runs after mutagate's replaces mutagate's reason.
-- Not supported: Copilot sandbox sessions (`mutagate inactive: cannot write …`) and Windows (experimental). The cloud coding agent is inert unless `"copilotCloud": true` (experimental). VS Code is not claimed until it has a smoke record.
+- Copilot sandbox sessions are not supported (`mutagate inactive: cannot write …`). VS Code is not supported.
+- Copilot on Windows is experimental. The cloud coding agent is inert unless `"copilotCloud": true` (experimental).
 
 Details: [docs/copilot.md](https://github.com/keyboardsamurai/mutagate/blob/main/docs/copilot.md).
 
@@ -388,7 +389,7 @@ The Kotlin compiler generates code you never wrote, and mutants in that code wou
 
 **Tier B** (default, free) uses PIT with a filter for these mutants: PIT's own Kotlin filter, source-aware checks and the rules in `references/kotlin-junk.yaml`. For example, it drops mutants in the generated `equals`, `hashCode`, `toString`, `componentN` and `copy` of a `data class`, but only when it can prove the class is a top-level data class. Explicit overrides and unclear cases stay in the score. Mutants at the call sites of inline functions are not filtered. [Measurements](https://github.com/keyboardsamurai/mutagate/blob/main/docs/validation.md#kotlin-filter-corpus).
 
-**Tier A** uses the licensed Arcmutate Kotlin plugin instead. mutagate switches to it when `arcmutate-licence.txt` is in the repo root, `ARCMUTATE_LICENCE` is set, or `kotlinTier` is `"A"`. You bring the license; the plugin is not bundled.
+**Tier A** uses the licensed Arcmutate Kotlin plugin instead; it is not validated. mutagate switches to it when `arcmutate-licence.txt` is in the repo root, `ARCMUTATE_LICENCE` is set, or `kotlinTier` is `"A"`. You bring the license; the plugin is not bundled.
 
 ## Sessions
 

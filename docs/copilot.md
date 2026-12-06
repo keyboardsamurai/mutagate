@@ -54,7 +54,7 @@ Copilot also runs the hooks in `.claude/settings.json`. mutagate keeps those cal
 | Case | Status |
 |---|---|
 | Copilot CLI, macOS and Linux | Supported. Live eval passed on macOS. |
-| VS Code, Copilot harness | Same hook file. Not claimed until a passing smoke record `test/evidence/vscode/copilot-<os>.json` exists for the release (#48). |
+| VS Code, Copilot harness | Not supported. Qualification needs a passing smoke record `test/evidence/vscode/copilot-<os>.json` for the release (#48). |
 | Copilot cloud coding agent | Inert by default. Experimental opt-in: `"copilotCloud": true` in `.mutagate/config.json`; two cloud sessions passed with it ([validation](validation.md)). mutagate detects it by `COPILOT_AGENT_JOB_ID` or `COPILOT_AGENT_CALLBACK_URL` in the hook environment (seen in a cloud job, spike S16). The cloud agent also runs the hooks in `.github/copilot/settings.json` and `.claude/settings.json`. Its hook environment holds tokens (`COPILOT_SDK_AUTH_TOKEN`, `GITHUB_VERIFICATION_TOKEN`) that a run would inherit. |
 | Copilot sandbox (CLI `--sandbox`, VS Code `chat.agent.sandbox.enabled`) | Not supported. When the cache root is not writable, SessionStart and each `agentStop` say `mutagate inactive: cannot write <path>`. |
 | Windows | Experimental, no claim. Only an install made on Windows writes a real PowerShell command; a project file from macOS or Linux does nothing there. |

@@ -9,21 +9,23 @@ in `../test/review-fixes.md`.
 
 ## Problem Statement
 
-mutagate claims to work inside four harnesses (Claude Code, Codex CLI, OpenCode,
-Pi) across six languages (Java, Kotlin, Python, TypeScript, Go, C#). Today only
-one cell of that matrix has real-model evidence: Codex on Java. Everything else
-in the README compatibility table is ⏳ or an unqualified claim.
+The release matrix covers five harnesses (Claude Code, Codex CLI, OpenCode,
+Pi, GitHub Copilot CLI) across six languages (Java, Kotlin, Python, TypeScript,
+Go, C#); Rust is experimental and opt-in. When this work started on 2026-09-14,
+only Codex on Java had real-model evidence; the other README cells were ⏳ or
+unqualified claims. Current evidence is in `../test/evidence/live/`.
 
-The maintainer has qualified cells by hand: ten Claude Code sessions on a
+The maintainer had qualified cells by hand: ten Claude Code sessions on a
 Spring Boot task in Java, Kotlin and Go, each one read line by line afterwards.
 Those sessions found the bugs that matter (async results never delivered, the
 multi-class integration test that resolves to nothing, Go handlers silently
-unscored, a 9 s Stop hook) but the process does not scale to 24 cells, does not
-repeat, and its findings live in chat transcripts rather than in the repo.
+unscored, a 9 s Stop hook) but the process did not scale to the original
+24 pairs, did not repeat, and its findings lived in chat transcripts rather
+than in the repo.
 
-The existing `test:live` script is a CI-shaped one-shot that only knows the
-Java Gradle fixture and three narrow scenarios, cannot drive OpenCode or Pi past
-their first idle, and throws its repo away, so nothing can be triaged afterwards.
+The former `test:live` script was a one-shot that only knew the Java Gradle
+fixture and three narrow scenarios. It could not drive OpenCode or Pi past
+their first idle, and threw its repo away, leaving nothing to triage.
 
 ## Solution
 
@@ -90,9 +92,9 @@ has no evidence record behind it.
     state.
 14. As a mutagate maintainer, I want mutagate's downloaded tool cache (PIT
     jars, gomutants, Stryker) shared across runs, so that a sweep does not
-    re-download toolchains 96 times.
+    re-download toolchains for every run.
 15. As a mutagate maintainer, I want runs executed with a configurable number
-    of parallel jobs, so that a 96-run sweep finishes in hours, not days.
+    of parallel jobs, so that a full sweep finishes in hours, not days.
 16. As a mutagate maintainer, I want a `natural` scenario whose prompt only
     asks for comprehensive unit and integration tests and never mentions
     mutagate, so that I see how the agent behaves when nothing steers it
@@ -228,6 +230,8 @@ package.
 **Cells and runs.** A cell is harness × language × scenario (× task). A run is
 one execution of a cell, numbered from 1. Default repeat is 2, every run
 executes even when the first passes, and a cell passes if any run passes.
+The six-language release sweep has 60 cells and 120 runs (5 harnesses ×
+6 languages × 2 scenarios × 2 repeats), with `--task small`.
 Anomalies from all runs are reported. Runs are scheduled with a configurable
 job count, default 4, each in its own copied repo so mutagate's per-repo trace
 and per-target locks never collide.
@@ -513,8 +517,8 @@ model run" column with a harness × language matrix that is edited by hand. A
 in Pi's registry) through OpenRouter. Pinned in the eval config, overridable
 per harness by flag.
 
-**Milestones.** M0 host setup (gomutants, .NET 10 with Stryker.NET, mutmut
-venv, rebuild the Linux-built cached venvs and JDK). M1 runner skeleton,
+**Original milestones (2026-09-14).** M0 host setup (gomutants, .NET 10 with
+Stryker.NET, mutmut venv, rebuild the Linux-built cached venvs and JDK). M1 runner skeleton,
 checker, Claude driver, Java task, and the Claude × Java × forced smoke run
 with the exit criterion that async results are delivered and Stop blocks then
 allows under print mode; stop and decide if not. M2 the other three drivers on
