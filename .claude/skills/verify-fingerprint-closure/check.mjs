@@ -54,7 +54,7 @@ function compare(row, inputFiles) {
     throw Error('unscored original: ' + JSON.stringify(base));
   if (!row.shape && !base.result.ids.length) throw Error('weak control must have a survivor');
   const restricted = run(true), detail = base.result.status + ' ' + base.result.score + ', blanked ' + restricted.files.length;
-  if (equal(base.result,restricted.result)) return { state:'CLOSED', detail };
+  if (equal(base.result,restricted.result)) return { state:restricted.files.length ? 'CLOSED' : 'NO FILE TO BLANK', detail };
   const causes = [];
   for (const file of restricted.files) {
     const single = restricted.files.length === 1 ? restricted : run([file]);
@@ -71,7 +71,7 @@ function main() {
     return Number(!!errors);
   }
   const start = Date.now(), filter = new RegExp(process.env.ROWS || '.'), killing = args.includes('--mutants');
-  let count = 0, skips = 0, failed = 0;
+  let count = 0, skips = 0, failed = 0, noFile = 0;
   for (const mutant of killing ? mutants : [null]) {
     const selected = rows.filter(r => (!r.full || args.includes('--full')) && filter.test(r.id) && (!mutant || mutant.witness[r.id]));
     if (!selected.length) continue;
@@ -87,13 +87,15 @@ function main() {
           const r = compare(row,inputFiles);
           const caught = mutant && r.causes?.includes(mutant.witness[row.id]);
           console.log(r.state + (caught ? ' (mutant caught) ' : ' ') + label + ': ' + r.detail);
-          if (mutant ? !caught : r.state !== 'CLOSED') failed++;
+          if (!mutant && r.state === 'NO FILE TO BLANK') noFile++;
+          else if (mutant ? !caught : r.state !== 'CLOSED') failed++;
         } catch (e) { failed++; console.error('ERROR ' + label + ': ' + e.message); }
       }
     } finally { if (tmp) fs.rmSync(tmp,{recursive:true,force:true}); }
   }
   if (!count) throw Error('ROWS selected no rows');
-  console.log(`${count} rows, ${count-skips-failed} ${killing ? 'mutant witnesses' : 'closed'}, ${skips} skipped, ${failed} failed (${((Date.now()-start)/1000).toFixed(1)} s)`);
+  const passed = count - skips - failed - noFile;
+  console.log(`${count} rows, ${passed} ${killing ? 'mutant witnesses' : 'closed, ' + noFile + ' with no file to blank'}, ${skips} skipped, ${failed} failed (${((Date.now()-start)/1000).toFixed(1)} s)`);
   return Number(failed > 0);
 }
 try { process.exitCode = main(); } catch (e) { console.error(e.message); process.exitCode = 1; }
