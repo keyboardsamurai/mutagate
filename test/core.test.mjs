@@ -35,6 +35,17 @@ test('Copilot delivery checks the score without a Git diff and leaves full Resul
   f.put('.mutagate/waivers.json',JSON.stringify({waivers:[{id:full.survivors[0].id,target:full.target,reason:'equivalent'}]}));await m.updateState(f.c,s=>m.copilot().queue(s,key,'waived report',r.started_at));assert.deepEqual(await m.copilot().drain(f.c,{toolName:'bash'}),[]);assert.equal(diffs,1,'waivers still rescore without report formatting');
  } finally {mock.mock.restore();syncBuiltinESMExports();}
 });
+test('Registration outside Git and the real-path waiver guard work together (#55, #96)',async t=>{
+ const f=fixture(t),req=createRequire(import.meta.url),file=req.resolve('../scripts/inputs.cjs'),cached=req.cache[file],original=cp.spawnSync;
+ const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>k.startsWith('GIT_')));for(const k of Object.keys(env))delete process.env[k];
+ let calls=0;const mock=t.mock.method(cp,'spawnSync',(exe,...rest)=>{if(exe==='git')calls++;return original(exe,...rest);});delete req.cache[file];
+ try {
+  f.put('cfg/waivers.json','{"waivers":[]}');fs.symlinkSync(path.join(f.c.repo,'cfg'),path.join(f.c.repo,'.mutagate'),'junction');
+  for(const name of ['.mutagate/waivers.json','cfg/waivers.json'])assert.equal((await hook(f.c,{tool_name:'Write',tool_input:{file_path:name,content:'{}'}},'PreToolUse')).out.hookSpecificOutput.permissionDecision,'ask');
+  assert.deepEqual(await m.handleHook(f.c,{tool_use_id:'outside-git',tool_name:'Write',tool_input:{file_path:f.test}},'PostToolUse'),{});
+  assert.deepEqual(m.state(f.c).targets[m.hash('acme.Foo')].tests,[f.test]);assert.equal(calls,0,'Registration uses the file walk without starting Git');
+ } finally {mock.mock.restore();req.cache[file]=cached;Object.assign(process.env,env);}
+});
 test('default globs and custom test matching',()=>{for(const f of ['src/test/java/A.java','FooTests.kt','x/test_foo.py','x/foo_test.py','src/foo.spec.ts','__tests__/foo.js'])assert.equal(m.isTest(f),true,f);for(const f of ['tests/conftest.py','tests/__init__.py','tests/test_x.py'])assert.equal(m.isTest(f),true,f);assert.equal(m.isTest('src/main/java/Foo.java'),false);assert.equal(m.isTest('foo.spec.ts',{...m.DEFAULTS,testGlobs:['checks/**']}),false);});
 test('patch extracts adds, edits, removals and moves without executing text',()=>assert.deepEqual(m.extractPaths({tool_name:'apply_patch',tool_input:{command:'*** Begin Patch\n*** Add File: a.test.ts\n*** Update File: a.ts\n*** Move to: b.ts\n*** Delete File: c.ts\n*** End Patch'}}),['a.test.ts','a.ts','b.ts','c.ts']));
 test('OpenCode apply_patch and patch carry the patch in patchText; with command and patchText both are read; other tools read no patch (#81)',()=>{const text='*** Begin Patch\n*** Add File: t/test_a.py\n*** Update File: a.py\n*** End Patch';for(const tool_name of ['apply_patch','patch'])assert.deepEqual(m.extractPaths({tool_name,tool_input:{patchText:text}}),['t/test_a.py','a.py'],tool_name);assert.deepEqual(m.extractPaths({tool_name:'apply_patch',tool_input:{command:'*** Delete File: b.py',patchText:text}}),['b.py','t/test_a.py','a.py']);assert.deepEqual(m.extractPaths({tool_name:'bash',tool_input:{patchText:text,command:text}}),[]);});

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import cp from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import * as m from '../scripts/mutagate.mjs';
 import outcome from '../scripts/outcome.cjs';
 
@@ -109,6 +111,36 @@ test('a normal repair before Stop restores the total, including excluded no-cove
   const repaired = raw(10, 10); repaired[9].status = 'NO_COVERAGE';
   await m.runTarget(c, key, async () => ({ raw: repaired }));
   assert.equal(m.situation(c, key).code, 0); assert.equal((await m.gate(c, { hook: true })).block, false);
+});
+test('Copilot delivers the mutant-drop reason with either Result diff mode, then Stop consumes it', async t => {
+  for (const total of [0, 3]) await t.test(`${total} mutants`, async t => {
+    const { c, key, run, put, file } = await fixture(t);
+    for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base']])
+      assert.equal(cp.spawnSync('git', args, { cwd: c.repo }).status, 0);
+    await run(10); put(file, '// production code removed\n'); await run(total, total);
+    const original = cp.spawnSync; let diffs = 0;
+    const mock = t.mock.method(cp, 'spawnSync', (exe, args, ...rest) => {
+      if (exe === 'git' && args.includes('diff')) diffs++;
+      return original(exe, args, ...rest);
+    });
+    syncBuiltinESMExports();
+    try {
+      for (const diff of [true, false, true]) {
+        const r = m.loadResult(c, key, m.state(c).targets[key], undefined, diff);
+        assert.equal(r.status, 'unscored'); assert.match(r.error, new RegExp(`10 to ${total}`));
+        const text = m.report(r, c.config);
+        await m.updateState(c, s => { s.targets[key].reported = null; m.copilot().queue(s, key, text, r.started_at); });
+        const before = diffs;
+        assert.deepEqual(await m.copilot().drain(c, { toolName: 'bash' }), [text]);
+        assert.equal(diffs, before, 'drain takes no Git diff, even after a full read');
+        assert.deepEqual(await m.copilot().drain(c, { toolName: 'bash' }), []);
+      }
+      assert.ok(diffs > 0, 'full reads still take the diff');
+      assert.match((await m.copilot().agentStop(c, {})).block, new RegExp(`10 to ${total}`));
+      for (const diff of [false, true]) assert.equal(m.loadResult(c, key, m.state(c).targets[key], undefined, diff).status, total ? 'pass' : 'unscored');
+      assert.equal((await m.copilot().agentStop(c, {})).block, undefined);
+    } finally { mock.mock.restore(); syncBuiltinESMExports(); }
+  });
 });
 test('a pass is compared with the last below Result of the session; error and other unscored Results between them do not end that pair', async t => {
   const { c, key, run } = await fixture(t);

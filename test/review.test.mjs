@@ -249,7 +249,10 @@ for (const changes of ['restore','class','alias','linked-directory','failed','mi
   test(`PIT detects ${changes} during the tool run`, {skip:process.platform === 'win32'}, async t => {
     await pitRace(t,{build:'gradle',language:'java',changes});
   });
-async function pitRace(t,{build,language,changes}) {
+test('PIT retry and infrastructure error preserve the last below total before a smaller pass (#73, #103)', {skip:process.platform === 'win32'}, async t => {
+  for (const changes of ['once', 'twice']) await t.test(changes, t => pitRace(t, {build:'gradle',language:'java',changes,drop:true}));
+});
+async function pitRace(t,{build,language,changes,drop=false}) {
   const {c,put} = fixture(t), calls = path.join(c.data,'pit-calls'), compiles = path.join(c.data,'compiles');
   const test = `src/test/${language}/acme/FooTest.${language === 'java' ? 'java' : 'kt'}`;
   if (language === 'kotlin') {
@@ -291,7 +294,7 @@ console.log('MUTAGATE_CP='+${JSON.stringify(JSON.stringify(data))});`);
 const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2);
 if (args.includes('-version')) { console.error('openjdk version "21"'); process.exit(0); }
 fs.appendFileSync(${JSON.stringify(calls)},'x');
-const n = fs.readFileSync(${JSON.stringify(calls)},'utf8').length, change = ${!quiet} && (n === 1 || ${changes === 'twice'});
+const n = fs.readFileSync(${JSON.stringify(calls)},'utf8').length, change = ${!quiet} && (n === 1 || ${changes === 'twice'} && (!${drop} || n <= 2));
 if (change && ${changes === 'dangling-target'}) fs.writeFileSync(${JSON.stringify(nowhere)},'raced');
 else if (change) {
  const file = ${JSON.stringify(['class','linked-directory'].includes(changes) ? cls : jar)}, old = fs.readFileSync(file), stat = fs.statSync(file);
@@ -301,19 +304,25 @@ else if (change) {
 if (change && ${changes === 'failed'}) { console.error('baseline failed'); process.exit(1); }
 const dir = args[args.indexOf('--reportDir')+1];
 if (!change && ${changes === 'missing-report'}) process.exit(0);
-fs.writeFileSync(path.join(dir,'mutations.xml'),'<mutations><mutation status="'+(change?'KILLED':'SURVIVED')+'"><sourceFile>Foo.${language === 'java' ? 'java' : 'kt'}</sourceFile><mutatedClass>acme.Foo</mutatedClass><mutatedMethod>value</mutatedMethod><methodDescription>()I</methodDescription><lineNumber>1</lineNumber><mutator>RETURNS</mutator><index>0</index><block>0</block><description>return changed</description></mutation></mutations>');`);
+fs.writeFileSync(path.join(dir,'mutations.xml'),'<mutations><mutation status="'+(change || ${drop}?'KILLED':'SURVIVED')+'"><sourceFile>Foo.${language === 'java' ? 'java' : 'kt'}</sourceFile><mutatedClass>acme.Foo</mutatedClass><mutatedMethod>value</mutatedMethod><methodDescription>()I</methodDescription><lineNumber>1</lineNumber><mutator>RETURNS</mutator><index>0</index><block>0</block><description>return changed</description></mutation></mutations>');`);
   for (const file of ['jdk/bin/java',build === 'maven' ? 'mvnw' : 'gradlew']) fs.chmodSync(path.join(c.repo,file),0o755);
   const old = process.env.JAVA_HOME; process.env.JAVA_HOME = path.join(c.repo,'jdk');
   t.after(() => { if (old === undefined) delete process.env.JAVA_HOME; else process.env.JAVA_HOME = old; });
   const read = fs.readFileSync, manifest = path.resolve(import.meta.dirname,'../references/jars.json');
   t.mock.method(fs,'readFileSync',function(file,...args) { return file === manifest ? '[]' : read.call(this,file,...args); });
   const registration = await m.register(c,test), key = m.targetKey(registration.targets[0]);
+  if (drop) {
+    await m.runTarget(c,key,async () => ({raw:Array.from({length:10},(_,i) => ({file:'Foo.java',class:'acme.Foo',line:1,method:'value',mutator:'RETURNS',description:'return changed',mutation_key:String(i),status:'SURVIVED'}))}));
+    assert.equal(m.situation(c,key).result.status,'below');
+    put(test,'package acme; public class FooTest {} // edited after below\n');
+    await m.recordWrite(c,'retry-after-below',[test]);
+  }
   const r = await m.runTarget(c,key);
   assert.ok(fs.existsSync(calls),r.error);
   const tries = quiet ? 'x' : 'xx';
   assert.equal(fs.readFileSync(calls,'utf8'),tries,'one retry, including when PIT failed');
   assert.equal(fs.readFileSync(compiles,'utf8'),tries,'retry checks the build again');
-  assert.equal(r.status, ['twice','missing-report'].includes(changes) ? 'error' : 'below',r.error);
+  assert.equal(r.status, ['twice','missing-report'].includes(changes) ? 'error' : drop ? 'unscored' : 'below',r.error);
   if (changes === 'twice') {
     assert.equal(r.agent_caused,false); assert.equal(r.score,null);
     assert.match(r.error,/the compiled classes changed during the mutation run; run it again when no build runs/);
@@ -321,6 +330,17 @@ fs.writeFileSync(path.join(dir,'mutations.xml'),'<mutations><mutation status="'+
   }
   if (changes === 'missing-report') assert.match(r.error,/ENOENT/,'a retry cannot read the discarded report');
   assert.equal(m.loadResult(c,key,m.state(c).targets[key]).status,r.status,'no rejected pass was published');
+  if (drop) {
+    if (changes === 'twice') {
+      assert.equal(m.state(c).targets[key].belowMutants,10);
+      assert.equal((await m.runTarget(c,key)).status,'unscored');
+      assert.equal(fs.readFileSync(calls,'utf8'),'xxx');
+    }
+    assert.match(m.situation(c,key).result.error,/10 to 1/);
+    const stop = await m.gate(c,{hook:true}); assert.equal(stop.block,true); assert.match(stop.reason,/10 to 1/);
+    assert.equal(m.situation(c,key).blocks,0);
+    assert.equal((await m.gate(c,{hook:true})).block,false);
+  }
 }
 
 test('TypeScript inputs follow local package links, parent runner config and relative tsconfig bases', t => {
