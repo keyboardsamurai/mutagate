@@ -930,10 +930,10 @@ async function doctor(c) {
     ...found.map(([a, s, stamp]) => ({ name: `${a} ${s} install`, pass: true, warn: true, note: rerunNotice(c, stamp, a, s) })).filter(x => x.note),
     ...dr.copilotChecks(c, { inst, cp: copilot(), found, detected, cli: cliName(c) })); step('harness versions');
   const versions = json(path.join(ROOT, 'references/versions.json'), { note: 'Version manifest excluded from skill installation; see README.' }); checks.push(...await dr.harnessChecks(versions)); step('synthetic scoped mutation smoke');
-  const dir = path.join(c.data, 'doctor', crypto.randomUUID());
+  const dir = path.join(fs.realpathSync(os.tmpdir()), 'mutagate-doctor-' + crypto.randomUUID()); // outside the owned cache subtrees: inputFiles must see the probe manifests
   let smoke;
   try {
-    mkdir(dir); // in the try: an unwritable cache root fails the smoke, not doctor
+    mkdir(dir); // in the try: an unwritable temp dir fails the smoke, not doctor
     const put = (f, text) => atomic(path.join(dir, f), text);
     if (d.runner === 'pitest') {
       put('src/main/java/Probe.java', 'public class Probe { public boolean eligible(int n) { return n >= 18; } }');
