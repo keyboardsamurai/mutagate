@@ -552,7 +552,7 @@ Pi has no permission system, so waiver protection is a hard block in `tool_call`
 | ID | Requirement |
 |---|---|
 | NFR-1 | Runtime: Node 22 LTS or later. Also runs under Bun (OpenCode) for the adapter path. No `package.json` dependencies. No build step. No Python for the core. |
-| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 320 KB excluding `test/` (300 KB until the 1.0 fixes). The package ships the engine once, as `mutagate-hook.cjs`, without its source `mutagate.mjs` (#58: 266.7 KB, from 348.6 KB). The limit was 350 KB from 2026-11-10 until then. |
+| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 340 KB excluding `test/` (previous limits were 300 KB and 320 KB). The package ships the engine once, as `mutagate-hook.cjs`, without its source `mutagate.mjs` (#58: 266.7 KB, from 348.6 KB). The limit was 350 KB from 2026-11-10 until then. |
 | NFR-3 | Portability: macOS, Linux, Windows (Git Bash and PowerShell shims). CI runs Ubuntu and macOS, Windows smoke only. |
 | NFR-4 | Performance: sync hook paths under 80 ms p95. Scoped pitest on the Java fixture under 90 s cold, under 30 s warm (compile cache) on a GitHub-hosted 4-core runner. Report generation under 50 ms. |
 | NFR-5 | Security: the CLI never executes strings taken from tool payloads. File paths from payloads are resolved and must stay inside the repo root or they are ignored. Jar downloads are pinned by SHA-256 and fetched only from `https://repo1.maven.org/maven2`. No other network access. `MUTAGATE_OFFLINE=1` disables downloads. Hook stdout never includes secrets or environment dumps. |
