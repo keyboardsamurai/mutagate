@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
 import languages from '../scripts/languages.cjs';
 import errors from '../scripts/errors.cjs';
 import kotlin from '../scripts/kotlin-source.cjs';
@@ -91,7 +92,7 @@ test('a written unwatched file is no Edited file, and detect does not count it',
   const {c, put} = fixture(t);
   put('src/foo.mjs', 'export const foo = 1;');
   assert.deepEqual(await m.handleHook(c, {tool_use_id: 'w', tool_name: 'Write', tool_input: {file_path: path.join(c.repo, 'src/foo.mjs')}}, 'PostToolUse'), {});
-  assert.deepEqual(m.state(c).edited ?? [], []);
+  assert.deepEqual(m.sessionFacts(c).edited, []);
   assert.equal(m.detect(c).language, null);
 });
 
@@ -119,7 +120,7 @@ test('PostToolUse ignores a written file with no language: no Edited file, no Re
   }
   const s = m.state(c);
   assert.deepEqual(Object.keys(s.targets), []);
-  assert.deepEqual(s.edited ?? [], []);
+  assert.deepEqual(m.sessionFacts(c).edited, []);
 });
 
 test('the engine and errors.cjs read file extensions from the Language profiles', async t => {
@@ -135,13 +136,13 @@ test('the engine and errors.cjs read file extensions from the Language profiles'
       written.push(f);
       // A failing Runner line that names a test path with this extension is agent-caused.
       const line = `x failed (1): /tmp/r/test/zz${e}:3: error`;
-      assert.equal(errors.agentCause(line, [], undefined, f => f === '/tmp/r/test/zz' + e, all), line, e);
+      assert.equal(errors.agentCause(line, [], undefined, f => f === '/tmp/r/test/zz' + e, {...all, quoted: true}), line, e);
     }
     const one = fixture(t, all);
     one.put('src/zz' + p.extensions[0], 'x');
     assert.equal(m.detect(one.c).language, id);
   }
-  assert.deepEqual(m.state(c).edited, written);
+  assert.deepEqual(m.sessionFacts(c).edited, written);
 });
 
 async function javaTarget(t) {
@@ -384,10 +385,11 @@ test('a Cargo.toml marks a module root only for a Rust file: a Go test beside a 
 // Rust (issue #64): opt-in (D8), inline tests (D1, D2), Target resolution by name (D3).
 const rust = {languages: [...m.DEFAULTS.languages, 'rust']};
 const write = (c, f, id = f) => m.handleHook(c, {tool_use_id: id, tool_name: 'Write', tool_input: {file_path: path.join(c.repo, f)}}, 'PostToolUse');
+const rs = (s, file = 'src/a.rs') => languages.inline(file, () => s); // the rust hook answer for a text
 const LIB = 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn adds() {\n        assert_eq!(add(1, 2), 3);\n    }\n}\n';
 
 test('the Rust hook inline gives the test code: each item under #[cfg(test)] or #[test], to the line that closes its body or ends it with ;', () => {
-  const ranges = s => languages.inline('src/lib.rs', s);
+  const ranges = s => rs(s, 'src/lib.rs').ranges;
   assert.deepEqual(ranges('pub fn f() {}\n'), []);
   assert.deepEqual(ranges('// #[test]\nfn f() {}\n#[cfg(not(test))]\nfn g() {}\n'), [], 'a comment and cfg(not(test)) are no tests');
   assert.deepEqual(ranges(LIB), [[5, 12]]);
@@ -396,7 +398,28 @@ test('the Rust hook inline gives the test code: each item under #[cfg(test)] or 
   assert.deepEqual(ranges('#[test]\nfn t() { assert!(true); }\nfn b() {}\n'), [[1, 2]], 'a one-line body');
   assert.deepEqual(ranges('mod util;\n#[cfg(test)]\nmod tests;\npub fn add() {}\n'), [[2, 3]], 'a test module in its own file');
   assert.deepEqual(ranges('#[cfg(test)]\nuse mockall::{\n    automock,\n};\n#[cfg(test)]\nfn helper() -> u8 {\n    1\n}\npub fn f() {}\n' + LIB), [[1, 4], [5, 8], [14, 21]], 'a use and a helper');
-  assert.deepEqual(languages.inline('src/Foo.java', LIB), [], 'a profile without the hook');
+  assert.equal(languages.inline('src/Foo.java', () => LIB), null, 'a profile without the hook');
+});
+
+test('languages.inline: null with no read for a profile with no hook or a file with no language; one read and one answer for rust', () => {
+  for (const f of ['src/Foo.java', 'calc.py', 'src/a.ts', 'README.md']) assert.equal(languages.inline(f, () => assert.fail('read')), null, f);
+  const reads = [], x = languages.inline('src/lib.rs', f => (reads.push(f), LIB));
+  assert.deepEqual(reads, ['src/lib.rs']);
+  assert.deepEqual(Object.keys(x), ['ranges', 'own', 'only', 'modules']);
+  assert.deepEqual({...x}, {ranges: [[5, 12]], own: true, only: false, modules: []});
+});
+
+test('a second profile with the hook inline: callers read only its answer, so no Rust parsing reaches a Python file', async t => {
+  languages.PROFILES.python.inline = source => ({ranges: source.startsWith('>>>') ? [[1, 1]] : [], own: source.startsWith('>>>'), only: false, modules: []});
+  t.after(() => { delete languages.PROFILES.python.inline; });
+  const {c, put} = fixture(t);
+  put('doc.py', '>>> f()\ndef f():\n    return 1\n'); put('rusty.py', LIB);
+  assert.deepEqual({...languages.inline('rusty.py', () => LIB)}, {ranges: [], own: false, only: false, modules: []});
+  assert.throws(() => m.resolveTargets(c, 'rusty.py'), /rusty\.py is not a test file/);
+  await write(c, 'rusty.py');
+  assert.deepEqual(Object.keys(m.state(c).targets), []);
+  await write(c, 'doc.py');
+  assert.deepEqual(Object.values(m.state(c).targets).map(x => [x.file, x.tests]), [['doc.py', ['doc.py']]]);
 });
 
 test('resolve: a Rust integration test targets src/<stem>.rs or src/<stem>/mod.rs of its package; a test module file targets its module', () => {
@@ -485,21 +508,21 @@ test('H7: code after an attribute or a block comment on its line is code, a use 
   const tests = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {\n        let _ = super::add(1, 2);\n    }\n}\n';
   for (const code of ['#[inline] pub fn add(a: i32, b: i32) -> i32 { a + b }\n', '#[derive(Debug)] pub struct P(i32);\n', '/* c */ pub fn f() {}\n', '#[macro_export] macro_rules! add { ($a:expr) => { $a } }\n',
     '/*\nuse this module to add numbers\n*/\npub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n', 'pub fn bump(x: &mut i32) {\n    *x += 1;\n}\n', '#[cfg_attr(a, b[c])] /* x */ pub const A: i32 = 1;\n'])
-    assert.equal(languages.testCode('src/calc.rs', code + tests), false, code);
+    assert.equal(rs(code + tests, 'src/calc.rs').only, false, code);
   for (const head of ['#![allow(dead_code)]\n', '#[allow(unused)] // why\n', '/* a\n * b */\n', '/// doc\n#[doc = "x ] y"]\n', '#[derive(\n'])
-    assert.equal(languages.testCode('src/calc.rs', head + tests), true, head);
+    assert.equal(rs(head + tests, 'src/calc.rs').only, true, head);
 });
 
 test('a Rust file is all test code also with a use over several lines (rustfmt) or #![cfg(test)] above its first item', () => {
   const multi = 'use crate::calc::{\n    double,\n    eligible,\n};\n\n#[test]\nfn weak4() {\n    let _ = eligible(18);\n}\n';
-  assert.ok(languages.testCode('src/checks.rs', multi), 'a use to its closing ;');
-  assert.ok(!languages.testCode('src/checks.rs', multi.replace('};\n', '};\nfn helper() {}\n')), 'a fn after it is code');
+  assert.ok(rs(multi, 'src/checks.rs').only, 'a use to its closing ;');
+  assert.ok(!rs(multi.replace('};\n', '};\nfn helper() {}\n'), 'src/checks.rs').only, 'a fn after it is code');
   const inner = '//! Fixtures.\n#![allow(unused)]\n#![cfg(test)]\n\nconst LIMIT: i32 = 18;\nfn fixture() -> i32 {\n    LIMIT\n}\n';
-  assert.deepEqual(languages.inline('src/inner.rs', inner), [[1, 9]], 'the whole file');
-  assert.ok(languages.testCode('src/inner.rs', inner) && languages.testCode('src/inner.rs', inner + '#[test]\nfn t() {}\n'));
-  assert.deepEqual(languages.inline('src/lib.rs', 'pub fn f() {}\n#![cfg(test)]\n'), [], 'not below an item');
+  assert.deepEqual(rs(inner, 'src/inner.rs').ranges, [[1, 9]], 'the whole file');
+  assert.ok(rs(inner, 'src/inner.rs').only && rs(inner + '#[test]\nfn t() {}\n', 'src/inner.rs').only);
+  assert.deepEqual(rs('pub fn f() {}\n#![cfg(test)]\n', 'src/lib.rs').ranges, [], 'not below an item');
   const header = '/*\n * Copyright\n */\n#![allow(\n    unused,\n)]\n#![cfg(test)]\npub fn fixture() -> i32 {\n    18\n}\n';
-  assert.ok(languages.testCode('src/fx.rs', header), 'a /* */ header and a #![..] over several lines');
+  assert.ok(rs(header, 'src/fx.rs').only, 'a /* */ header and a #![..] over several lines');
   const repo = {...TEST_MOD, 'src/checks.rs': multi, 'src/inner.rs': inner, 'tests/checks.rs': '', 'tests/inner.rs': ''};
   for (const test of ['tests/checks.rs', 'tests/inner.rs']) assert.deepEqual(resolve(repo, test), {candidates: ['src/lib.rs', 'src/calc.rs']}, test);
 });
@@ -507,32 +530,31 @@ test('a Rust file is all test code also with a use over several lines (rustfmt) 
 test('A1, A2: the #![cfg(test)] head check is linear, and a comment that names #![cfg(test)] is no attribute', () => {
   const links = Array.from({length: 40}, (_, i) => `//! [l${i}]: https://docs.rs/x/${i}`).join('\n'), banner = '/'.repeat(60) + '\n// x\n' + '/'.repeat(60);
   const head = links + '\n' + banner + '\n', body = 'pub mod a;\npub fn f() -> i32 { 1 }\n', start = performance.now();
-  assert.deepEqual(languages.inline('src/lib.rs', head + body), []);
-  assert.deepEqual(languages.inline('src/lib.rs', head + '#![cfg(test)]\n' + body), [[1, 47]]);
+  assert.deepEqual(rs(head + body, 'src/lib.rs').ranges, []);
+  assert.deepEqual(rs(head + '#![cfg(test)]\n' + body, 'src/lib.rs').ranges, [[1, 47]]);
   assert.ok(performance.now() - start < 200, 'no backtracking over the // runs of the head');
-  assert.deepEqual(languages.inline('src/a.rs', '﻿// MIT\r\n\r\n#![cfg(test)]\r\nfn h() {}\r\n'), [[1, 5]], 'a BOM and CRLF');
-  assert.deepEqual(languages.inline('src/a.rs', '/* open\n#![cfg(test)]\n'), [], 'an unterminated /* ends the head');
+  assert.deepEqual(rs('﻿// MIT\r\n\r\n#![cfg(test)]\r\nfn h() {}\r\n', 'src/a.rs').ranges, [[1, 5]], 'a BOM and CRLF');
+  assert.deepEqual(rs('/* open\n#![cfg(test)]\n', 'src/a.rs').ranges, [], 'an unterminated /* ends the head');
   const mention = '//! Price rules. Unlike a `#![cfg(test)]` helper file, this module ships.\npub fn eligible(age: u32) -> bool { age >= 18 }\n';
-  assert.deepEqual([languages.inline('src/calc.rs', mention), languages.inline('src/calc.rs', '/* #![cfg(test)] */\n' + body)], [[], []]);
+  assert.deepEqual([rs(mention, 'src/calc.rs').ranges, rs('/* #![cfg(test)] */\n' + body, 'src/calc.rs').ranges], [[], []]);
   assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n', 'src/calc.rs': mention, 'tests/calc.rs': ''}, 'tests/calc.rs').targets.map(x => x.file), ['src/calc.rs']);
 });
 
-test('A1: inline and testCode stay fast on a 5,000-line file with long comment lines, nested generics and unbalanced braces', () => {
+test('A1: the inline ranges and only stay fast on a 5,000-line file with long comment lines, nested generics and unbalanced braces', () => {
   const lines = Array.from({length: 5000}, (_, i) => i % 5 === 0 ? '// ' + 'see https://x.io/a//b '.repeat(40) : i % 5 === 1 ? `fn f${i}<T: Into<Vec<Option<Box<dyn Fn(&str) -> Result<T, E>>>>>>(x: T) -> T {` :
     i % 5 === 2 ? `    let s = "{{{ \\" ${'"'.repeat(i % 7)} '{'; // }}} //` : i % 5 === 3 ? (i % 1000 === 3 ? '#[test]' : '    x') : '/* { */ } {'), src = '#![allow(x)]\n' + lines.join('\n'), start = performance.now();
-  assert.ok(languages.inline('src/big.rs', src).length > 0);
-  assert.equal(languages.testCode('src/big.rs', src), false);
+  const x = rs(src, 'src/big.rs'); assert.ok(x.ranges.length > 0); assert.equal(x.only, false);
   assert.ok(performance.now() - start < 200, `${performance.now() - start} ms`);
 });
 
 test('A7: a use declaration ends at the first ; of its line outside a comment; code after it is code', () => {
   const t = '\n#[test]\nfn t() {}\nconst X: i32 = 1;\n';
-  assert.equal(languages.testCode('src/a.rs', 'use a::b; pub fn p() -> i32 {\n    1\n}' + t), false, 'code after the ; on the use line');
-  assert.equal(languages.testCode('src/a.rs', 'use x; /* c */' + t), false, 'a comment after the ; does not keep the use open');
-  assert.equal(languages.testCode('src/a.rs', 'use x; /* c */\n#[test]\nfn t() {}\n'), true);
-  assert.equal(languages.testCode('src/a.rs', 'use a::b; pub fn p() -> i32 { 1 }\n#[test]\nfn t() {}\n'), false, 'code after the ; on a one-line use');
-  assert.equal(languages.testCode('src/a.rs', 'use super::*; use x::y;\n#[test]\nfn t() {}\n'), true, 'two uses on one line');
-  assert.equal(languages.testCode('src/a.rs', 'use a; pub use b::{\n    c,\n};\n#[test]\nfn t() {}\n'), true, 'a second use that goes on to the next lines');
+  assert.equal(rs('use a::b; pub fn p() -> i32 {\n    1\n}' + t, 'src/a.rs').only, false, 'code after the ; on the use line');
+  assert.equal(rs('use x; /* c */' + t, 'src/a.rs').only, false, 'a comment after the ; does not keep the use open');
+  assert.equal(rs('use x; /* c */\n#[test]\nfn t() {}\n', 'src/a.rs').only, true);
+  assert.equal(rs('use a::b; pub fn p() -> i32 { 1 }\n#[test]\nfn t() {}\n', 'src/a.rs').only, false, 'code after the ; on a one-line use');
+  assert.equal(rs('use super::*; use x::y;\n#[test]\nfn t() {}\n', 'src/a.rs').only, true, 'two uses on one line');
+  assert.equal(rs('use a; pub use b::{\n    c,\n};\n#[test]\nfn t() {}\n', 'src/a.rs').only, true, 'a second use that goes on to the next lines');
 });
 
 test('a nested /* */ comment in the head, or a cfg(test) item that does not end (a brace miscount or a /* */ comment), makes no production code test code', () => {
@@ -541,17 +563,17 @@ test('a nested /* */ comment in the head, or a cfg(test) item that does not end 
   const raw = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn label() { assert_eq!(super::label(), r#"say "hi{"#); }\n}\n\npub fn label() -> &\'static str { "say \\"hi{" }\n' + body;
   const commented = '/* old tests, kept for reference:\n#[cfg(test)]\nmod old {\n    fn helper() {\n*/\n' + body;
   for (const src of [nested, raw, commented]) {
-    assert.deepEqual([languages.inline('src/calc.rs', src), languages.testCode('src/calc.rs', src)], [[], false], src);
+    assert.deepEqual((x => [x.ranges, x.only])(rs(src, 'src/calc.rs')), [[], false], src);
     assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': 'pub mod calc;\n', 'src/calc.rs': src, 'tests/calc.rs': ''}, 'tests/calc.rs').targets.map(x => x.file), ['src/calc.rs']);
   }
-  assert.deepEqual(languages.inline('src/a.rs', '/* a /* b */ c */\n#![cfg(test)]\nfn h() {}\n'), [[1, 4]], '#![cfg(test)] below a nested comment');
-  assert.deepEqual(languages.inline('src/a.rs', '#[test]\nfn t() { let p = "/x"; let c = \'/\'; /* } */ if p {\n    }\n}\npub fn f() {}\n'), [[1, 4]], 'a / in a string or char, a } in a /* */');
+  assert.deepEqual(rs('/* a /* b */ c */\n#![cfg(test)]\nfn h() {}\n', 'src/a.rs').ranges, [[1, 4]], '#![cfg(test)] below a nested comment');
+  assert.deepEqual(rs('#[test]\nfn t() { let p = "/x"; let c = \'/\'; /* } */ if p {\n    }\n}\npub fn f() {}\n', 'src/a.rs').ranges, [[1, 4]], 'a / in a string or char, a } in a /* */');
 });
 
-test('mods: the mod x; declarations of a Rust file outside its test code, also with a raw identifier and over more than one line', () => {
+test('modules: the mod x; declarations of a Rust file outside its test code, also with a raw identifier and over more than one line', () => {
   const src = 'pub mod a;\n#[path = "x.rs"] pub mod r#type;\npub(crate) mod\n    b\n    ;\nmod /* c */ c; mod d {\n}\npub mod e\n{\n}\nmod\n\n// f\nf;\nmod g // no ;\nfn h() {}\n#[cfg(test)]\nmod tests;\n';
-  assert.deepEqual(languages.mods('src/a.rs', src), ['a', 'type', 'b', 'c', 'f']);
-  assert.deepEqual(languages.mods('src/a.rs', src.replaceAll('\n', '\r\n')), ['a', 'type', 'b', 'c', 'f'], 'CRLF');
+  assert.deepEqual(rs(src, 'src/a.rs').modules, ['a', 'type', 'b', 'c', 'f']);
+  assert.deepEqual(rs(src.replaceAll('\n', '\r\n'), 'src/a.rs').modules, ['a', 'type', 'b', 'c', 'f'], 'CRLF');
 });
 
 test('A6: src/tests.rs goes to the one of src/lib.rs and src/main.rs that declares mod tests;, else it is unresolved', () => {
@@ -568,8 +590,8 @@ test('the Rust test-code checks stay linear: many #[ in a test item, many ranges
   const quotes = '#[cfg(test)]\nmod t {\n    let s = "' + '\\"'.repeat(30000) + '\n}\n';
   // JSON in a string literal that goes on after the line-end \ (also with CRLF): no " may scan to the line end and fail.
   const json = eol => 'pub fn f() -> &\'static str {\n    "' + '{\\"key\\": \\"value\\"}, '.repeat(10000) + '\\' + eol + '\n    "\n}\n';
-  for (const [name, f] of [['ownTests', () => languages.ownTests('src/a.rs', hashes)], ['testOnly', () => languages.testCode('src/a.rs', tests)], ['inline', () => languages.inline('src/a.rs', quotes)],
-    ['inline, JSON line', () => languages.inline('src/a.rs', json(''))], ['inline, JSON line, CRLF', () => languages.inline('src/a.rs', json('\r'))],
+  for (const [name, f] of [['own', () => rs(hashes).own], ['only', () => rs(tests).only], ['ranges', () => rs(quotes).ranges],
+    ['ranges, JSON line', () => rs(json('')).ranges], ['ranges, JSON line, CRLF', () => rs(json('\r')).ranges],
     // src/tests.rs with src/lib.rs and src/main.rs reads both for mod tests;: no line start may scan past its line end
     ['stem, 60 KB of newlines', () => languages.PROFILES.rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => '\n'.repeat(60000))]]) {
     const ms = time(f);
@@ -612,11 +634,10 @@ test('H10: the Rust text and cargo output scans stay linear on adversarial input
   for (const [name, s] of Object.entries(inputs)) if (s.includes('\n')) for (const eol of ['\r', ' ', ' ']) inputs[`${name}, ${JSON.stringify(eol)} line ends`] = s.replaceAll('\n', eol);
   const rust = languages.PROFILES.rust, {cargoCause, cargoLocated, cargoPackage, goTests} = m.runners();
   const fns = {
-    inline: s => languages.inline('src/a.rs', s), testCode: s => languages.testCode('src/a.rs', s), 'testOnly, no range': s => languages.testOnly(s, []),
-    'testOnly, all lines': s => languages.testOnly(s, [[1, s.split('\n').length]]), ownTests: s => languages.ownTests('src/a.rs', s),
-    strip: s => { const st = {d: 0}; for (const l of s.split('\n')) languages.strip(l, st); return languages.strip(s, {d: 0}); }, mods: s => languages.mods('src/a.rs', s),
+    ranges: s => rs(s).ranges, own: s => rs(s).own, only: s => rs(s).only, modules: s => rs(s).modules,
+    'only, the input outside any range': s => rs('#[test]\nfn t() {}\n' + s).only, 'only, the input in one range': s => rs('#![cfg(test)]\n' + s).only,
     'stem of src/tests.rs': s => rust.stem('src/tests.rs', ['src/lib.rs', 'src/main.rs'], () => s), named: s => languages.named('tests/' + s + '.rs', 'src/' + s + '.rs'),
-    rustPublic: s => { const l = s.split('\n'); return m.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
+    rustPublic: s => { const l = s.split('\n'); return outcome.rustPublic({method: '<impl ' + s.slice(0, 1000), fn_line: 1, line: l.length}, l); },
     cargoCause, cargoLocated: s => cargoLocated(s, cargoCause(s), true, '/r', '/r'), cargoPackage,
     // shared with the other languages: the package clause (JVM, Go), the import scan and the Go Test function scan
     pkg: languages.pkg, importsOf: languages.importsOf, goTests, 'JVM targets': s => languages.PROFILES.java.targets('src/main/java/a/A.java', () => s),
@@ -659,15 +680,15 @@ test('A6: a crate-root src/tests.rs belongs to src/lib.rs, else to src/main.rs',
 
 test('G7: a bare mod or use declaration under #[cfg(test)] makes no own test, but it is test code', async t => {
   const lib = 'mod calc;\n#[cfg(test)]\nmod calc_test;\n#[cfg(test)] use super::*;\n';
-  assert.deepEqual([languages.inline('src/lib.rs', lib), languages.ownTests('src/lib.rs', lib)], [[[2, 3], [4, 4]], []]);
-  assert.deepEqual(languages.ownTests('src/lib.rs', lib + LIB).length, 1, 'a test module with a body');
-  assert.ok(languages.testCode('src/t.rs', '#[cfg(test)]\nmod inner;\n#[test]\nfn t() {}\n'));
+  assert.deepEqual((x => [x.ranges, x.own])(rs(lib, 'src/lib.rs')), [[[2, 3], [4, 4]], false]);
+  assert.equal(rs(lib + LIB, 'src/lib.rs').own, true, 'a test module with a body');
+  assert.ok(rs('#[cfg(test)]\nmod inner;\n#[test]\nfn t() {}\n', 'src/t.rs').only);
   assert.deepEqual(resolve({'Cargo.toml': '', 'src/lib.rs': lib, 'src/calc.rs': ''}, 'src/lib.rs').targets.map(x => x.file), ['src/calc.rs'], 'resolve: no own Target');
   // Wiring a test module into src/lib.rs (untracked: the diff counts as changed) registers no Target src/lib.rs; `run` on it is a usage error.
   const {c, put} = rustRepo(t);
   put('src/lib.rs', lib); put('src/calc.rs', 'pub fn f() {}\n'); put('src/calc_test.rs', '#[test]\nfn t() {}\n');
   await write(c, 'src/lib.rs');
-  assert.deepEqual([Object.keys(m.state(c).targets), m.state(c).edited], [[], ['src/lib.rs']]);
+  assert.deepEqual([Object.keys(m.state(c).targets), m.sessionFacts(c).edited], [[], ['src/lib.rs']]);
   assert.throws(() => m.resolveTargets(c, 'src/lib.rs'), /src\/lib\.rs is not a test file/);
 });
 
@@ -728,7 +749,7 @@ test('D2: a write to a committed Rust file registers it as its own test only whe
   put('src/lib.rs', LIB.replace('a + b', 'b + a'));
   await write(c, 'src/lib.rs', 'w1');
   assert.deepEqual(Object.keys(m.state(c).targets), [], 'a change to production code only');
-  assert.deepEqual(m.state(c).edited, ['src/lib.rs'], 'it makes an Edited file');
+  assert.deepEqual(m.sessionFacts(c).edited, ['src/lib.rs'], 'it makes an Edited file');
   put('src/lib.rs', LIB.replace('a + b', 'b + a').replace('(1, 2), 3', '(2, 2), 4'));
   await write(c, 'src/lib.rs', 'w2');
   const [key] = Object.keys(m.state(c).targets), at = () => m.state(c).targets[key];
@@ -772,7 +793,7 @@ test('D2: with diff.interHunkContext, a production edit above and one below the 
   put('src/lib.rs', LIB.replace('a + b', 'b + a') + tail.replace('1', '2'));
   await write(c, 'src/lib.rs');
   assert.deepEqual(Object.keys(m.state(c).targets), []);
-  assert.deepEqual(m.state(c).edited, ['src/lib.rs']);
+  assert.deepEqual(m.sessionFacts(c).edited, ['src/lib.rs']);
 });
 
 test('D2: a test edit registers also when Git config sets diff.external or color.ui=always', {skip: process.platform === 'win32'}, async t => {
@@ -793,7 +814,7 @@ test('D2: outside Git each write to a Rust file with inline tests registers it; 
   await write(c, 'src/lib.rs');
   await write(c, 'src/plain.rs');
   assert.deepEqual(Object.values(m.state(c).targets).map(x => [x.file, x.tests, x.generation]), [['src/lib.rs', ['src/lib.rs'], 1]]);
-  assert.deepEqual(m.state(c).edited, ['src/lib.rs', 'src/plain.rs']);
+  assert.deepEqual(m.sessionFacts(c).edited, ['src/lib.rs', 'src/plain.rs']);
   assert.match(m.status(c), /not mutation-tested, no test targets them: src\/plain\.rs\./);
   assert.throws(() => m.resolveTargets(c, 'src/plain.rs'), e => e.usage && /is not a test file/.test(e.message));
 });
@@ -801,7 +822,7 @@ test('D2: outside Git each write to a Rust file with inline tests registers it; 
 test('D8: with the default config a write to a .rs file registers nothing; with languages naming rust it registers; an opt-in language is not foreign', async t => {
   const off = rustRepo(t, {});
   for (const [f, s] of [['src/lib.rs', LIB], ['src/calc.rs', ''], ['tests/calc.rs', '#[test]\nfn t() {}']]) { off.put(f, s); await write(off.c, f); }
-  assert.deepEqual([Object.keys(m.state(off.c).targets), m.state(off.c).edited ?? []], [[], []]);
+  assert.deepEqual([Object.keys(m.state(off.c).targets), m.sessionFacts(off.c).edited], [[], []]);
   assert.ok(!fs.existsSync(off.c.stateFile), 'a test of an opt-in language that the config does not name writes no state');
   assert.deepEqual(m.detect(off.c), {harness: 'claude', language: null, buildTool: null, runner: null, kotlinTier: null});
   const r = await m.register(off.c, 'src/lib.rs');
@@ -849,7 +870,7 @@ test('G6: an explicit Target for a file with inline tests removes its Registrati
   const {c: d, put: p2} = rustRepo(t);
   p2('src/lib.rs', LIB); p2('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n');
   await m.register(d, 'src/lib.rs');
-  const empty = async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); }, codes = (x, k) => (({code, obligation}) => [code, obligation])(m.verdict(x, k, m.state(x).targets[k]));
+  const empty = async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {kind: 'unscored', noMutants: true}); }, codes = (x, k) => (({code, obligation}) => [code, obligation])(m.verdict(x, k, m.state(x).targets[k]));
   await own(d, empty);
   const key = Object.keys(m.state(d).targets).find(k => m.state(d).targets[k].file === 'src/lib.rs');
   assert.deepEqual(codes(d, key), [1, 'warn'], 'no choice yet: unscored');
@@ -883,7 +904,7 @@ test('G6: after an explicit Target, an edit that gives the file with inline test
     put('src/lib.rs', flow === 'hollow' ? 'pub const X: u32 = 1;\n' + tests : 'mod calc;\npub use calc::*;\n' + tests); put('src/calc.rs', 'pub const Y: u32 = 2;\n');
     await m.register(c, 'src/lib.rs');
     const key = Object.keys(m.state(c).targets)[0];
-    await m.runTarget(c, key, async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {unscored: true, noMutants: true}); });
+    await m.runTarget(c, key, async () => { throw Object.assign(Error('cargo-mutants finds no mutant in src/lib.rs'), {kind: 'unscored', noMutants: true}); });
     await m.register(c, 'src/lib.rs', 'src/calc.rs');
     put('src/lib.rs', LIB.replace('\n\n#', '\npub fn four(x: u32) -> u32 {\n    x + 4\n}\n\n#'));
     await write(c, 'src/lib.rs');
@@ -926,16 +947,29 @@ test('G6: a file with tests of its own outside the production roots stays its ow
   put('core/lib.rs', 'pub mod calc;\n#[path = "../src/consts.rs"]\npub mod consts;\n');
   put('core/calc.rs', 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n');
   put('src/consts.rs', 'pub const MAX: u32 = 10;\n');
-  const files = r => r.targets.map(x => [x.file, x.tests, x.own ?? false]);
+  const files = ({targets, own}) => [...targets.map(x => [x.file, x.tests, false]), ...own.map(x => [x.file, x.tests, true])];
   assert.deepEqual(files(m.resolveTargets(c, 'core/calc.rs', 'src/consts.rs')), [['src/consts.rs', ['core/calc.rs'], false], ['core/calc.rs', ['core/calc.rs'], true]]);
   assert.deepEqual(files(m.resolveTargets(c, 'core/calc.rs')), [['core/calc.rs', ['core/calc.rs'], false]], 'no choice');
   put('src/ffi/go.mod', 'module ffi\n'); put('src/ffi/calc.rs', 'pub fn sub(a: u32, b: u32) -> u32 {\n    a - b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n');
   assert.deepEqual(files(m.resolveTargets(c, 'src/ffi/calc.rs', 'src/consts.rs')), [['src/consts.rs', ['src/ffi/calc.rs'], false], ['src/ffi/calc.rs', ['src/ffi/calc.rs'], true]], 'unresolved with no choice (a go.mod between the file and Cargo.toml): its own choice finds it');
 });
 
+test('G6: a new choice of another Target keeps the own Target of the file as it is: no new generation, and register still gives it', async t => {
+  const {c, put} = rustRepo(t);
+  put('src/lib.rs', 'pub mod calc;\npub mod consts;\npub mod more;\n');
+  put('src/calc.rs', 'pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn weak() {}\n}\n');
+  put('src/consts.rs', 'pub const MAX: u32 = 10;\n'); put('src/more.rs', 'pub const MIN: u32 = 1;\n');
+  await m.register(c, 'src/calc.rs', 'src/consts.rs');
+  const own = () => Object.values(m.state(c).targets).find(x => x.file === 'src/calc.rs'), before = own().generation;
+  const r = await m.register(c, 'src/calc.rs', 'src/more.rs');
+  assert.deepEqual(r.targets.map(x => [x.file, x.tests]), [['src/more.rs', ['src/calc.rs']], ['src/calc.rs', ['src/calc.rs']]]);
+  assert.equal(own().generation, before, 'kept as it is: a regular update would raise it, as rust readsChoice');
+  assert.ok(!('own' in own()));
+});
+
 test('G6: an explicit Target keeps the Registration of a file with itself when its own Target has mutants, no Result yet, a stale Result or another unscored Result', async t => {
   const survivor = {file: 'src/lib.rs', line: 2, method: 'add', mutator: 'cargo-mutants:FnValue', description: 'replace add -> u32 with 0', mutation_key: '5:FnValue:0', fn_line: 1, status: 'SURVIVED'};
-  const runners = {mutants: async () => ({raw: [survivor]}), 'no Result': null, stale: async () => ({raw: []}), 'budget': async () => { throw Object.assign(Error('mutation run budget exceeded'), {unscored: true}); }};
+  const runners = {mutants: async () => ({raw: [survivor]}), 'no Result': null, stale: async () => ({raw: []}), 'budget': async () => { throw Object.assign(Error('mutation run budget exceeded'), {kind: 'budget'}); }};
   for (const [name, runner] of Object.entries(runners)) {
     const {c, put} = rustRepo(t);
     put('src/lib.rs', LIB); put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n');
@@ -954,7 +988,7 @@ test('G5: an Edited file that is a test of a Target or holds only test code is n
   put('src/calc.rs', 'pub fn f() -> u32 {\n    1\n}\n'); put('src/calc_test.rs', '#[test]\nfn t() {}\n'); put('src/only_test.rs', '#![cfg(test)]\nfn h() {}\n'); put('src/plain.rs', 'pub fn p() {}\n');
   put('src/seed_test.rs', 'fn seed() -> u32 {\n    1\n}\n#[test]\nfn t() {}\n'); // a helper: not only test code
   await m.register(c, 'src/calc_test.rs'); await m.register(c, 'src/seed_test.rs', 'src/calc.rs');
-  await m.updateState(c, s => { s.edited = ['src/calc_test.rs', 'src/only_test.rs', 'src/seed_test.rs', 'src/plain.rs']; });
+  await m.noteEdited(c, ['src/calc_test.rs', 'src/only_test.rs', 'src/seed_test.rs', 'src/plain.rs']);
   assert.deepEqual(m.status(c).split('\n').filter(l => l.includes('not mutation-tested')), ['mutagate: not mutation-tested, no test targets them: src/plain.rs. Write tests for them to gate them.']);
 });
 

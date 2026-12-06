@@ -51,7 +51,7 @@ The `skills` CLI (`npx skills add`) sends its own install telemetry. Set `DISABL
 | `~/.cache/mutagate/` (or `$XDG_CACHE_HOME/mutagate`, `CLAUDE_PLUGIN_DATA`; Windows `%LOCALAPPDATA%\mutagate`) | cache root |
 | `<root>/jars/` | PIT jars |
 | `<root>/tools/<name>@<version>/` | gomutants, gremlins, Stryker.NET |
-| `<root>/repos/<sha1 of repo path>/` | per-repo data: session `state/`, `history/`, `logs/`, `reports/`, `classpath/`, `locks/`, C# `dotnet/` scratch copies, `trace.jsonl` with `MUTAGATE_TRACE=1` |
+| `<root>/repos/<sha1 of repo path>/` | per-repo data: session `state/`, `logs/`, `reports/`, `classpath/`, `locks/`, C# `dotnet/` scratch copies, `trace.jsonl` with `MUTAGATE_TRACE=1` |
 | `<root>/recorded/` | hook payloads, only with `MUTAGATE_RECORD=1` |
 | `<root>/config.json` | optional user config |
 

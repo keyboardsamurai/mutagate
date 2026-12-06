@@ -24,11 +24,14 @@
 - [ADR-0022](0022-harness-profiles.md) Harness profiles - accepted 2026-11-10
 - [ADR-0023](0023-cache-locks-and-torn-reads.md) Cache locks and torn reads - accepted 2026-11-10, changed 2026-12-03
 - [ADR-0024](0024-cache-prune.md) Cache prune - accepted 2026-11-10
-- [ADR-0025](0025-language-profiles.md) Language profiles - accepted 2026-11-15, changed 2026-12-04
-- [ADR-0026](0026-rust-inline-tests-and-cargo-mutants.md) Rust: inline tests and cargo-mutants - accepted 2026-12-04
+- [ADR-0025](0025-language-profiles.md) Language profiles - accepted 2026-11-15, changed 2026-12-05
+- [ADR-0026](0026-rust-inline-tests-and-cargo-mutants.md) Rust: inline tests and cargo-mutants - accepted 2026-12-04, changed 2026-12-05
 - [ADR-0027](0027-one-engine-file-in-the-package.md) The package has one engine file - accepted 2026-12-04
 - [ADR-0028](0028-the-stable-surface-from-1-0.md) The stable surface from 1.0 - accepted 2026-12-04
 - [ADR-0029](0029-session-base-and-tests-that-no-hook-saw.md) Session base, and the Registration of tests that no hook saw - accepted 2026-12-04
+- [ADR-0030](0030-runner-outcome.md) Runner outcome - accepted 2026-12-05
+- [ADR-0031](0031-target-lifecycle.md) Target lifecycle - accepted 2026-12-05
+- [ADR-0032](0032-no-tool-history.md) Runners keep no tool history - accepted 2026-12-05
 
 ## Withdrawn
 

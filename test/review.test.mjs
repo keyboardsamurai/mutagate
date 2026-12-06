@@ -6,6 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
+const norm = (raw, c, t, meta = {}) => m.normalize(outcome.classify({ raw, kotlinTier: meta.kotlinTier }, t, c.repo).raw, c, t, meta);
 import { dataClassRule } from '../scripts/kotlin-source.cjs';
 import { inputFiles } from '../scripts/inputs.cjs';
 const cli = path.resolve(import.meta.dirname, '../scripts/mutagate.mjs');
@@ -47,6 +49,192 @@ test('data-class filtering proves the exact owner and retains user implementatio
   assert.equal(check('Ordinary', 'copy'), undefined);
   assert.equal(check('Fake', 'copy'), undefined);
   assert.equal(check('Outer$Generated', 'copy'), undefined);
+});
+
+test('the JVM stamp follows linked file bytes and hashes project jars with equal size and mtime', t => {
+  const { c, put } = fixture(t), stamp = paths => m.runners().classpathStamp(c.repo,paths);
+  put('build/lib.jar','abc');
+  const jar = path.join(c.repo,'build/lib.jar'), time = new Date(1700000000000);
+  fs.utimesSync(jar,time,time);
+  const old = stamp([jar]);
+  put('build/lib.jar','def'); fs.utimesSync(jar,time,time);
+  assert.notEqual(stamp([jar]),old);
+  if (process.platform !== 'win32') {
+    put('classes/Foo.class','abc'); put('build/out/.keep','');
+    fs.symlinkSync(path.join(c.repo,'classes/Foo.class'),path.join(c.repo,'build/out/Foo.class'));
+    const out = [path.join(c.repo,'build/out')], first = stamp(out);
+    assert.ok(first); put('classes/Foo.class','def'); assert.notEqual(stamp(out),first);
+  }
+});
+
+test('classpath stamp hashes a project JAR reached through a directory alias', t => {
+  const { c, put } = fixture(t), outside = fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-alias-'));
+  t.after(() => fs.rmSync(outside,{recursive:true,force:true}));
+  const alias = path.join(outside,'project'), time = new Date(1700000000000);
+  fs.symlinkSync(c.repo,alias,'junction');
+  const file = path.join(alias,'build/lib.jar');
+  function stamp(text) {
+    put('build/lib.jar',text); fs.utimesSync(file,time,time);
+    return m.runners().classpathStamp(c.repo,[file]);
+  }
+  const first = stamp('abc');
+  assert.ok(first); assert.notEqual(stamp('def'),first);
+});
+
+test('classpath stamp hashes a project JAR reached through a case alias of the repo (skipped on a case-sensitive filesystem)', t => {
+  const { c, put } = fixture(t), upper = path.join(path.dirname(c.repo),path.basename(c.repo).toUpperCase()), time = new Date(1700000000000);
+  if (!fs.existsSync(upper)) return t.skip('case-sensitive filesystem');
+  const file = path.join(upper,'build/lib.jar');
+  const stamp = (text,repo = c.repo,jar = file) => { put('build/lib.jar',text); fs.utimesSync(file,time,time); return m.runners().classpathStamp(repo,[jar]); };
+  const first = stamp('abc'), lower = path.join(c.repo,'build/lib.jar');
+  assert.ok(first); assert.notEqual(stamp('def'),first);
+  assert.notEqual(stamp('ghi',upper,lower),stamp('jkl',upper,lower),'the repo path is a case alias');
+});
+
+test('Go selects compact directives, directives after an empty block, quoted paths and modules reachable through undecodable paths', t => {
+  const { c, put } = fixture(t);
+  put('app/x.go',''); put('a space/go.mod','module dep'); put('a space/dep.go','');
+  for (const [file,line] of [
+    ['go.work','use(\n "./a space" // comment\n)'],
+    ['go.work','replace(\n a v1.0.0 => `./a space`\n)'],
+    ['go.work',String.raw`use "./a\x20space"`],
+    ['app/go.mod','replace(\n a => "../a space" // comment\n)'],
+    ['app/go.mod',String.raw`replace a => "../a\040space"`],
+    ['app/go.mod',String.raw`replace a => "../a\u0020space"`],
+    ['go.work',String.raw`use "./a\U00000020space"`],
+    ['go.work',String.raw`use "./bad\qescape"`],
+    ['go.work','use "unterminated\\'],
+    ['go.work','use ()\nuse "./a space"'],
+    ['app/go.mod','replace ()\nreplace a => "../a space"'],
+  ]) {
+    put('go.work','use ./app\n'); put('app/go.mod','module app\n');
+    fs.appendFileSync(path.join(c.repo,file),line.replaceAll('\n','\r\n')+'\r\n');
+    assert.ok(inputFiles(c,{ language:'go', file:'app/x.go' }).includes('a space/dep.go'),line);
+  }
+});
+
+test('a linked directory or a vanished class makes the JVM stamp incomplete', t => {
+  const { c, put } = fixture(t), dir = path.join(c.repo,'build'), stamp = () => m.runners().classpathStamp(c.repo,[dir]);
+  put('classes/Foo.class','a'); put('build/Bar.class','b');
+  fs.symlinkSync(path.join(c.repo,'classes'),path.join(dir,'linked'),'junction');
+  assert.equal(stamp(),undefined);
+  fs.rmSync(path.join(dir,'linked'));
+  const read = fs.readdirSync;
+  t.mock.method(fs,'readdirSync',function(file,...args) {
+    const entries = read.call(this,file,...args);
+    if (file === dir) fs.unlinkSync(path.join(dir,'Bar.class'));
+    return entries;
+  });
+  assert.equal(stamp(),undefined);
+});
+
+test('Go workspace replacements select packages in both single and grouped directives', t => {
+  const { c, put } = fixture(t);
+  put('app/go.mod','module app'); put('app/x.go','');
+  for (const dir of ['one','two words']) { put(dir+'/go.mod','module dep'); put(dir+'/dep.go',''); }
+  put('go.work','use ./app\nreplace a => ./one\nreplace (\n b v1.0.0 => "./two words" // local\n)\n');
+  const inputs = inputFiles(c,{ language:'go', file:'app/x.go' });
+  assert.ok(inputs.includes('one/dep.go') && inputs.includes('two words/dep.go'));
+});
+
+test('the manifest selector and Fingerprint read no manifest linked outside the repository', {skip:process.platform === 'win32'}, t => {
+  const { c, put } = fixture(t), outside = fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-manifests-'));
+  t.after(() => fs.rmSync(outside,{ recursive:true, force:true }));
+  const marker = fs.realpathSync(outside) + '/manifest';
+  fs.writeFileSync(marker,'{}');
+  put('app/x.go',''); put('app/x.rs',''); put('app/x.ts','');
+  for (const name of ['app/go.mod','go.work','Cargo.toml','app/Cargo.toml','package.json','app/package.json','app/tsconfig.json'])
+    fs.symlinkSync(marker,path.join(c.repo,name));
+  const reads = [], read = fs.readFileSync;
+  t.mock.method(fs,'readFileSync',function(file,...args) {
+    if (typeof file === 'string' && fs.existsSync(file) && fs.realpathSync(file) === marker) reads.push(file);
+    return read.call(this,file,...args);
+  });
+  for (const [language,ext] of [['go','go'],['rust','rs'],['typescript','ts']])
+    m.fingerprint(c,{ language, file:'app/x.' + ext, tests:[] });
+  assert.deepEqual(reads,[]);
+});
+
+test('Go manifest comments select no module and long runs of blank lines take bounded time', t => {
+  const { c, put } = fixture(t);
+  put('app/x.go',''); put('app/go.mod','module app\n// replace old => ../other\nreplace (\n // legacy\u2028old => ../other\n)\n');
+  put('other/go.mod','module other'); put('other/x.go','');
+  put('go.work','go 1.26\n'+'\n'.repeat(32000)+'// comment\nuse ./app // replace old => ./other\n');
+  const start = performance.now(), inputs = inputFiles(c,{ language:'go', file:'app/x.go' });
+  assert.ok(performance.now()-start < 200);
+  assert.ok(!inputs.includes('other/x.go'));
+});
+
+test('a POM dependency edit refreshes the Maven classpath and a cache hit preserves its stamp', {skip:process.platform === 'win32'}, async t => {
+  const { c, put } = fixture(t), runDir = path.join(c.data,'run'), cacheDir = path.join(c.data,'classpath');
+  fs.rmSync(path.join(c.repo,'build.gradle')); fs.mkdirSync(runDir,{ recursive:true });
+  put('pom.xml','<project/>'); put('marker.jar','marker');
+  put('jdk/bin/java',`#!${process.execPath}\nconsole.error('openjdk version "21"');`);
+  put('mvnw',`#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path');
+fs.mkdirSync('target/classes',{recursive:true}); fs.mkdirSync('target/test-classes',{recursive:true});
+const out = process.argv.find(s => s.startsWith('-Dmdep.outputFile='));
+if (out) fs.writeFileSync(out.slice(out.indexOf('=')+1),fs.readFileSync('pom.xml','utf8').includes('marker') ? path.resolve('marker.jar') : '');`);
+  for (const f of ['jdk/bin/java','mvnw']) fs.chmodSync(path.join(c.repo,f),0o755);
+  for (const [k,v] of Object.entries({ JAVA_HOME:path.join(c.repo,'jdk'), MUTAGATE_OFFLINE:'1' })) {
+    const old = process.env[k]; process.env[k] = v; t.after(() => { if (old === undefined) delete process.env[k]; else process.env[k] = old; });
+  }
+  const target = { ...m.resolveTargets(c,'src/test/java/acme/FooTest.java').targets[0], tests:['src/test/java/acme/FooTest.java'], testNames:[] };
+  async function classpath() {
+    await assert.rejects(m.runners().pit(c,target,runDir,{ cwd:c.repo, deadline:Date.now()+10000 }),/offline/);
+    return JSON.parse(fs.readFileSync(path.join(cacheDir,fs.readdirSync(cacheDir)[0]))).cp;
+  }
+  assert.ok(!(await classpath()).includes(path.join(c.repo,'marker.jar')));
+  put('pom.xml','<project><dependencies><dependency><artifactId>marker</artifactId></dependency></dependencies></project>');
+  assert.ok((await classpath()).includes(path.join(c.repo,'marker.jar')));
+  const cache = path.join(cacheDir,fs.readdirSync(cacheDir)[0]);
+  fs.utimesSync(cache,1700000000,1700000000);
+  await classpath();
+  assert.equal(fs.statSync(cache).mtimeMs,1700000000000,'a compile cache hit must not write a second stamp');
+});
+
+test('TypeScript inputs follow local package links, parent runner config and relative tsconfig bases', t => {
+  const { c, put } = fixture(t);
+  put('app/package.json','{"dependencies":{"@acme/rates":"*"}}'); put('app/x.ts','');
+  put('rates/package.json','{}'); put('rates/index.ts','');
+  fs.mkdirSync(path.join(c.repo,'node_modules/@acme'),{recursive:true});
+  fs.symlinkSync(path.join(c.repo,'rates'),path.join(c.repo,'node_modules/@acme/rates'),'junction');
+  put('jest.config.cjs',''); put('vitest.config.ts',''); put('vite.config.js','');
+  put('app/tsconfig.json','{"extends":["../configs/build","../configs/test.json"]}');
+  put('configs/test.json','{}'); put('configs/build.json','{"extends":"./root"}'); put('configs/root.json','{}');
+  const files = inputFiles(c,{ language:'typescript', file:'app/x.ts' });
+  for (const f of ['rates/index.ts','jest.config.cjs','vitest.config.ts','vite.config.js','configs/build.json','configs/root.json','configs/test.json'])
+    assert.ok(files.includes(f),f);
+});
+
+test('a mainRoots directory inside node_modules stays in the Fingerprint inputs', t => {
+  const { c, put } = fixture(t);
+  put('node_modules/rates/android/acme/Rates.java','');
+  const files = inputFiles({ ...c, config:{ ...c.config, mainRoots:['node_modules/rates/android'] } },{ language:'java', file:'src/test/java/acme/FooTest.java' });
+  assert.ok(files.includes('node_modules/rates/android/acme/Rates.java'));
+});
+
+test('a Go selection reads each workspace file once', t => {
+  const { c, put } = fixture(t), mods = ['m0','m1','m2','m3'], work = path.join(c.repo,'go.work'), read = fs.readFileSync;
+  for (const mod of mods) put(mod+'/go.mod','module '+mod);
+  put('m0/x.go',''); put('go.work','use (\n'+mods.map(mod => ' ./'+mod).join('\n')+'\n)\n');
+  let reads = 0;
+  const {dev,ino} = fs.statSync(work,{bigint:true});
+  t.mock.method(fs,'readFileSync',function(file,...args) {
+    const stat = typeof file === 'number' && fs.fstatSync(file,{bigint:true});
+    if (file === work || stat && stat.dev === dev && stat.ino === ino) reads++;
+    return read.call(this,file,...args);
+  });
+  assert.ok(inputFiles(c,{ language:'go', file:'m0/x.go' }).includes('m3/go.mod'));
+  assert.equal(reads,1);
+});
+
+test('Cargo includes unused local workspace dependency paths in the Fingerprint', t => {
+  const { c, put } = fixture(t);
+  put('Cargo.toml','[workspace.dependencies]\nunused = { path = "other" }');
+  put('app/Cargo.toml','[package]\nname = "app"'); put('app/lib.rs','');
+  put('other/Cargo.toml','[package]\nname = "other"'); put('other/lib.rs','');
+  assert.ok(inputFiles(c,{ language:'rust', file:'app/lib.rs' }).includes('other/lib.rs'));
 });
 
 test('fingerprints ignore unrelated modules and documentation but track dependencies and resources', t => {
@@ -93,7 +281,7 @@ test('waived timeouts and uncovered mutants do not inflate eligible counters', t
   put('.mutagate/waivers.json', JSON.stringify({ schema: 1, waivers: raw.map(x => ({
     id: m.hash(`${target.file}:${x.line}:${x.mutator}:${x.method}:`), target: target.target, reason: 'reviewed equivalent'
   })) }));
-  const result = m.normalize(raw, c, target);
+  const result = norm(raw, c, target);
   assert.equal(result.waived, 2);
   assert.equal(result.no_coverage, 0);
   assert.equal(result.timed_out, 0);

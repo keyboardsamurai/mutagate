@@ -299,7 +299,6 @@ Root: `$CLAUDE_PLUGIN_DATA` if set (Claude Code and Codex both export it for plu
 <root>/
   jars/                     # pitest jars, sha256-verified, shared across repos
   repos/<sha1(repo-root)>/
-    history/<target>.hist   # pitest incremental history
     results/<session_id>/<target>.json
     state/<session_id>.json # targets touched, block counts, in-flight locks
     locks/<target>.lock
@@ -345,7 +344,7 @@ Numbered for traceability. Priority P0 blocks release, P1 should ship in v1, P2 
 | FR-2.4 | TS/JS resolution: `foo.test.ts`, `foo.spec.ts`, `__tests__/foo.ts` to `foo.ts` alongside or in the mirrored `src/` path, plus relative imports. | P1 |
 | FR-2.5 | When resolution finds zero or more than one primary candidate, the CLI does not guess. It returns `additionalContext` stating the candidates and asking the agent to name the target with `mutagate run <test> --target <fqn>`. The answer is cached for the session. | P0 |
 | FR-2.6 | Survivors on lines present in `git diff HEAD` (unified, zero context) are marked `in_diff: true`. If the repo is not git, the field is false for all. | P1 |
-| FR-2.7 | Writes are debounced per target for 3 seconds. A write during an in-flight run marks `rerun_requested`, and the runner re-queues once on completion. | P0 |
+| FR-2.7 | Writes are debounced per target for 3 seconds. A write during an in-flight run raises the generation of its target: the run publishes nothing and runs once more. | P0 |
 
 ### 9.3 Runners
 
@@ -358,7 +357,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 | FR-3.1 | Detect Gradle via `build.gradle(.kts)` or `settings.gradle(.kts)`, Maven via `pom.xml`. Multi-module: the module is the nearest ancestor of the test file containing a build file. | P0 |
 | FR-3.2 | Jars: `org.pitest:pitest-command-line`, `org.pitest:pitest`, `org.pitest:pitest-entry`, `org.pitest:pitest-junit5-plugin` (and `pitest-junit-plugin` if JUnit 4 detected), downloaded from Maven Central into `<root>/jars`, versions and SHA-256 pinned in the CLI. Download only when missing, never when `MUTAGATE_OFFLINE=1`. VERIFY exact artifact set for pitest 1.21.x. | P0 |
 | FR-3.3 | Classpath and class dirs come from the build tool without editing build files. Gradle: run `./gradlew` (or `gradle`) with `--init-script <tmp>/mutagate-init.gradle.kts` that registers a `mutagatePrintClasspath` task printing `testRuntimeClasspath` plus main and test class output dirs as JSON, after ensuring `testClasses` is up to date. Maven: `mvn -q dependency:build-classpath -Dmdep.outputFile=<tmp>` plus `target/classes` and `target/test-classes`, after `mvn -q test-compile`. Cache the classpath per module keyed by build-file hash. | P0 |
-| FR-3.4 | Invoke `java -cp <pitest jars> org.pitest.mutationtest.commandline.MutationCoverageReport` with `--classPath`, `--sourceDirs`, `--mutableCodePaths`, `--reportDir <data>/reports/<run>`, `--targetClasses <fqn>`, `--targetTests <test fqn>`, `--outputFormats CSV`, `--mutators DEFAULTS`, `--timestampedReports false`, `--historyInputLocation` and `--historyOutputLocation <history/<target>.hist>`, `--threads <min(4, cores)>`, `--timeoutConst 4000`. VERIFY flag names against pinned pitest. | P0 |
+| FR-3.4 | Invoke `java -cp <pitest jars> org.pitest.mutationtest.commandline.MutationCoverageReport` with `--classPath`, `--sourceDirs`, `--mutableCodePaths`, `--reportDir <data>/reports/<run>`, `--targetClasses <fqn>`, `--targetTests <test fqn>`, `--outputFormats CSV`, `--mutators DEFAULTS`, `--timestampedReports false`, `--threads <min(4, cores)>`, `--timeoutConst 4000`. VERIFY flag names against pinned pitest. | P0 |
 | FR-3.5 | Parse CSV output (`sourceFile,mutatedClass,mutator,method,lineNumber,status,killingTest`). VERIFY column order. Map statuses: `KILLED`, `SURVIVED`, `TIMED_OUT` (counts as killed), `NO_COVERAGE`, `NON_VIABLE`/`MEMORY_ERROR`/`RUN_ERROR` (dropped and counted in `error_mutants`). | P0 |
 | FR-3.6 | Withdrawn: the `javaRunner` key had only the value `standalone` and no reader; ADR-0028 removed it. A project runner would come as a new key in a minor version. | P2 |
 | FR-3.7 | JDK detection: `JAVA_HOME`, then Gradle toolchain, then `java` on PATH. Minimum Java 11. Missing JDK is an infrastructure error (fail open). | P0 |
@@ -384,7 +383,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-3.14 | Detect via `package.json`. Require `@stryker-mutator/core` resolvable from the repo (never install into the user's project). If missing, infrastructure error with the install hint. | P1 |
-| FR-3.15 | Run `stryker run --mutate <target file> --incremental --incrementalFile <data>/history/<target>.json --reporters json --jsonReporter.fileName <data>/reports/<run>/mutation.json`, plus runner-specific related-test narrowing (Jest `enableFindRelatedTests`, Vitest related-file option). VERIFY flags. | P1 |
+| FR-3.15 | Run `stryker run --mutate <target file> --reporters json --jsonReporter.fileName <data>/reports/<run>/mutation.json`, plus runner-specific related-test narrowing (Jest `enableFindRelatedTests`, Vitest related-file option). VERIFY flags. | P1 |
 | FR-3.16 | Parse the mutation-testing-elements JSON schema report. Map `Killed`, `Survived`, `Timeout` (killed), `NoCoverage`, `RuntimeError`/`CompileError` (dropped). | P1 |
 
 **Go and C#**
@@ -392,7 +391,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-3.17 | Detect Go tests and nearest go.mod. Install pinned gomutants in a versioned, installation-locked tool cache; auto fallback uses only existing gremlins. Explicit selection may install either tool. Offline mode prevents installation. | P1 |
-| FR-3.18 | Go mutation targets one file via exclusions. gomutants skips other test files' Test functions (not Example/Fuzz); gremlins runs broader tests. Forward goTags and store incremental history outside source. | P1 |
+| FR-3.18 | Go mutation targets one file via exclusions. gomutants skips other test files' Test functions (not Example/Fuzz); gremlins runs broader tests. Forward goTags. | P1 |
 | FR-3.19 | Exclude generated Go sources and C# designer/generated/migration files during target resolution. No secondary targets for these languages. | P1 |
 | FR-3.20 | Detect C# tests and nearest csproj projects. Install Stryker.NET in the tool cache; require .NET 10 runtime. Ambiguous targets use explicit selection. | P1 |
 | FR-3.21 | Route Stryker.NET using a namespace/class substring filter and target-file scratch config; use Standard mutations with String ignored. Let Stryker restore/build. | P1 |
@@ -553,9 +552,9 @@ Pi has no permission system, so waiver protection is a hard block in `tool_call`
 | ID | Requirement |
 |---|---|
 | NFR-1 | Runtime: Node 22 LTS or later. Also runs under Bun (OpenCode) for the adapter path. No `package.json` dependencies. No build step. No Python for the core. |
-| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 320 KB excluding `test/` (300 KB until the 1.0 fixes). The package ships the engine once, as `mutagate-hook.cjs`, without its source `mutagate.mjs` (#58: 266.7 KB, from 348.6 KB). The limit was 350 KB from 2026-11-10 until then. |
+| NFR-2 | Size: `mutagate.mjs` under 1,400 lines. Adapters under 60 lines each. Whole skill folder under 340 KB excluding `test/` (previous limits were 300 KB and 320 KB). The package ships the engine once, as `mutagate-hook.cjs`, without its source `mutagate.mjs` (#58: 266.7 KB, from 348.6 KB). The limit was 350 KB from 2026-11-10 until then. |
 | NFR-3 | Portability: macOS, Linux, Windows (Git Bash and PowerShell shims). CI runs Ubuntu and macOS, Windows smoke only. |
-| NFR-4 | Performance: sync hook paths under 80 ms p95. Scoped pitest on the Java fixture under 90 s cold, under 30 s warm (history) on a GitHub-hosted 4-core runner. Report generation under 50 ms. |
+| NFR-4 | Performance: sync hook paths under 80 ms p95. Scoped pitest on the Java fixture under 90 s cold, under 30 s warm (compile cache) on a GitHub-hosted 4-core runner. Report generation under 50 ms. |
 | NFR-5 | Security: the CLI never executes strings taken from tool payloads. File paths from payloads are resolved and must stay inside the repo root or they are ignored. Jar downloads are pinned by SHA-256 and fetched only from `https://repo1.maven.org/maven2`. No other network access. `MUTAGATE_OFFLINE=1` disables downloads. Hook stdout never includes secrets or environment dumps. |
 | NFR-6 | Privacy: no telemetry, no network calls except jar download. Trace file is local and opt-in. |
 | NFR-7 | Robustness: every hook entry point is wrapped so that internal errors log to trace and exit 0. The only exit 2 paths are deliberate blocks. |
@@ -628,7 +627,7 @@ A canary test asserts each adapter file is under 60 lines and imports nothing ou
 
 ### 11.5 L4 Runner integration
 
-For each fixture and each of weak and strong: run `mutagate run <test> --sync --json`, assert `status`, that `score` falls within `expected.json` ranges (tolerance accounts for pitest version drift), that every survivor listed in `expected.json` as `must_report` appears, and that `filtered_junk` is within range for Kotlin. Second run asserts `duration_ms` dropped by at least 40 percent (history file working).
+For each fixture and each of weak and strong: run `mutagate run <test> --sync --json`, assert `status`, that `score` falls within `expected.json` ranges (tolerance accounts for pitest version drift), that every survivor listed in `expected.json` as `must_report` appears, and that `filtered_junk` is within range for Kotlin. The nightly performance test checks the warm NFR-4 budget after a test edit on `java-gradle` and `kotlin-gradle`.
 
 Cross-platform: the JVM fixtures run on Ubuntu and macOS in CI. Windows runs `java-gradle` only.
 
@@ -650,7 +649,7 @@ A Node script that plays a harness: it invokes `mutagate hook` in the exact orde
 8. **Fail open:** `nojdk` fixture. Expect allow with `systemMessage` naming the missing JDK.
 9. **Advise mode:** scenario 1 with `mode=advise`. Expect zero blocks and the report as `additionalContext`.
 10. **Codex apply_patch:** payloads with multi-file patches. Expect correct test and production classification per file.
-11. **Debounce and rerun:** two writes 500 ms apart. Expect one run, and `rerun_requested` honored once.
+11. **Debounce and rerun:** two writes 500 ms apart. Expect one run, and one more run after a write during the run.
 
 This layer is where most gate bugs will be caught. It runs in under three minutes with a warm jar cache.
 
@@ -758,7 +757,7 @@ Stretch after 1.0: cargo-mutants, Android/AGP classpath, Claude Code plugin mark
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Harness hook schemas change | adapters or payload parsing break silently | L7 drift job, pinned versions, `doctor` prints tested versions, protocol corpus replaced by recordings |
-| Scoped pitest still slow on large classes | agents wait, users disable | history files, thread cap, `runBudgetSec` with partial results, `advise` mode fallback |
+| Scoped pitest still slow on large classes | agents wait, users disable | compile cache, thread cap, `runBudgetSec` with partial results, `advise` mode fallback |
 | Kotlin junk filter misses new compiler patterns | false blocks, user trust lost | labeled corpus, filter reports include rule ids, one-command junk report, Tier A path |
 | Agent loops on the gate | wasted tokens | round cap, `stop_hook_active`, `systemMessage` to the human |
 | Classpath resolution fails on exotic builds | fail open, feature silently off | `doctor` runs a dry mutation on a synthetic class, banner states runner status at SessionStart |

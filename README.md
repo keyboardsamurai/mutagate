@@ -311,7 +311,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 **Java and Kotlin**
 
 - A target is a top-level class, interface or object. A nested class is part of the target of its outer class: `OrderBuilderTest` or `--target <package>.Order` for `Order.Builder`. Comments and strings do not count.
-- mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it. PIT keeps incremental history between runs.
+- mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it.
 - If JUnit 5's `junit-platform-launcher` is not declared, mutagate resolves the version that matches your JUnit.
 - Only one Maven or Gradle compile per repo runs at a time, so mutagate's own runs never compile over each other.
 - Maven caveat: PIT's compile step writes `target/`. If the agent runs its own Maven build at the same moment, one of them can read half-written classes ("Extra bytes at the end of class file"). Run it again, or use `mvn clean test`.

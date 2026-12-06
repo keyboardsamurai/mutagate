@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import * as m from '../scripts/mutagate.mjs';
+import outcome from '../scripts/outcome.cjs';
 import {scrubEnv,recordedPayload,rmTree} from './scratch.mjs';
 const root=path.resolve(import.meta.dirname,'..'),CLOUD=path.join(root,'test/payloads/copilot/cloud'),CLOUD_ENV=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(CLOUD,'env.json'),'utf8')).names.filter(k=>k.startsWith('COPILOT_AGENT_')).map(k=>[k,'1']));// the cloud hook env names of spike S16
 for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])for(const harness of ['claude','codex','opencode','pi'])test(executable+' '+harness+' golden hook corpus',async t=>{
@@ -73,7 +74,7 @@ test('size limits and Kotlin labeled-corpus precision',()=>{
  const arch=fs.readFileSync(path.join(root,'AGENTS.md'),'utf8').split('\n## Architecture\n')[1].split('\n## ')[0];assert.ok(arch.split(/\s+/).filter(Boolean).length<1100,'AGENTS.md Architecture is a code map; ADR text lives in docs/adr/');
  const base=path.join(root,'test/fixtures/kotlin-gradle');
  const rules=JSON.parse(fs.readFileSync(path.join(root,'references/kotlin-junk.yaml'))),data=JSON.parse(fs.readFileSync(path.join(base,'labeled-mutants.json'))),corpus=data.mutants;
- const classify=x=>m.junkRule(x,rules,fs.readFileSync(path.join(base,'src/main/kotlin/acme',x.file),'utf8'));
+ const classify=x=>outcome.junkRule(x,rules,fs.readFileSync(path.join(base,'src/main/kotlin/acme',x.file),'utf8'));
  const flagged=corpus.filter(classify),real=corpus.filter(x=>x.label==='real');
  assert.ok(corpus.length>=100);assert.ok(flagged.length>=30);assert.ok(real.length>=25);
  for(const pattern of ['data-class','default-argument','when-mapping','coroutine','inline','lateinit','source-logic'])assert.ok(corpus.some(x=>x.pattern===pattern),pattern);
@@ -84,10 +85,37 @@ test('size limits and Kotlin labeled-corpus precision',()=>{
  for(const method of ['equals','hashCode','toString'])assert.ok(real.some(x=>x.class==='acme.OverrideProfile'&&x.method===method&&!classify(x)));
 
 });
-test('shipped version metadata matches CI pins',()=>{const versions=JSON.parse(fs.readFileSync(path.join(root,'references/versions.json')));for(const name of ['gomutants','gremlins'])assert.equal(m.runners().TOOLS[name].split('@v')[1],versions[name]);for(const name of ['dotnet-stryker','cargo-mutants'])assert.equal(m.runners().TOOLS[name],versions[name],name);const jars=JSON.parse(fs.readFileSync(path.join(root,'references/jars.json')));for(const name of ['pitest','pitest-command-line','pitest-entry'])assert.equal(jars.find(x=>x.artifact===name).version,versions.pitest,name);for(const name of ['pitest-junit5-plugin','pitest-history-plugin'])assert.equal(jars.find(x=>x.artifact===name).version,versions[name],name);assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'references/versions.json'))),JSON.parse(fs.readFileSync(path.join(root,'test/harness-versions.json'))));});
+test('shipped version metadata matches CI pins',()=>{const versions=JSON.parse(fs.readFileSync(path.join(root,'references/versions.json')));for(const name of ['gomutants','gremlins'])assert.equal(m.runners().TOOLS[name].split('@v')[1],versions[name]);for(const name of ['dotnet-stryker','cargo-mutants'])assert.equal(m.runners().TOOLS[name],versions[name],name);const jars=JSON.parse(fs.readFileSync(path.join(root,'references/jars.json')));for(const name of ['pitest','pitest-command-line','pitest-entry'])assert.equal(jars.find(x=>x.artifact===name).version,versions.pitest,name);assert.equal(jars.find(x=>x.artifact==='pitest-junit5-plugin').version,versions['pitest-junit5-plugin']);assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'references/versions.json'))),JSON.parse(fs.readFileSync(path.join(root,'test/harness-versions.json'))));});
 test('package.json version is the engine VERSION',()=>{assert.equal(JSON.parse(fs.readFileSync(path.join(root,'package.json'))).version,m.VERSION);});
 test('README harness table names the project config of each installable harness',async()=>{const {configFile}=(await import('../scripts/install.cjs')).default,table=fs.readFileSync(path.join(root,'README.md'),'utf8').split('### Harnesses\n\n')[1].split('\n\n')[0];for(const a of ['claude','codex','opencode','pi','copilot'])assert.ok(table.includes('`'+path.relative('/r',configFile(a,'project',{repo:'/r'})).replaceAll(path.sep,'/')+'`'),a);});
 // AGENTS.md points to ADR-0022 for the profile names, methods and fields: its three lists are exactly what harness.cjs and copilot.cjs define.
 test('ADR-0022 lists exactly the harness profiles, the profile methods and the data fields of the code',()=>{const adr=fs.readFileSync(path.join(root,'docs/adr/0022-harness-profiles.md'),'utf8'),ps=m.harness().profiles;
  const list=re=>{const s=adr.match(re)?.[1];assert.ok(s,`ADR-0022 has no sentence ${re}`);return [...s.matchAll(/`(\w+)`/g)].map(x=>x[1]).sort();},keys=fn=>[...new Set(Object.values(ps).flatMap(p=>Object.keys(p).filter(k=>(typeof p[k]==='function')===fn)))].sort();
  assert.deepEqual(list(/uses one harness profile: (.*?)\. /),Object.keys(ps).sort());assert.deepEqual([...list(/the methods that differ: (.*?)\. /),...list(/The small hooks are (.*?)\. /)].sort(),keys(true));assert.deepEqual(list(/The data fields are (.*?)\. /),keys(false));});
+test('only the Target lifecycle section writes the session state and reads its lifecycle fields, apart from the Copilot outbox and stopStreak (ADR-0031)',()=>{
+ const src=fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').split('\n'),a=src.findIndex(l=>l.startsWith('// Target lifecycle (ADR-0031)')),b=src.findIndex(l=>l.startsWith('// End of the Target lifecycle (ADR-0031).'));
+ const body=s=>{const i=src.findIndex(l=>l.startsWith(s));return [i,src.indexOf('}',i)];},skip=[[a,b],body('export function state('),body('export async function updateState(')];// the section, and the state read and the transaction under it
+ assert.ok(skip.every(([i,j])=>i>=0&&j>i),'both markers in order, state and updateState');
+ // A line scan: the fields no query gives in any form (dot, bracket, destructuring), the state only as .targets or .warnings (no alias), the
+ // fields of situation and sessionFacts only from them, no bracket access and no destructuring of the state or of a record of it.
+ const foundField=/(?<!\.)\.\s*found\b|\[\s*(['"`])found\1\s*\]|(?:\{|,)\s*found\s*(?::\s*\w+)?\s*(?:[,=][^{};]*)?\}\s*(?:=|\)\s*(?:=>|\{)|of\b)/;
+ const workerOption='const key = args.key, marked = args.found;',worker=src.findIndex(l=>l.trim()==="if (cmd === 'worker') {"),workerEnd=src.indexOf('    }',worker);
+ assert.ok(worker>=0&&workerEnd>worker);
+ assert.equal(src.slice(a,b).join('\n').match(/\bupdateState\(/g)?.length,12,'lifecycle transactions');
+ const rules=[/\bupdateState\(/,/\b(generation|resultGeneration|pendingBlocked|errorBlocked|reported|configWarned|rerun_[r]equested)\b|\.fingerprint\b/,/\bstate\((?!c\)\.(targets|warnings)\b)/,/(?<!\bv|\.)\.(lastRunMs|blocks|changedAt)\b/,/(?<!sessionFacts\(c\))\.(edited|editedAt|choices)\b/,/\bs\.(targets|choices|edited|config|events|notified)\b/,
+  /\[\s*(['"`])(lastRunMs|blocks|changedAt|edited|editedAt|choices|fingerprint)\1\s*\]/,/\}\s*(=\s*|\]?\s*\bof\b.*)\bstate\(|\bstate\(\w*\)\.targets\)\.\w+\(\s*\(\s*(\{|\[[^\]]*\{)/],flag=(l,inWorker=false)=>[...rules,foundField].filter(r=>r.test(inWorker&&l.trim()===workerOption?l.replace('args.found','true'):l)),bad=[];
+ assert.deepEqual(flag(workerOption,true),[]);assert.ok(flag(workerOption).length);
+ for(const l of ['const {pendingBlocked} = state(c).targets[key]','t["generation"]','const s = state(c);','t.found',"t['found']",'const {found: mark}=t','args.found = true'])assert.ok(flag(l).length,`the scan misses ${l}`);
+ src.forEach((l,i)=>{if(skip.some(([x,y])=>i>=x&&i<=y)||/^\s*\/\//.test(l))return;for(const r of flag(l,i>worker&&i<workerEnd))bad.push(`${i+1}: ${r}: ${l.trim().slice(0,100)}`);});
+ assert.deepEqual(bad,[]);
+ // The helpers: only copilot.cjs calls state or updateState (its 3 writes: the outbox and stopStreak), so no other helper reaches a session field;
+ // none reads a lifecycle field of a record. t.choices in runners.cjs, the Runner input of execute, is the one .choices a helper may read.
+ const own=/\.(generation|resultGeneration|changedAt|pendingBlocked|errorBlocked|lastRunMs|blocks|fingerprint|edited|editedAt|reported|configWarned)\b|(?<!\bt)\.choices\b|\[\s*(['"`])(generation|resultGeneration|changedAt|pendingBlocked|errorBlocked|lastRunMs|blocks|fingerprint|edited|editedAt|reported|configWarned|choices)\2\s*\]|[{,]\s*(generation|resultGeneration|changedAt|pendingBlocked|errorBlocked|lastRunMs|blocks|reported|configWarned)\s*[,}=]/;
+ for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')&&f!=='mutagate-hook.cjs')){// the generated runtime is mutagate.mjs, scanned above
+  const code=fs.readFileSync(path.join(root,'scripts',f),'utf8').split('\n').filter(l=>!/^\s*\/\//.test(l)),n=re=>code.join('\n').match(re)?.length??0;
+  assert.equal(n(f==='copilot.cjs'?/\bupdateState\(/g:/\bupdateState\b/g),f==='copilot.cjs'?3:0,f);if(f!=='copilot.cjs')assert.equal(n(/\bstate\(/g),0,f);
+  // doctor destructures its harness install list. Keep the exception on that exact parameter.
+  const installList=l=>f==='doctor.cjs'&&l==='function copilotChecks(c, { inst, cp, found, detected, cli }) {';
+  assert.deepEqual(code.filter(l=>own.test(l)||foundField.test(l)&&!installList(l)),[],f);
+ }
+});

@@ -6,7 +6,6 @@ mutagate bundles no third-party code. It drives the mutation engines below. Some
 |---|---|---|---|---|
 | [PIT](https://pitest.org) (`pitest`, `pitest-entry`, `pitest-command-line`) | 1.30.2 | Java, Kotlin | Maven Central, downloaded, SHA-256 pinned (`references/jars.json`) | Apache-2.0 |
 | `pitest-junit5-plugin` | 1.2.3 | JUnit 5 projects | Maven Central, downloaded, SHA-256 pinned | Apache-2.0 |
-| `pitest-history-plugin` | 0.0.1 | PIT incremental history (all PIT runs) | Maven Central, downloaded, SHA-256 pinned | Apache-2.0 |
 | JUnit (`junit:junit`) | 4.13.2 | PIT classpath | Maven Central, downloaded, SHA-256 pinned | EPL-1.0 |
 | Hamcrest (`hamcrest-core`) | 1.3 | PIT classpath | Maven Central, downloaded, SHA-256 pinned | BSD-3-Clause |
 | Apache Commons Text, Commons Lang 3 | 1.14.0, 3.18.0 | PIT classpath | Maven Central, downloaded, SHA-256 pinned | Apache-2.0 |

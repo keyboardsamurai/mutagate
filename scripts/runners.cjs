@@ -1,8 +1,9 @@
 'use strict';
-// Runners drive the mutation engines and return raw mutants; lazy, off the hook path. mutagate.mjs injects the engine helpers.
+// Runners drive the mutation engines and give a Runner outcome (ADR-0030): the tool's mutants, or an error made by fail; lazy, off the hook
+// path. mutagate.mjs injects the engine helpers.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto'), { spawn, spawnSync } = require('node:child_process'), { createRequire } = require('node:module');
 const ROOT = path.dirname(__dirname), read = p => fs.readFileSync(p, 'utf8'), exists = p => fs.existsSync(p), mkdir = p => fs.mkdirSync(p, { recursive: true }),
-  slash = s => s.split(path.sep).join('/'), sha256 = s => crypto.createHash('sha256').update(s).digest('hex'), { read: readOrEmpty } = require('./inputs.cjs'); // '' for a file mutagate cannot read
+  slash = s => s.split(path.sep).join('/'), sha256 = s => crypto.createHash('sha256').update(s).digest('hex'), { fail, pytestFailed } = require('./outcome.cjs'), { read: readOrEmpty } = require('./inputs.cjs'); // '' for a file mutagate cannot read
 // Runner process groups die with mutagate: on exit, and on SIGINT/SIGTERM/SIGHUP (exit 128+signo). Handlers install on the first spawn.
 // A group started with the `term` option (ms) gets SIGTERM first: on a signal mutagate waits up to that long for it to close before it
 // exits; the exit handler cannot wait and sends SIGKILL. POSIX only: Windows keeps taskkill. While it waits (`ending`), no command
@@ -15,9 +16,9 @@ let ending = false, reaper = () => { reaper = () => {}; process.on('exit', () =>
     soft.forEach(([pid]) => termTree(pid));
     const done = () => soft.every(([pid]) => !trees.has(pid)) || Date.now() >= end ? process.exit(code) : setTimeout(done, 20);
     done(); }); };
-module.exports = ({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint, targetKey, state }) => {
-// Waits for a lock until the run deadline; mutagate.mjs reads "budget exceeded" as a clipped run.
-const waitLock = async (p, opts, what) => { const release = await lock(p, Math.max(0, opts.deadline - Date.now())); if (!release) throw Error('budget exceeded waiting ' + what); return release; };
+module.exports = ({ lock, atomic, json, cacheJson, hash, pkg, moduleRoot, fingerprint }) => {
+// Waits for a lock until the run deadline; a timeout is a budget error (a killed run).
+const waitLock = async (p, opts, what) => { const release = await lock(p, Math.max(0, opts.deadline - Date.now())); if (!release) throw fail('budget', 'budget exceeded waiting ' + what); return release; };
 async function command(exe, args, opts = {}) {
   if (ending) return new Promise(() => {});
   return new Promise((resolve, reject) => {
@@ -49,7 +50,7 @@ async function command(exe, args, opts = {}) {
       if (code === 0 || opts.allowFailure) return resolve({ output, error, code, signal });
       // Keep causes, not PIT VM/Uptime or Maven/Gradle help footers.
       const cause = (error + '\n' + output).split('\n').filter(l => /error|exception|fail|not found|could not|^e: /i.test(l) && !/^\s*at |^\[ERROR\]\s*(?:$|->|To see|Re-run|For more|\[Help)|^FAILURE: Build failed|^BUILD FAILED|^Execution failed for task|^> Compilation failed; see/.test(l)).slice(-3).map(l => l.trim()).join(' | ').slice(0, 400);
-      reject(Error(`${path.basename(exe)} failed (${signal||code})${cause ? ': ' + cause : ''}`));
+      reject(fail(signal === 'SIGKILL' ? 'budget' : undefined, `${path.basename(exe)} failed (${signal||code})${cause ? ': ' + cause : ''}`, { quoted: true }));
     });
   });
 }
@@ -100,6 +101,23 @@ function javaExe(repo=process.cwd()) {
 const pitTargets = (c, t) => [t.target, t.language === 'kotlin' && t.file.endsWith('.kt') && require('./kotlin-source.cjs').facadeClass(t.file,
   readOrEmpty(path.join(c.repo, t.file)))].filter(Boolean).flatMap(x => [x, x + '$*']).join(',');
 const pitRaw = (out, xml) => /Created 0 mutation test units/.test(out) ? [] : parsePitXML(read(xml));
+// A missing optional classpath root is normal for Gradle. A partial directory walk cannot authorize reuse.
+// The native realpath gives the on-disk case, so a JAR reached through a case alias of the repo is a project JAR.
+function classpathStamp(repo, paths) {
+  function entry(file, root) {
+    const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
+    if (!stat) return [file, null];
+    const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
+    if (target.isFile()) {
+      const resolved = root && fs.realpathSync.native(file);
+      return resolved && !resolved.startsWith(repo) ? [file, resolved, target.mtimeMs, target.size] : [file, hash(fs.readFileSync(file))];
+    }
+    if (!stat.isDirectory()) throw Error('incomplete classpath');
+    return [file, fs.readdirSync(file).sort().map(name => entry(path.join(file, name), false))];
+  }
+  try { repo = path.join(fs.realpathSync.native(repo), path.sep); return hash(JSON.stringify(paths.filter(Boolean).map(p => entry(p, true)))); }
+  catch { return undefined; }
+}
 async function pit(c, t, dir, opts) {
   const java = javaExe(c.repo);
   const version = await command(java, ['-version'], opts);
@@ -113,15 +131,12 @@ async function pit(c, t, dir, opts) {
     cached = cacheJson(cacheFile),
     cacheValid = cached?.hash === buildHash && cached.cp.filter(p=>p.endsWith('.jar')).every(exists);
   const compiledFingerprint = hash(fingerprint(c, { ...t, tests: [], testNames: [] }) + java + version.output + version.error);
-  const stamp = paths => hash(JSON.stringify(paths.filter(exists).map(p => {
-    const stat = fs.statSync(p);
-    return [p, stat.mtimeMs, stat.size];
-  })));
   // Maven and Gradle builds of different targets write the same outputs (Gradle builds dependency modules from the root): one compile per repo.
   const compile = async (exe, args, o) => { const release = await waitLock(path.join(c.data, 'locks', 'jvm-compile.lock'), opts, 'for another Maven or Gradle compile in this repo'); try { return await command(exe, args, o); } finally { release(); } };
   const outputsPresent = cached?.main?.some(exists) && cached?.testClasses?.some(exists),
     mvnw = path.join(c.repo, process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw'), mvn = exists(mvnw) ? mvnw : 'mvn';
-  if (cacheValid && cached.compiledFingerprint === compiledFingerprint && outputsPresent && cached.cpStamp === stamp(cached.cp)) {
+  const reuse = cacheValid && cached.compiledFingerprint === compiledFingerprint && outputsPresent && cached.cpStamp && cached.cpStamp === classpathStamp(c.repo, cached.cp);
+  if (reuse) {
     ({ cp, main, source, testClasses } = cached);
   } else if (gradle) {
     const init = path.join(dir, 'mutagate-init.gradle');
@@ -153,21 +168,18 @@ async function pit(c, t, dir, opts) {
     source = [...source, ...['src/main/java', 'src/main/kotlin'].map(p => path.join(targetModule, p))]; }
   const launcher = await launcherJar(cp, gradle ? null : mvn, { ...opts, cwd: module });
   if (launcher) cp.push(launcher);
-  atomic(cacheFile, { hash: buildHash, cp, main, source, testClasses, compiledFingerprint, cpStamp:stamp(cp) });
+  if (!reuse) atomic(cacheFile, { hash: buildHash, cp, main, source, testClasses, compiledFingerprint, cpStamp: classpathStamp(c.repo, cp) });
   const tierA = t.language === 'kotlin' && (c.config.kotlinTier === 'A' || c.config.kotlinTier === 'auto' && (exists(path.join(c.repo,
     'arcmutate-licence.txt')) || process.env.ARCMUTATE_LICENCE));
   const junit5 = cp.some(p => p.includes('junit-jupiter')),
     toolJars = await jars(c, junit5, tierA),
     tier = tierA ? 'A' : 'B';
-  const history = path.join(c.data, 'history', targetKey(t) + '.hist');
-  mkdir(path.dirname(history));
   const args = ['-cp', toolJars.join(path.delimiter), 'org.pitest.mutationtest.commandline.MutationCoverageReport', '--classPath', cp.filter(Boolean).join(
       ','), '--sourceDirs', source.join(','), '--mutableCodePaths', main.join(','), '--reportDir', dir, '--targetClasses', pitTargets(c, t),
     '--targetTests', t.testNames.join(','), '--outputFormats', 'XML,CSV', '--mutators', 'DEFAULTS', '--timestampedReports', 'false',
-    '--historyOutputLocation', history, '--threads', String(Math.min(4, os.availableParallelism())), '--timeoutConst', '4000', '--failWhenNoMutations',
+    '--threads', String(Math.min(4, os.availableParallelism())), '--timeoutConst', '4000', '--failWhenNoMutations',
     'false'
   ];
-  if (exists(history)) args.push('--historyInputLocation', history);
   if (process.env.MUTAGATE_DEBUG === '1') args.push('--verbosity', 'VERBOSE_NO_SPINNER');
   if (t.language === 'kotlin' && tier === 'A') args.push('--features', '+KOTLIN');
   const run = await command(java, args, { ...opts, cwd: c.repo });
@@ -187,8 +199,7 @@ async function stryker(c, t, dir, opts) {
   const deps = { ...json(path.join(c.repo, 'package.json')).dependencies, ...json(path.join(c.repo, 'package.json')).devDependencies },
     runner = deps.vitest ? 'vitest' : 'jest';
   const cfg = {
-    mutate: [t.file], testRunner: runner, reporters: ['json'], jsonReporter: { fileName: path.join(dir, 'mutation.json') }, incremental: true,
-    incrementalFile: path.join(c.data, 'history', targetKey(t) + '.json'), tempDirName: path.join(dir, 'sandbox'),
+    mutate: [t.file], testRunner: runner, reporters: ['json'], jsonReporter: { fileName: path.join(dir, 'mutation.json') }, tempDirName: path.join(dir, 'sandbox'),
     concurrency: Math.min(4, os .availableParallelism()), thresholds: { high: 100, low: 0, break: 0 }, cleanTempDir: true
   };
   if (runner === 'jest') {
@@ -205,7 +216,6 @@ async function stryker(c, t, dir, opts) {
     );
     cfg.vitest = { related: true, configFile: vc };
   }
-  mkdir(path.join(c.data, 'history'));
   const config = path.join(dir, 'stryker.config.json');
   atomic(config, cfg);
   await command(process.execPath, [bin, 'run', config], { ...opts, cwd: c.repo });
@@ -217,7 +227,7 @@ async function python(c, t, dir, opts) {
     uv = exists(path.join(project, 'uv.lock')) || exists(path.join(project, 'pyproject.toml')) && /\[tool\.uv\]|\[dependency-groups\]|uv_build/.test(readOrEmpty(path.join(project, 'pyproject.toml')));
   const exe = uv ? 'uv' : py;
   const pythonArgs = uv ? ['run', '--project', project, '--no-sync', 'python'] : [];
-  let v; try { v = await command(exe, [...pythonArgs, '-c', 'import importlib.metadata; print(importlib.metadata.version("mutmut"))'], { ...opts, cwd: c.repo }); } catch (e) { throw Error(`mutmut 2 or 3 must be installed in the project environment (${uv ? 'uv add --dev mutmut, then uv sync' : 'pip install mutmut'}): ${String(e.message).slice(0, 300)}`); }
+  let v; try { v = await command(exe, [...pythonArgs, '-c', 'import importlib.metadata; print(importlib.metadata.version("mutmut"))'], { ...opts, cwd: c.repo }); } catch (e) { throw fail(e.kind, `mutmut 2 or 3 must be installed in the project environment (${uv ? 'uv add --dev mutmut, then uv sync' : 'pip install mutmut'}): ${String(e.message).slice(0, 300)}`); }
   const [major, minor] = v.output.trim().split('.').map(Number), mm = require('./mutmut-bridge.cjs');
   if (![2, 3].includes(major)) throw Error('mutmut 2 or 3 must be installed in the project environment');
   const prefix = uv ? ['run', '--project', project, '--no-sync', 'mutmut'] : ['-c',
@@ -237,18 +247,19 @@ async function python(c, t, dir, opts) {
   const toml = path.join(work, 'pyproject.toml');
   if (major === 3) atomic(toml, readOrEmpty(toml).replace(/\[tool\.mutmut\][\s\S]*?(?=\n\[|$)/g, '') + mm.tomlConfig(major, minor, t, inputs));
   const run = await command(exe, [...prefix, 'run', ...(major === 3 ? ['--max-children', '4'] : [])], { ...opts, cwd: work, allowFailure: true });
-  if (run.signal) throw Error('mutation run budget exceeded');
+  if (run.signal) throw fail('budget', 'mutation run budget exceeded');
   const out = run.error + '\n' + run.output, none = run.code && /runner returned 5\b/.test(out);
   if (none || run.code && require('./errors.cjs').BASELINE_RED.some(p => p.test(out))) {
-    const baseline = await command(exe, [...pythonArgs, '-m', 'pytest', '-x', '-q', ...t.tests], { ...opts, cwd: c.repo, allowFailure: true }); if (baseline.signal) throw Error('mutation run budget exceeded');
-    if (none) throw baseline.code === 5 ? Error(`pytest failed (5): collected no tests from ${t.tests.join(', ')}; fix the test file or function names`) : Object.assign(Error('no tests collected in the scoped copy; an input is missing (conftest.py, pytest config or a data file); set mainRoots or exclude'), { unscored: true });
-    if (!baseline.code) throw Object.assign(Error('tests pass in the repo but fail in the scoped copy; an input is missing (conftest.py, package __init__.py or a data file); set mainRoots or exclude'), { scopedCopy: true });
-    throw Error(`mutmut failed (${run.code}): ${out.split('\n').find(l => require('./errors.cjs').BASELINE_RED.some(p => p.test(l)))}`);
+    const baseline = await command(exe, [...pythonArgs, '-m', 'pytest', '-x', '-q', ...t.tests], { ...opts, cwd: c.repo, allowFailure: true }); if (baseline.signal) throw fail('budget', 'mutation run budget exceeded');
+    if (none) throw baseline.code === 5 ? fail(undefined, `pytest failed (5): collected no tests from ${t.tests.join(', ')}; fix the test file or function names`, { quoted: true }) : fail('unscored', 'no tests collected in the scoped copy; an input is missing (conftest.py, pytest config or a data file); set mainRoots or exclude');
+    if (!baseline.code) throw fail('infra', 'tests pass in the repo but fail in the scoped copy; an input is missing (conftest.py, package __init__.py or a data file); set mainRoots or exclude');
+    const message = `mutmut failed (${run.code}): ${out.split('\n').find(l => require('./errors.cjs').BASELINE_RED.some(p => p.test(l)))}`;
+    throw fail(undefined, message, { located: pytestFailed(message.trim(), out, baseline.error, baseline.output) });
   }
   const bridge = mm.bridgeSource(major, minor);
   const result = await command(exe, uv ? ['run', '--project', project, '--no-sync', 'python', '-c', bridge] : ['-c', bridge], { ...opts, cwd: work });
   const raw = JSON.parse(result.output);
-  if (run.code && !raw.length) throw Error(/could not find any test case for any mutant/.test(out) ? `mutmut failed (${run.code}): no test in ${t.tests.join(', ')} exercises ${t.target}; write one that calls its code or target the module the test covers` : `mutmut failed (${run.code}) with no mutants; see the runner log`);
+  if (run.code && !raw.length) throw fail(undefined, /could not find any test case for any mutant/.test(out) ? `mutmut failed (${run.code}): no test in ${t.tests.join(', ')} exercises ${t.target}; write one that calls its code or target the module the test covers` : `mutmut failed (${run.code}) with no mutants; see the runner log`, { quoted: true });
   return { raw };
 }
 
@@ -267,7 +278,7 @@ async function tool(c, name, install, opts = {}) {
   const cargo = name === 'cargo-mutants', dir = toolDirectory(c, name), exe = path.join(dir, cargo ? 'bin' : '', name + (process.platform === 'win32' ? '.exe' : ''));
   // Stryker.NET 5 --version requires a value. cargo-mutants runs as a cargo subcommand; on PATH it counts only at the pinned version (its output format changes).
   const probe = name === 'dotnet-stryker' ? ['--help'] : cargo ? ['mutants', '--version'] : ['--version'];
-  const checkBudget = () => { if (Date.now() >= opts.deadline) throw Error('budget exceeded locating ' + name); };
+  const checkBudget = () => { if (Date.now() >= opts.deadline) throw fail('budget', 'budget exceeded locating ' + name); };
   checkBudget();
   const release = await waitLock(dir + '.lock', opts, 'to install ' + name);
   try {
@@ -278,7 +289,7 @@ async function tool(c, name, install, opts = {}) {
     if (process.env.MUTAGATE_OFFLINE === '1' || !install) throw Error(`${name} unavailable; install with: ${toolInstall(c, name).hint}`);
     mkdir(dir);
     try { await command(install.exe, install.args, { ...opts, cwd: os.tmpdir(), env: { ...process.env, ...install.env } }); }
-    catch (e) { throw Error(`${e.message}; install with: ${install.hint || toolInstall(c, name).hint}`); }
+    catch (e) { e.message += `; install with: ${install.hint || toolInstall(c, name).hint}`; throw e; }
     if (!exists(exe)) throw Error(`${name} installation did not produce ${exe}`);
     return exe;
   } finally { release(); }
@@ -286,10 +297,10 @@ async function tool(c, name, install, opts = {}) {
 async function selectGo(c, opts) {
   if (c.config.goRunner !== 'gremlins') {
     try { return { runner: 'gomutants', exe: await tool(c, 'gomutants', toolInstall(c, 'gomutants'), opts) }; }
-    catch (e) { if (c.config.goRunner === 'gomutants' || /SIGKILL|budget exceeded/.test(e.message)) throw Object.assign(e, { runner: 'gomutants' }); }
+    catch (e) { if (c.config.goRunner === 'gomutants' || e.kind === 'budget') throw Object.assign(e, { runner: 'gomutants' }); }
   }
   try { return { runner: 'gremlins', exe: await tool(c, 'gremlins', c.config.goRunner === 'gremlins' ? toolInstall(c, 'gremlins') : null, opts) }; }
-  catch (e) { throw Object.assign(Error(`${e.message}; Go tools: ${toolInstall(c, 'gomutants').hint}; ${toolInstall(c, 'gremlins').hint}`), { runner: c.config.goRunner === 'gremlins' ? 'gremlins' : 'gomutants' }); }
+  catch (e) { throw Object.assign(e, { message: `${e.message}; Go tools: ${toolInstall(c, 'gomutants').hint}; ${toolInstall(c, 'gremlins').hint}`, runner: c.config.goRunner === 'gremlins' ? 'gremlins' : 'gomutants' }); }
 }
 async function goRunner(c, t, dir, opts) {
   const { runner, exe } = await selectGo(c, opts);
@@ -309,10 +320,9 @@ async function goRunner(c, t, dir, opts) {
     atomic(cfg, '{}\n');
     const tags = c.config.goTags ? [`--tags=${c.config.goTags}`] : [];
     if (runner === 'gomutants') {
-      mkdir(path.join(c.data, 'history'));
       const rel = slash(path.relative(mod, pkgDir));
-      await command(exe, [`--config=${cfg}`, `--output=${path.join(dir, 'gomutants.json')}`, `--stryker-output=${path.join(dir, 'mutation.json')}`,
-        `--cache=${path.join(c.data, 'history', targetKey(t) + '.gomutants.json')}`, workers, ...tags,
+      // Without --cache=off, gomutants reuses kills from .gomutants-cache.json in the module when the package and the tests that cover it are unchanged (ADR-0032).
+      await command(exe, [`--config=${cfg}`, `--output=${path.join(dir, 'gomutants.json')}`, `--stryker-output=${path.join(dir, 'mutation.json')}`, '--cache=off', workers, ...tags,
         ...(siblings.length ? [`--exclude-files=${siblings.join(',')}`] : []), ...(others.length ? [`--test-flags=-skip=^(${[...new Set(others)].join('|')})$`] : []),
         rel ? './' + rel : '.'], { ...opts, cwd: mod });
       // gomutants 0.6 and 0.7 keys are package-relative, despite module projectRoot.
@@ -424,17 +434,52 @@ function cargoLocated(text, cause, red, repo, ws) {
   }
   return located;
 }
+// 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file (else --file missed it: a wrong path is no pass), it
+// visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches; with --no-config also one that
+// .cargo/mutants.toml excludes, an opt-out like #[mutants::skip], also with inline tests), the file holds no tests (they check other files),
+// and a test names the file or chose it with --target (noMutants: after --target, verdict passes it for a file that is the only test of its own Target). A structural check: a Target that a test got as the one source file of its crate
+// (or src/tests.rs as the crate root) is no pass, also when the test-code check misses a shape and drops the real Target.
+// Contract: data in, one decision out; it spawns nothing and reads no disk or session state. `list(...arg)` gives the stdout of `cargo-mutants mutants <arg> --json --colors never`;
+// it asks --list, then --list-files, then at most one --no-config list. An error of `list` passes through. t.choices: the --target choice of each test.
+async function cargoNoMutants(t, { src, file, repo, ws, list }) {
+  const L = require('./languages.cjs'), choices = t.choices ?? {}, unscored = text => ({ kind: 'unscored', text }), NO_LIST = Symbol('no JSON list');
+  // A list that is no JSON array is an infrastructure error: a marker throw that only this function catches.
+  const listed = async (...arg) => { let l; try { l = JSON.parse(await list(...arg)); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
+    if (!Array.isArray(l)) throw { [NO_LIST]: `cargo-mutants mutants ${arg.join(' ')} --json printed no JSON list; see the runner log` };
+    return l.map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path)))); };
+  try {
+    const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
+    if (found) return { kind: 'error', text: `cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}` };
+    const inl = L.inline(t.file, () => src); // the answer of the rust hook inline (ADR-0026 D1)
+    if (inl.only) return unscored(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${test} --target <file>`);
+    const visited = await listed('--list-files'), excluded = !visited.includes(t.file);
+    if (excluded && !(await listed('--list-files', '--no-config')).includes(t.file)) return unscored(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run ${test} --target <file>`);
+    if (!excluded && (t.tests.includes(t.file) || inl.own)) return unscored(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`);
+    // No test names it or chose it: a test with no choice got it by the fallback rule; a test whose choice is another file names no rule.
+    const fallback = t.tests.find(x => !choices[x]), how = fallback ? `${fallback} matches it only as ${/(^|\/)src\/tests\.rs$/.test(fallback) ? 'its crate root' : 'the one source file of its crate'}` : 'no test names it or chose it with --target';
+    // .cargo/mutants.toml can drop the mutants of a file that cargo-mutants still visits (exclude_re): then the text names it.
+    if (!excluded && !t.tests.some(x => L.named(x, t.target) || [t.target, t.file].includes(choices[x]))) return unscored(`${t.file} has ${(await listed('--list', '--no-config')).includes(t.file) ? 'no mutant that .cargo/mutants.toml leaves to test' : 'no code that cargo-mutants can mutate'}, and ${how}; name the file that the tests check with mutagate run ${fallback ?? test} --target <file>`);
+    // A Target that only declares modules (src/calc/mod.rs, a lib.rs facade): the files of its module directory hold the code. Other crate roots
+    // (lib.rs, main.rs, bin/) are no modules of a crate root. Else its mod x; declarations outside test code, in any directory (#[path]),
+    // except one whose file <dir>/x.rs or <dir>/x/mod.rs .cargo/mutants.toml excludes (listed only with --no-config).
+    const root = /(^|\/)(?:lib|main)\.rs$/.test(t.file), home = root || /(^|\/)mod\.rs$/.test(t.file) ? path.posix.dirname(t.file) : t.file.slice(0, -3), pre = home === '.' ? '' : home + '/';
+    const files = excluded ? [] : visited.filter(f => f !== t.file && f.startsWith(pre) && !(root && /^(?:(?:lib|main)\.rs$|bin\/)/.test(f.slice(pre.length)))),
+      modules = files.length || excluded ? [] : inl.modules, dropped = modules.length ? new Set((await listed('--list-files', '--no-config')).filter(f => !visited.includes(f))) : new Set(),
+      kids = files.length ? files : modules.filter(x => !dropped.has(`${pre}${x}.rs`) && !dropped.has(`${pre}${x}/mod.rs`)).map(x => 'mod ' + x);
+    return kids.length ? unscored(`${t.file} has no code that cargo-mutants can mutate, and its modules ${kids.slice(0, 3).join(', ')}${kids.length > 3 ? ', ...' : ''} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`) : { kind: 'pass' };
+  } catch (e) { if (e?.[NO_LIST]) return { kind: 'error', text: e[NO_LIST], infra: true }; throw e; }
+}
 async function cargoRunner(c, t, dir, opts) {
   // A failed install is an infrastructure error: its log names files of the cargo registry (.../src/main.rs), never a cause.
-  const exe = await tool(c, 'cargo-mutants', toolInstall(c, 'cargo-mutants'), opts).catch(e => { throw Object.assign(e, { infra: true }); });
+  const exe = await tool(c, 'cargo-mutants', toolInstall(c, 'cargo-mutants'), opts).catch(e => { throw Object.assign(e, { kind: e.kind ?? 'infra' }); });
   const real = p => fs.realpathSync(p), mod = path.resolve(c.repo, t.module || ''), where = slash(path.relative(c.repo, mod)) || '.';
   // cargo-mutants mutates the package of the module root (all members for a manifest with no [package]), so the Target file must
   // be in that package (its nearest Cargo.toml is in the module root): else the score comes from other tests, or 0 mutants.
   let crate = path.dirname(path.resolve(c.repo, t.file));
   while (!exists(path.join(crate, 'Cargo.toml')) && path.relative(c.repo, crate) && !path.relative(c.repo, crate).startsWith('..')) crate = path.dirname(crate);
-  if (crate !== mod) throw Object.assign(Error(`cargo-mutants tests the package in ${where}, and ${t.file} is in another package; put the test in the package of its Target`), { unscored: true });
+  if (crate !== mod) throw fail('unscored', `cargo-mutants tests the package in ${where}, and ${t.file} is in another package; put the test in the package of its Target`);
   const manifest = path.join(mod, 'Cargo.toml');
-  if (exists(manifest) && !cargoPackage(readOrEmpty(manifest))) throw Object.assign(Error(`${slash(path.relative(c.repo, manifest))} has no [package], so cargo builds no test there; put the test in the package of its Target`), { unscored: true });
+  if (exists(manifest) && !cargoPackage(readOrEmpty(manifest))) throw fail('unscored', `${slash(path.relative(c.repo, manifest))} has no [package], so cargo builds no test there; put the test in the package of its Target`);
   // No shared target dir: each copy builds in its own target/ (a shared one is slower, and parallel jobs would share it).
   const env = { ...(opts.env || process.env), TMPDIR: path.join(dir, 'tmp'), CARGO_TERM_COLOR: 'never' }; delete env.CARGO_TARGET_DIR; delete env.CARGO_BUILD_TARGET_DIR;
   mkdir(env.TMPDIR);
@@ -445,48 +490,23 @@ async function cargoRunner(c, t, dir, opts) {
   const out = path.join(dir, 'mutants.out'), outcomes = exists(path.join(out, 'outcomes.json')) ? json(path.join(out, 'outcomes.json')) : null;
   // A run cut at its deadline (`command` reports SIGKILL also when cargo-mutants exits 1 on the SIGTERM): a killed run, never a partial
   // score from the outcomes written so far (end_time null).
-  if (run.signal) throw Error('mutation run budget exceeded');
+  if (run.signal) throw fail('budget', 'mutation run budget exceeded');
   const cause = cargoCause(run.error + '\n' + run.output), baseline = outcomes?.outcomes?.find(o => o.scenario === 'Baseline');
   // 1 usage or interrupted, 70 internal: infrastructure errors fail open, also when the output names a session file (a MISSED line).
-  if (![0, 2, 3, 4].includes(run.code)) throw Object.assign(Error(`cargo-mutants failed (${run.code})${cause ? ': ' + cause : ''}`), { infra: true });
+  if (![0, 2, 3, 4].includes(run.code)) throw fail('infra', `cargo-mutants failed (${run.code})${cause ? ': ' + cause : ''}`);
   if (run.code === 4 || baseline && baseline.summary !== 'Success') {
     const text = run.error + '\n' + run.output;
     const red = baseline?.phase_results?.some(p => p.phase === 'Test' && p.process_status !== 'Success') || require('./languages.cjs').PROFILES.rust.baselineRed.some(p => p.test(text));
-    throw Object.assign(Error(`cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}`), { located: cargoLocated(text, cause, red, repo, ws) });
+    throw fail(undefined, `cargo-mutants failed (${run.code}): ${cause || 'the unmutated tree failed'}`, { located: cargoLocated(text, cause, red, repo, ws) });
   }
-  if (outcomes && outcomes.end_time == null) throw Object.assign(Error(`cargo-mutants stopped before its end (${run.code}); see the runner log`), { infra: true });
+  if (outcomes && outcomes.end_time == null) throw fail('infra', `cargo-mutants stopped before its end (${run.code}); see the runner log`);
   const raw = outcomes ? parseCargo(outcomes, exists(path.join(out, 'mutants.json')) ? json(path.join(out, 'mutants.json')) : [], repo, ws) : [];
   if (raw.length) return { raw };
-  // 0 mutants: a pass only when cargo-mutants lists no mutant in the Target file (else --file missed it: a wrong path is no pass), it
-  // visits the file (--list-files: not a file that only a #[cfg(test)] mod or no mod reaches; with --no-config also one that
-  // .cargo/mutants.toml excludes, an opt-out like #[mutants::skip], also with inline tests), the file holds no tests (they check other files),
-  // and a test names the file or chose it with --target (noMutants: after --target, verdict passes it for a file that is the only test of its own Target). A structural check: a Target that a test got as the one source file of its crate
-  // (or src/tests.rs as the crate root) is no pass, also when the test-code check misses a shape and drops the real Target.
-  // The lists are whole (about 770 B per mutant: a crate with 5,000 mutants passes the 4 MB tail of `command`); a list that is no JSON array is an infrastructure error.
-  const listed = async (...arg) => { let list; try { list = JSON.parse((await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env, whole: true })).output); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
-    if (!Array.isArray(list)) throw Object.assign(Error(`cargo-mutants mutants ${arg.join(' ')} --json printed no JSON list; see the runner log`), { infra: true });
-    return list.map(m => slash(path.relative(repo, path.join(ws, m.file ?? m.path)))); };
-  const found = (await listed('--list')).filter(f => f === t.file).length, test = t.tests.includes(t.file) ? t.file : t.tests[0];
-  if (found) throw Error(`cargo-mutants tested no mutant for --file ${file} but lists ${found} in ${t.file}`);
-  const L = require('./languages.cjs'), abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '';
-  if (L.testCode(t.file, src)) throw Object.assign(Error(`${t.file} holds only test code, so it is no Target; name one with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
-  const visited = await listed('--list-files'), excluded = !visited.includes(t.file);
-  if (excluded && !(await listed('--list-files', '--no-config')).includes(t.file)) throw Object.assign(Error(`cargo-mutants does not mutate ${t.file}: no mod declaration reaches it, only one under #[cfg(test)], or a macro declares its mod; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
-  if (!excluded && (t.tests.includes(t.file) || L.ownTests(t.file, src).length)) throw Object.assign(Error(`cargo-mutants finds no mutant in ${t.file}, so its own tests check the code of other files; name one with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
-  const choices = state(c).choices;
-  // No test names it or chose it: a test with no choice got it by the fallback rule; a test whose choice is another file names no rule.
-  const fallback = t.tests.find(x => !choices[x]), how = fallback ? `${fallback} matches it only as ${/(^|\/)src\/tests\.rs$/.test(fallback) ? 'its crate root' : 'the one source file of its crate'}` : 'no test names it or chose it with --target';
-  // .cargo/mutants.toml can drop the mutants of a file that cargo-mutants still visits (exclude_re): then the text names it.
-  if (!excluded && !t.tests.some(x => L.named(x, t.target) || [t.target, t.file].includes(choices[x]))) throw Object.assign(Error(`${t.file} has ${(await listed('--list', '--no-config')).includes(t.file) ? 'no mutant that .cargo/mutants.toml leaves to test' : 'no code that cargo-mutants can mutate'}, and ${how}; name the file that the tests check with mutagate run ${fallback ?? test} --target <file>`), { unscored: true, noMutants: true });
-  // A Target that only declares modules (src/calc/mod.rs, a lib.rs facade): the files of its module directory hold the code. Other crate roots
-  // (lib.rs, main.rs, bin/) are no modules of a crate root. Else its mod x; declarations outside test code, in any directory (#[path]),
-  // except one whose file <dir>/x.rs or <dir>/x/mod.rs .cargo/mutants.toml excludes (listed only with --no-config).
-  const root = /(^|\/)(?:lib|main)\.rs$/.test(t.file), home = root || /(^|\/)mod\.rs$/.test(t.file) ? path.posix.dirname(t.file) : t.file.slice(0, -3), pre = home === '.' ? '' : home + '/';
-  const files = excluded ? [] : visited.filter(f => f !== t.file && f.startsWith(pre) && !(root && /^(?:(?:lib|main)\.rs$|bin\/)/.test(f.slice(pre.length)))),
-    mods = files.length || excluded ? [] : L.mods(t.file, src), dropped = mods.length ? new Set((await listed('--list-files', '--no-config')).filter(f => !visited.includes(f))) : new Set(),
-    kids = files.length ? files : mods.filter(x => !dropped.has(`${pre}${x}.rs`) && !dropped.has(`${pre}${x}/mod.rs`)).map(x => 'mod ' + x);
-  if (kids.length) throw Object.assign(Error(`${t.file} has no code that cargo-mutants can mutate, and its modules ${kids.slice(0, 3).join(', ')}${kids.length > 3 ? ', ...' : ''} hold the code; name the file that the tests check with mutagate run ${test} --target <file>`), { unscored: true, noMutants: true });
-  return { raw: [] };
+  // 0 mutants: cargoNoMutants decides (ADR-0026 D6) from the lists. The lists are whole (about 770 B per mutant: a crate with 5,000 mutants passes the 4 MB tail of `command`).
+  const abs = path.resolve(c.repo, t.file), src = exists(abs) ? fs.readFileSync(abs, 'utf8') : '';
+  const no = await cargoNoMutants(t, { src, file, repo, ws, list: async (...arg) => (await command(exe, ['mutants', ...arg, '--json', '--colors', 'never'], { ...opts, cwd: mod, env, whole: true })).output });
+  if (no.kind === 'pass') return { raw: [] };
+  throw no.kind === 'unscored' ? fail('unscored', no.text, { noMutants: true }) : fail(no.infra ? 'infra' : undefined, no.text);
 }
-return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, goTests, cargoJobs, cargoGlob, parseCargo, cargoPackage, cargoCause, cargoLocated, cargoRunner };
+return { command, jars, launcherJar, javaExe, pitTargets, pitRaw, classpathStamp, pit, stryker, python, TOOLS, toolInstall, tool, selectGo, goRunner, parseGremlins, parsePitXML, parseMutationTestingElements, dotnetRoot, dotnetRunner, goTests, cargoJobs, cargoGlob, parseCargo, cargoPackage, cargoCause, cargoLocated, cargoNoMutants, cargoRunner };
 };

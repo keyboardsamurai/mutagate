@@ -16,8 +16,8 @@ if (process.argv[2] === 'child') { // one process that calls updateState once
   const level = p => { const rest = typeof p === 'string' && p.startsWith(lockFile) ? p.slice(lockFile.length) : '?'; return /^(\.break)*$/.test(rest) ? rest.length / 6 : /^\.[\w-]+$/.test(rest) ? 'mine' : -1; };
   let skew = 0, wall = 0, inside = false; // inside: fs calls fs, one stop per call of mutagate.mjs
   const clock = performance.now.bind(performance), date = Date.now;
-  performance.now = () => clock() + skew; // the monotonic clock of the wait at mutagate.mjs:172-174
-  Date.now = () => date() + wall; // the wall clock of abandoned (122) and of the budget (171)
+  performance.now = () => clock() + skew; // the monotonic clock of the wait at mutagate.mjs#lock:"Math.min(now - seen.at, 1000)"
+  Date.now = () => date() + wall; // the wall clock of abandoned (mutagate.mjs#abandoned:"Date.now() - st.mtimeMs > 60000") and of the budget (mutagate.mjs#lock:"Date.now() >= end")
   const LATER = { u: [1000, 0], t: [3000, 0], M: [120000, 0], S: [120000, 120000] }; // the bytes of step(): monotonic and wall ms
   const stop = (op, call) => {
     if (inside || op === null) return call();
@@ -27,19 +27,19 @@ if (process.argv[2] === 'child') { // one process that calls updateState once
     inside = true; try { return call(); } finally { inside = false; }
   };
   const lockOp = (name, p) => level(p) >= 0 ? `${name} ${level(p)}` : null, mineOp = (name, p) => level(p) === 'mine' ? name : null;
-  fs.writeFileSync = (f, ...a) => stop(fds.has(f) ? `write ${fds.get(f)}` : mineOp('mine', f), () => { fds.delete(f); return real.writeFileSync(f, ...a); }); // the private file 152; with no hard links the lock file 127
-  fs.utimesSync = (p, ...a) => stop(mineOp('touch', p), () => real.utimesSync(p, ...a)); // 152; the heartbeat (154) does not fire in a replay
-  // create 126; NOLINK: a filesystem with no hard links, so create goes on to 'wx' and the write (127)
+  fs.writeFileSync = (f, ...a) => stop(fds.has(f) ? `write ${fds.get(f)}` : mineOp('mine', f), () => { fds.delete(f); return real.writeFileSync(f, ...a); }); // the private file (mutagate.mjs#lock:"fs.writeFileSync(mine"); with no hard links the lock file (mutagate.mjs#create:"fs.writeFileSync(fd, body)")
+  fs.utimesSync = (p, ...a) => stop(mineOp('touch', p), () => real.utimesSync(p, ...a)); // mutagate.mjs#lock:"fs.utimesSync(mine"; the heartbeat (mutagate.mjs#lock:"const beat = setInterval") does not fire in a replay
+  // create (mutagate.mjs#create:"fs.linkSync(mine, p)"); NOLINK: a filesystem with no hard links, so create goes on to 'wx' and the write (mutagate.mjs#create:"fs.writeFileSync(fd, body)")
   fs.linkSync = (a, b) => { if (process.env.NOLINK) throw Object.assign(Error('no hard links'), { code: 'ENOTSUP' }); return stop(lockOp('link', b), () => real.linkSync(a, b)); };
-  fs.openSync = (p, flags, ...a) => { const fd = stop(flags === 'wx' ? lockOp('open', p) : null, () => real.openSync(p, flags, ...a)); if (flags === 'wx' && level(p) >= 0) fds.set(fd, level(p)); return fd; }; // 127
-  fs.readFileSync = (p, ...a) => stop(lockOp('owner', p), () => real.readFileSync(p, ...a)); // owner 121: one open
-  fs.existsSync = p => stop(p === stateFile ? 'read' : null, () => real.existsSync(p)); // state 192: exists, then the read with no stop
-  fs.statSync = (p, ...a) => stop(lockOp('stat', p), () => real.statSync(p, ...a)); // 171, and in abandoned 122
-  fs.rmSync = (p, ...a) => stop(lockOp('rm', p) ?? mineOp('sweep', p), () => real.rmSync(p, ...a)); // 178, 140; sweep: the private file of a dead holder 178
-  fs.unlinkSync = p => stop(lockOp('unlink', p) ?? mineOp('unmine', p), () => real.unlinkSync(p)); // 161, 137; unmine: its own private file 146
+  fs.openSync = (p, flags, ...a) => { const fd = stop(flags === 'wx' ? lockOp('open', p) : null, () => real.openSync(p, flags, ...a)); if (flags === 'wx' && level(p) >= 0) fds.set(fd, level(p)); return fd; }; // mutagate.mjs#create:"fs.openSync(p, 'wx', 0o600)"
+  fs.readFileSync = (p, ...a) => stop(lockOp('owner', p), () => real.readFileSync(p, ...a)); // owner (mutagate.mjs#owner:"JSON.parse(read(p))"): one open
+  fs.existsSync = p => stop(p === stateFile ? 'read' : null, () => real.existsSync(p)); // state (mutagate.mjs#updateState:"state(c)"): exists, then the read with no stop
+  fs.statSync = (p, ...a) => stop(lockOp('stat', p), () => real.statSync(p, ...a)); // mutagate.mjs#lock:"fs.statSync(p, { throwIfNoEntry: false })", and in abandoned mutagate.mjs#abandoned:"fs.statSync(p, { throwIfNoEntry: false })"
+  fs.rmSync = (p, ...a) => stop(lockOp('rm', p) ?? mineOp('sweep', p), () => real.rmSync(p, ...a)); // mutagate.mjs#lock:"fs.rmSync(p, { force: true })", mutagate.mjs#breakLock:"fs.rmSync(b, { force: true })"; sweep: the private file of a dead holder (mutagate.mjs#lock:"fs.rmSync(`${p}.${n.token}`")
+  fs.unlinkSync = p => stop(lockOp('unlink', p) ?? mineOp('unmine', p), () => real.unlinkSync(p)); // mutagate.mjs#lock:"fs.unlinkSync(p)", mutagate.mjs#breakLock:"fs.unlinkSync(b)"; unmine: its own private file (mutagate.mjs#lock:"fs.unlinkSync(mine)")
   fs.renameSync = (a, b) => stop(b === stateFile ? 'put' : null, () => real.renameSync(a, b)); // atomic 37
-  Atomics.wait = () => 'timed-out'; // pause 131: a release that finds .break taken tries again at once
-  // ALIVE: also stop before process.kill(pid, 0), the step between a read of an owner and the answer of dead (121)
+  Atomics.wait = () => 'timed-out'; // pause (mutagate.mjs#pause:"Atomics.wait(new Int32Array"): a release that finds .break taken tries again at once
+  // ALIVE: also stop before process.kill(pid, 0), the step between a read of an owner and the answer of dead (mutagate.mjs#dead:"!!o?.pid && !alive(o.pid)")
   if (process.env.ALIVE) { const signal = process.kill.bind(process); process.kill = (pid, sig) => stop(sig === 0 ? 'alive' : null, () => signal(pid, sig)); }
   const m = await import(MUTAGATE);
   try { await m.updateState({ stateFile }, s => { s.events.push(id); }); real.writeSync(1, 'done\n'); } catch (e) { real.writeSync(1, `threw ${e.message}\n`); }
@@ -75,7 +75,7 @@ function setup(t, env = {}) {
   const ends = async (p, how = 'done') => { p.at ??= await p.next(); assert.equal(p.at, how, `process ${p.id}`); await p.exited; };
   const kill = async p => { p.child.kill('SIGKILL'); await p.exited; };
   const mtime = ago => (...levels) => { for (const k of levels) { const f = lock + '.break'.repeat(k), d = new Date(Date.now() - ago); if (fs.existsSync(f)) fs.utimesSync(f, d, d); } };
-  // age: over 60 s of wall clock pass for these lock files with no touch (mutagate.mjs:122). beat: the heartbeat of a holder that runs again (154).
+  // age: over 60 s of wall clock pass for these lock files with no touch (mutagate.mjs#abandoned). beat: the heartbeat of a holder that runs again (mutagate.mjs#lock:"const beat = setInterval").
   const age = mtime(61000), beat = mtime(0);
   const events = () => JSON.parse(fs.readFileSync(stateFile, 'utf8')).events;
   return { A: start('A'), B: start('B'), C: start('C'), start, step, ends, kill, age, beat, events };
@@ -85,7 +85,7 @@ const UPDATE = ['read', 'put', 'link 1', 'owner 0', 'unlink 0', 'unlink 1', 'unm
 // After the stat that judged the lock abandoned: take .break, read and stat again, remove the lock (DEAD: and the private file of its dead holder), then back to create.
 const BREAK = ['link 1', 'owner 0', 'stat 0', 'rm 0', 'unlink 1', 'touch'], BREAK_DEAD = ['link 1', 'owner 0', 'stat 0', 'rm 0', 'sweep', 'unlink 1', 'touch'];
 const BREAK_NOLINKS = ['open 1', 'write 1', 'owner 0', 'stat 0', 'rm 0', 'unlink 1', 'touch'];
-// After its first stat of a lock: 15 more polls of 1 s each that see the mtime unchanged, so the wait for a live pid ends at the last stat (172-174).
+// After its first stat of a lock: 15 more polls of 1 s each that see the mtime unchanged, so the wait for a live pid ends at the last stat (mutagate.mjs#lock:"seen.sum += Math.min(now - seen.at, 1000)").
 const WATCH = (create = 'link 0') => Array.from({ length: 15 }, () => ['touch', create, 'owner 0', 'stat 0 +1s']).flat();
 
 test('holds (P1, P2, kill): a waiter that saw the lock of a killed holder does not remove the lock of the next holder', async t => {
@@ -173,7 +173,7 @@ test('holds (P1, P2, kill, four processes): a breaker removes a .break only when
   await step(C, 'alive', 'link 2', 'owner 1');                     // C: A is dead. Under .break.break it reads .break again: the token of B, so no rm, whatever happens to B
   await step(B, 'owner 0', 'stat 0', 'alive', 'rm 0', 'alive', 'sweep', 'unlink 1', 'touch', 'link 0'); await kill(B); // B removes its .break, takes the lock and is killed
   await step(D, 'owner 0', 'stat 0', 'alive', 'alive', 'link 1');  // D sees the lock of the dead B and takes .break
-  await step(C, 'unlink 2', 'link 1', 'owner 1', 'alive');         // before the token compare (140), C took the dead B for the owner of this .break and removed it
+  await step(C, 'unlink 2', 'link 1', 'owner 1', 'alive');         // before the token compare (mutagate.mjs#breakLock:"n.token === o.token"), C took the dead B for the owner of this .break and removed it
   await step(D, 'owner 0', 'stat 0', 'alive', 'rm 0', 'alive', 'sweep', 'unlink 1', 'touch', 'link 0', ...UPDATE); await ends(D);
   await step(C, 'touch', 'link 0', ...UPDATE); await ends(C);
   assert.deepEqual(events(), ['A', 'D', 'C']);

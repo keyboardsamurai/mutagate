@@ -62,11 +62,19 @@ _Avoid_: zero mutants, empty run, nothing to mutate
 The classification of one target: pending, retry (an error result with a second attempt left) or the final result status, with its obligation (block, warn or none) and its exit code. The gate, `run --sync`, `status`, the worker and the async hook take it from one function.
 _Avoid_: target state, decision
 
+**Target lifecycle**:
+The steps of a target from its registration to its delivered report: edit, run, publish or invalidate, target verdict and block. One section of `scripts/mutagate.mjs` owns them, and only its transitions write the session state, apart from the Copilot outbox and `stopStreak` (ADR-0031).
+_Avoid_: state machine, state store
+
 ### Runs
 
 **Runner**:
-The per-language adapter that drives a mutation engine (PIT, Stryker, mutmut, gomutants, Stryker.NET, cargo-mutants) and returns raw mutants.
+The per-language adapter that drives a mutation engine (PIT, Stryker, mutmut, gomutants, Stryker.NET, cargo-mutants) and gives a Runner outcome.
 _Avoid_: engine, backend, driver
+
+**Runner outcome**:
+What a Runner gives `runTarget`: the mutants in the words of its tool, which `classify` gives a category, a plain text, `public` and a junk rule one time before the result stores them; or, with no score, an error with a kind (unscored, budget, infra) or no kind (the agent-caused check decides).
+_Avoid_: runner result, raw result
 
 **Language profile**:
 What mutagate knows about one language: the file extensions it owns, its default test globs, its Runner, its file rules and its Target resolution rules. A profile can be opt-in (Rust): the default of `languages` leaves it out, so a project names it. A profile can have the hook `inline`, which finds inline tests in the file text. A file whose extension no profile owns has no language: hooks ignore it, and `run` refuses it with a usage error.
