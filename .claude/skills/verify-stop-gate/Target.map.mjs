@@ -1,4 +1,4 @@
-// Chart labels for Target: one or two Targets in a Claude Code or Copilot session, as the repo owner reads it.
+// Chart labels for Target: one or two Targets in a Claude Code, adapted or Copilot session, as the repo owner reads it.
 export const readerActions = ["WriteTest", "ShellWriteTest", "EditTarget", "OtherWrite", "OutsideEdit", "StartStop", "DrainChecks"];
 
 // TLC represents a function on 1..n as a sequence. Some trace readers use keyed objects.
@@ -60,6 +60,7 @@ export function step(action, before, after) {
       if (before.base.at === "none" && after.base.at === "stop") return "Stop records the missing Session base and skips discovery";
       if (!before.target.registered && after.target.registered) return "Stop registers the changed shell test with a found mark";
       return after.stop === "allowed" ? "Stop finds no Target and allows silently" : "the agent tries to stop";
+		case "WakeClaims": return after.target.allBlocks > before.target.allBlocks ? "the async report claims a gate block" : "the async report stays context at the block cap";
 		case "HandlerQueues": return "the handler checks its run under the session lock before updating the outbox";
     case "DrainChecks": return "the root tool hook takes the outbox snapshot and fingerprints its Targets";
     case "DrainSends": return "the root tool hook checks the current Result under the state lock";

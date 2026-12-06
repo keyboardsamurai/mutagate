@@ -14,11 +14,11 @@ import { report as anchorReport } from './anchors.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = 'db984f1', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/copilot.cjs', 'scripts/base.cjs'];
+const SYNC = '7dd9cd0', COVERED = ['scripts/mutagate.mjs', 'scripts/harness.cjs', 'scripts/inputs.cjs', 'scripts/copilot.cjs', 'scripts/base.cjs'];
 const BOUNDS = process.env.BOUNDS || 'MaxEdits = 5 MaxStops = 5 MaxRounds = 2'; // MaxRounds 2 is DEFAULTS.maxRounds; BOUNDS='...' for another run
 const pairBounds = process.env.TWO_BOUNDS || 'MaxEdits = 3 MaxStops = 2 MaxRounds = 2';
-const config = (targets, bounds, { revert = false, discovery = false, lateBase = false, copilot = false } = {}) =>
-  (`NumTargets = ${targets} ${bounds} Revert = ${revert} Discovery = ${discovery} LateBase = ${lateBase} Copilot = ${copilot} ` +
+const config = (targets, bounds, { revert = false, discovery = false, lateBase = false, copilot = false, adapted = false } = {}) =>
+  (`NumTargets = ${targets} ${bounds} Revert = ${revert} Discovery = ${discovery} LateBase = ${lateBase} Copilot = ${copilot} Adapted = ${adapted} ` +
    `StreakCap = ${copilot ? 2 : 8} MaxCli = ${copilot ? 1 : 0}`).replace(/true|false/g, s => s.toUpperCase());
 const CONFIGS = {
   revert: config(1, BOUNDS, { discovery: true, revert: true }),
@@ -26,6 +26,7 @@ const CONFIGS = {
   lateBase: config(1, BOUNDS, { discovery: true, revert: true, lateBase: true }),
   two: config(2, pairBounds),
   copilot: config(1, process.env.COPILOT_BOUNDS || 'MaxEdits = 2 MaxStops = 3 MaxRounds = 2', { copilot: true }),
+  adapted: config(1, 'MaxEdits = 3 MaxStops = 3 MaxRounds = 2', { adapted: true }),
   combined: config(2, pairBounds, { discovery: true }),
 };
 const configs = process.env.ONLY?.split(',') ?? Object.keys(CONFIGS).filter(k => k !== 'combined' || process.argv.includes('--combined'));
@@ -45,7 +46,7 @@ const MUTANTS = [
   ['claimBlock ignores the pending flag (mutagate.mjs#claimBlock:"once ? t[once]")',
     '/\\ o = "pending" => ~t.pendingBlocked', '/\\ TRUE', [['noRevert', 'BlocksAreBounded', 'broken']]],
   ['F2 back: claimBlock counts the one-time blocks in t.blocks (mutagate.mjs#claimBlock:"t.blocks++")',
-    '!.blocks = @ + (IF o = "below" THEN 1 ELSE 0)', '!.blocks = @ + 1', [['noRevert', 'BelowBlocksBeforeStop', 'broken']]],
+    'THEN [t EXCEPT !.blocks = @ + (IF o = "below" THEN 1 ELSE 0)', 'THEN [t EXCEPT !.blocks = @ + 1', [['noRevert', 'BelowBlocksBeforeStop', 'broken']]],
   ['F1 back: runTarget ignores the stat keys and compares only the bytes (mutagate.mjs#publish:"now === fp && unwritten" drops unwritten)',
     'content[i] = run[i].fp /\\ edits[i] = run[i].stamp', 'content[i] = run[i].fp',
     [['revert', 'SilentStopMeansPassOnTheseFiles', 'broken'], ['revert', 'UsableResultIsOfTheseFiles', 'broken']]],
@@ -61,7 +62,7 @@ const MUTANTS = [
     [['copilot', 'SilentStopMeansPassOnTheseFiles', 'broken']]],
   ['omit schedulePending', '!.worker = @ \\/ pending', '!.worker = @',
     [['copilot', 'GoalNeverRunsWorker', 'holds']]],
-  ['warn on the first newly low score at the final check', 'claim == Claims(t, o)', 'claim == ~(acc = "recheck" /\\ o = "below") /\\ Claims(t, o)',
+  ['warn on the first newly low score at the final check', 'claim == Claims(t, o) /\\ ~limited', 'claim == ~(acc = "recheck" /\\ o = "below") /\\ Claims(t, o) /\\ ~limited',
     [['two', 'BelowBlocksBeforeStop', 'broken']]],
   ['drain ignores the current generation', 'target[1].fingerprint = cp.fp /\\ target[1].resultGeneration = target[1].generation',
     'target[1].fingerprint = cp.fp', [['copilot', 'DrainSendsNoReplacedReport', 'broken']]],
@@ -83,10 +84,14 @@ const MUTANTS = [
     [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
   ['an unrelated hooked write retains the mark (mutagate.mjs#recordWrite:"delete t.found")',
     "target' = ClearMarks\n", "target' = target\n", [['noRevert', 'WorkerOnlyWithMark', 'broken']]],
+  ['adapted wake ignores the shared cap', 'claim == Claims(t, o)\n     IN target', 'claim == TRUE\n     IN target',
+    [['adapted', 'BlocksAreBounded', 'broken']]],
+  ['adapted wake spends no round', '!.wake = "none", !.blocks = @ + (IF o = "below" THEN 1 ELSE 0)', '!.wake = "none", !.blocks = @',
+    [['adapted', 'BlocksAreBounded', 'broken']]],
 ];
 
 // The code anchors of the model, its map, the replays and this skill (anchors.mjs); fewer than FLOOR, the count at the last sync, fail.
-const FLOOR = 233;
+const FLOOR = 237;
 const citations = ['Target.tla', 'Target.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f)));
 const broken = anchorReport(REPO, [...citations, 'test/stop-races.mjs'], FLOOR);
 if (process.argv.includes('--anchors')) process.exit(broken ? 1 : 0);
@@ -138,7 +143,7 @@ for (const config of configs) {
     ...(late ? [check(base, [safety[0]], 'broken', 'L1 ')] : []),
     check(base, [...(late ? safety.slice(1) : safety), ...(late ? ['SilentStopMeansPassOrBaseLimit'] : []),
       ...(!native && config !== 'two' ? ['WorkerOnlyWithMark'] : []), ...(native ? ['StreakBounded', 'DrainSendsNoReplacedReport'] : [])], 'holds'),
-    ...[...goals, ...(native ? ['GoalNeverLimited', 'GoalNeverDrains', 'GoalNeverRunsWorker'] : [])].map(inv => check(base, [inv], 'broken')),
+    ...[...goals, ...(config === 'adapted' ? ['GoalNeverClaimsWake'] : []), ...(native ? ['GoalNeverLimited', 'GoalNeverDrains', 'GoalNeverRunsWorker'] : [])].map(inv => check(base, [inv], 'broken')),
   ]);
   console.log(rows.flat().join('\n'));
   if (process.argv.includes('--mutants')) for (const [i, [what, from, to, expects]] of MUTANTS.entries()) {

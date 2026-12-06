@@ -18,4 +18,5 @@ export const mutants = [
   {id:'M11',name:'base-timeout',why:'Stop recorded a Session base after the timeout marker',edits:[['if (exists(baseOff(c))) return null;','']]},
   {id:'M12',names:registrationRows.filter(rootRecovers).map(row=>row.name),why:recoveryAssertion,
     edits:[['more = await discover(c)','more = []']]},
+  {id:'M13',names:['pi-test-edit-weak','opencode-test-edit-weak'],file:'harness.cjs',why:'showed more blocks than claimed',edits:[['await claimBlock(c, key, v.once)','true']]},
 ];

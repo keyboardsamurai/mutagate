@@ -1,13 +1,13 @@
 ------------------------------- MODULE Target -------------------------------
-\* Registered Targets of one Claude Code or Copilot session in mutagate, mode gate, default maxRounds.
+\* Registered Targets of one Claude Code, adapted or Copilot session in mutagate, mode gate, default maxRounds.
 \* Code: scripts/mutagate.mjs and scripts/harness.cjs. The comments cite the code by anchors (SKILL.md).
 \* Each action is one step that the code does without a gap that matters here; SKILL.md lists the merged gaps.
 EXTENDS Integers, FiniteSets
 
-CONSTANTS NumTargets, Copilot, StreakCap, MaxCli, MaxEdits, MaxStops, MaxRounds, Discovery, LateBase,
+CONSTANTS NumTargets, Adapted, Copilot, StreakCap, MaxCli, MaxEdits, MaxStops, MaxRounds, Discovery, LateBase,
           Revert  \* TRUE: an edit can restore bytes that an earlier fingerprint saw. FALSE: each edit makes new bytes.
 
-ASSUME NumTargets \in {1, 2} /\ (Copilot => NumTargets = 1)
+ASSUME NumTargets \in {1, 2} /\ (Copilot => NumTargets = 1) /\ ~(Adapted /\ Copilot)
 
 VARIABLES
   content,  \* the bytes of the target's input files now, as one value; fingerprint() hashes them (mutagate.mjs#fingerprint, mutagate.mjs#stamp)
@@ -40,7 +40,7 @@ IdleGate == [phase |-> "idle", retry |-> 0, had |-> FALSE, worked |-> FALSE]
 Init ==
   /\ content = [i \in Targets |-> 0]
   /\ target = [i \in Targets |-> [registered |-> FALSE, found |-> FALSE, generation |-> 0, resultGeneration |-> 0, fingerprint |-> None,
-               blocks |-> 0, pendingBlocked |-> FALSE, errorBlocked |-> FALSE, belowBlocks |-> 0, allBlocks |-> 0]]
+               wake |-> "none", blocks |-> 0, pendingBlocked |-> FALSE, errorBlocked |-> FALSE, belowBlocks |-> 0, allBlocks |-> 0]]
   /\ result = [i \in Targets |-> NoResult]
   /\ lock = [i \in Targets |-> "free"]
   /\ run = [i \in Targets |-> NoRun]
@@ -222,12 +222,23 @@ HandlerSkips(i) ==
   /\ UNCHANGED <<content, target, result, lock, run, gate, stop, judged, edits, stops>>
   /\ UNCHANGED <<cur, acc, cp, test, base, worker>>
 
+\* verdict's obligation that can block, and its one-time flag (mutagate.mjs#verdict:"pendingBlocked")
+Obligation(k, r) == IF k = "pending" THEN "pending"
+                    ELSE IF k \in {"error", "retry"} /\ r.agentCaused THEN "error"
+                    ELSE IF k = "below" THEN "below" ELSE "none"
+\* claimBlock, mutagate.mjs#claimBlock:"once ? t[once] : t.blocks >= c.config.maxRounds": a one-time block only checks its flag; only a below block checks the rounds.
+Claims(t, o) == /\ o # "none"
+                /\ o = "below" => t.blocks < MaxRounds
+                /\ o = "pending" => ~t.pendingBlocked
+                /\ o = "error" => ~t.errorBlocked
+
 HandlerPublishes(i, o) ==
   /\ run[i].by \in {"handler", "worker", "cli", "foundWorker"}
   /\ run[i].phase = "measured"
   /\ Publishable(i)  \* mutagate.mjs#publish:"now === fp && unwritten"
   /\ result' = At(result, i, NewResult(i, o))
-  /\ target' = At(target, i, Published(i))
+  /\ target' = At(target, i, IF Adapted /\ run[i].by = "handler"
+       THEN [Published(i) EXCEPT !.wake = Obligation(NewResult(i, o).status, NewResult(i, o))] ELSE Published(i))
   /\ lock' = At(lock, i, "free")
   /\ run' = At(run, i, NoRun)
   /\ UNCHANGED <<content, queued, gate, stop, judged, edits, stops, test, base, worker>>
@@ -243,6 +254,20 @@ HandlerGivesUp(i) ==
   /\ UNCHANGED <<cur, acc, cp, test, base, worker>>
 
 ----------------------------------------------------------------------------
+\* An adapted report claims the same round or error flag as Stop (harness.cjs#adapted:"await claimBlock",
+\* mutagate.mjs#handleHook:"await pf.wake"). Mode, parent ownership and duplicate delivery are real-code tests.
+WakeClaims(i) ==
+  /\ Adapted /\ target[i].wake # "none"
+  /\ LET t == target[i]
+         o == t.wake
+         claim == Claims(t, o)
+     IN target' = At(target, i, IF claim
+          THEN [t EXCEPT !.wake = "none", !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),
+                         !.errorBlocked = @ \/ o = "error",
+                         !.belowBlocks = @ + (IF o = "below" THEN 1 ELSE 0), !.allBlocks = @ + 1]
+          ELSE [t EXCEPT !.wake = "none"])
+  /\ UNCHANGED <<content, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc, cp, test, base, worker>>
+
 \* A scheduled --found worker tests the mark after the quiet delay (mutagate.mjs#main:"args.found").
 WorkerStarts(i) ==
   /\ worker[i] /\ Kind(i) = "pending"
@@ -260,15 +285,6 @@ WorkerQuits(i) ==
 ----------------------------------------------------------------------------
 \* The gate
 
-\* verdict's obligation that can block, and its one-time flag (mutagate.mjs#verdict:"pendingBlocked")
-Obligation(k, r) == IF k = "pending" THEN "pending"
-                    ELSE IF k \in {"error", "retry"} /\ r.agentCaused THEN "error"
-                    ELSE IF k = "below" THEN "below" ELSE "none"
-\* claimBlock, mutagate.mjs#claimBlock:"once ? t[once] : t.blocks >= c.config.maxRounds": a one-time block only checks its flag; only a below block checks the rounds.
-Claims(t, o) == /\ o # "none"
-                /\ o = "below" => t.blocks < MaxRounds
-                /\ o = "pending" => ~t.pendingBlocked
-                /\ o = "error" => ~t.errorBlocked
 \* The gate answers on target record t, result r and verdict kind k (mutagate.mjs#gate:"claimBlock(c, key, v.once").
 \* A pass has obligation none: no block and no warning, so the Stop hook writes nothing (harness.cjs#stop).
 Decide(i, t, r, k) ==
@@ -497,7 +513,7 @@ Next ==
   \/ OtherWrite
   \/ StartStop
   \/ \E i \in Targets :
-       \/ WorkerStarts(i) \/ WorkerQuits(i)
+       \/ WorkerStarts(i) \/ WorkerQuits(i) \/ WakeClaims(i)
        \/ RunnerMeasures(i) \/ RunStartsOver(i) \/ HandlerStarts(i) \/ HandlerSkips(i) \/ HandlerGivesUp(i)
        \/ \E o \in Outcomes : BackgroundPublish(i, o)
   \/ GateWaits(cur) \/ GateWaitEnds(cur) \/ GateSeesResult(cur) \/ GateStartsRun(cur) \/ GateOutOfTime(cur)
@@ -532,4 +548,5 @@ GoalNeverStopsClean == ~(stop = "allowed" /\ SilentStopMeansPassOnTheseFiles
 GoalNeverLimited == ~(stop = "warned" /\ judged[1].limited /\ judged[1].kind = "below")
 GoalNeverDrains == ~cp.sent
 GoalNeverRunsWorker == lock[1] # "worker"
+GoalNeverClaimsWake == ~(\E i \in Targets : target[i].belowBlocks > 0 /\ stops = 0)
 =============================================================================

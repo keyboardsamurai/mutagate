@@ -11,11 +11,11 @@ const src = 'package acme; public class Foo { public int price(int n) { return n
 const suite = strong => 'package acme; public class FooTest {' + (strong ? 'void check() { assert true; }' : '') + '}';
 export const javaSurvivor = {file:'Foo.java',class:'acme.Foo',line:1,method:'price',mutator:'CONDITIONALS_BOUNDARY',description:'changed boundary',status:'SURVIVED'};
 const calls = ['sync', 'twin', 'Stop', 'Stop', 'Stop'];
-export const scenarios = ['claude-new-weak','claude-test-edit-weak','claude-target-edit-weak','claude-new-strong','copilot-new-weak','copilot-redelivery','copilot-inline-weak'];
+export const scenarios = ['claude-new-weak','claude-test-edit-weak','claude-target-edit-weak','claude-new-strong','copilot-new-weak','copilot-redelivery','copilot-inline-weak','pi-test-edit-weak','opencode-test-edit-weak'];
 export const orders = name => name.startsWith('copilot') ? [calls] : [calls, ['twin','sync',...calls.slice(2)]];
-export async function withWriteRepo(m, tmp, {native, inline, strong, git = native, commit = inline, realWait}, exercise) {
+export async function withWriteRepo(m, tmp, {native, inline, strong, git = native, commit = inline, realWait, agent}, exercise) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(tmp,'row-'))), repo = path.join(dir,'repo');
-  const harness = native ? 'copilot' : 'claude', env = {...scrubEnv(), CLAUDE_PLUGIN_DATA:path.join(dir,'cache')};
+  const harness = native ? 'copilot' : agent || 'claude', env = {...scrubEnv(), CLAUDE_PLUGIN_DATA:path.join(dir,'cache')};
   const recorded = f => recordedPayload(path.join(import.meta.dirname,'../../../test/payloads/copilot/cli-native',f),repo);
   const put = (f,s) => {const p = path.join(repo,f); fs.mkdirSync(path.dirname(p),{recursive:true}); fs.writeFileSync(p,s);};
   const oldTimeout = globalThis.setTimeout, oldRoot = process.env.CLAUDE_PLUGIN_DATA;
@@ -81,9 +81,9 @@ export async function withWriteRepo(m, tmp, {native, inline, strong, git = nativ
 }
 
 export async function drive(m, tmp, name, order, fault) {
-  const native = name.startsWith('copilot'), inline = name === 'copilot-inline-weak';
+  const agent = name.startsWith('pi-') ? 'pi' : name.startsWith('opencode-') ? 'opencode' : undefined, native = name.startsWith('copilot'), inline = name === 'copilot-inline-weak';
   const strong = name.endsWith('strong'), prior = name.includes('edit') || name.endsWith('redelivery');
-  return withWriteRepo(m,tmp,{native,inline,strong:strong || prior && !native,realWait:fault?.kind === 'contention'},async f => {
+  return withWriteRepo(m,tmp,{native,inline,agent,strong:strong || prior && !native,realWait:fault?.kind === 'contention'},async f => {
     const {c,handler,harness,put,post,invoke,payload,target} = f, file = name.includes('target-edit') ? source : f.file;
     if (inline) f.addInline();
     if (prior) {
@@ -115,7 +115,7 @@ export async function drive(m, tmp, name, order, fault) {
       // The edit made the seed report stale: the uncut native write must drop it before the twin can queue a new one.
       if (name === 'copilot-redelivery' && call === 'sync' && !cut && m.state(c).outbox?.length) failures.push('native write kept the stale outbox entry');
 
-      if (call !== 'Stop') continue;
+      if (call !== 'Stop') { shown += Number(result.answer.wake === true); continue; }
       const {answer} = result, blocked = answer.decision === 'block', reason = answer.reason || answer.systemMessage || answer.message || '';
       previousBlocked = blocked; shown += Number(blocked);
       scope = (name === 'copilot-new-weak' || inline) && fault?.i === 0 && fault.kind === 'kill' && fault.n === 0;
@@ -123,8 +123,9 @@ export async function drive(m, tmp, name, order, fault) {
       if (strong && blocked && /score/.test(reason)) failures.push('strong test blocked: '+reason);
       const t = Object.values(m.state(c).targets).find(t => t.file === (inline ? file : source));
       const claimed = (t?.blocks || 0) + Number(!!t?.pendingBlocked) + Number(!!t?.errorBlocked);
+      if (agent && claimed < shown) failures.push('showed more blocks than claimed');
       if (claimed > shown) {
-        if (fault?.kind === 'kill' && order[fault.i] === 'Stop' && trace[fault.i]?.commits.includes('claimBlock') && claimed === shown+1) knownGap=true;
+        if (fault?.kind === 'kill' && (order[fault.i] === 'Stop' || agent && order[fault.i] === 'twin') && trace[fault.i]?.commits.includes('claimBlock') && claimed === shown+1) knownGap=true;
         else failures.push(`claimed ${claimed}, showed ${shown}`);
       }
     }

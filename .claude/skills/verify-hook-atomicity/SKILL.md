@@ -37,17 +37,17 @@ PIT and cargo-mutants have runner stand-ins. The Java mutation survives a missin
 
 | Run | Observed on macOS, Node 22 |
 | --- | --- |
-| Default, exhaustive sweep | 565 cuts across 22 scenario/order pairs. 431 pass, 120 reproduce known gaps and two cut the native call before it starts. Eleven show the late-base limit L1 and one the durable timeout marker. |
+| Default, exhaustive sweep | 761 cuts across 26 scenario/order pairs. 607 pass, 140 reproduce known gaps and two cut the native call before it starts. Eleven show the late-base limit L1 and one the durable timeout marker. |
 | Default, named write cuts | 22 rows. Ten hold (eight root recoveries and two Claude twin recoveries), nine reproduce known gaps and three show the scope of intermediate completion hooks. One additional real lock timeout reproduces the gap without an early base. |
-| Mutants | All ten fail on their named rows with the expected assertion text. M12 fails on all eleven rows that require root recovery. |
-| Anchors | All 26 resolve. |
+| Mutants | All eleven fail on their named rows with the expected assertion text. M12 fails on all eleven rows that require root recovery. |
+| Anchors | All 27 resolve. |
 
-Allow about three minutes for the full check and a few seconds for the mutants.
+Allow several minutes for the full check and a few seconds for the mutants.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `db984f1`
+## Coverage at sync commit `7dd9cd0`
 
 | Scenario | What it checks |
 | --- | --- |
@@ -55,6 +55,7 @@ The checker removes its temporary repositories, caches and patched engine copies
 | claude-test-edit-weak | A strong test becomes weak. The Stop after a cut in mutagate.mjs#publish must report the weak Result. |
 | claude-target-edit-weak | An edit to the registered Target makes the old pass stale. |
 | claude-new-strong | The uncut control passes. No cut produces a below-threshold block. |
+| pi-test-edit-weak, opencode-test-edit-weak | A weak edit after a passing Result exercises `deliverReport` then the shared wake claim, in both hook orders. Wake and Stop answers count against the same Target rounds. |
 | copilot-new-weak | A native write can lose Registration before mutagate.mjs#handleHook spawns the handler. |
 | copilot-inline-weak | The first native write adds a weak Rust inline test. Each write through the first Registration has its own cut. |
 | copilot-redelivery | The test edit makes the prior report stale. The uncut native write must remove it from the outbox through copilot.cjs#drain. The gate still judges the Target. |
@@ -85,7 +86,7 @@ M4 moves mutagate.mjs#reached ahead of mutagate.mjs#gate:"if (blocked) out.block
 
 ## Mutants
 
-Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cut. M6 through M11 must fail on an uncut run. M12 must fail at the first root Stop after each named write cut. A passing row or a different assertion fails the check. M1 and M3 are retired. Their witnesses are in Known gaps.
+Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cut. M6 through M11 must fail on an uncut run. M12 must fail at the first root Stop after each named write cut. A passing row or a different assertion fails the check. M13 bypasses the adapted claim and must fail with `showed more blocks than claimed`. M1 and M3 are retired. Their witnesses are in Known gaps.
 
 | Mutant | Change in the copy | Required row and cut | Required assertion text |
 | --- | --- | --- | --- |
@@ -99,6 +100,7 @@ Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cu
 | M10 | Keep the old mark on ordinary Registration. | `copilot-register` | `found mark was not cleared` |
 | M11 | Ignore the session’s `.off` marker. | `base-timeout` | `Stop recorded a Session base after the timeout marker` |
 | M12 | Skip discovery in the root gate. | The eight early-base cut rows and the three intermediate-hook rows at the subsequent root Stop. | `root Stop did not register the lost Target` |
+| M13 | Skip the shared block claim for an adapted wake. | `pi-test-edit-weak`, `opencode-test-edit-weak`, uncut. | `showed more blocks than claimed` |
 
 ## Known gaps
 
@@ -120,6 +122,6 @@ The checker counts that cut separately for a new weak test. Git is required for 
 The check covers sequential calls, a single Target, file writes and renames in a writable cache.
 The discovery rows run one scheduled worker synchronously in a child process, including one hooked write during its run. Multi-file writes, torn files, arbitrary overlapping processes, cross-process lock recovery and repeated cuts other than the early marker setup are outside the matrix.
 See verify-stop-gate and verify-cache-lock for interleavings. Settle waits are shortened. The real Copilot watchdog timer is outside this check.
-Codex, Pi and OpenCode share the write branch. Their envelopes and the unknown harness are outside the matrix.
+Codex shares the write branch; its envelope and the unknown harness are outside the matrix. Pi and OpenCode rows count `wake: true` from harness.cjs#adapted:"await claimBlock" as a block claim. Adapter delivery and parent ownership are covered in `test/adapters/adapters.test.mjs`; the matrix checks the engine envelope. A kill after an async claim has the same known gap as a killed Stop claim.
 
 Run the anchors first when a marker changes. Review covered-file changes since SYNC and rerun the matrix and mutants before updating the baseline.
