@@ -28,14 +28,14 @@ export const Mutagate = async ({ client, directory }) => {
   // noReply: true only stores the message; false also starts a reply when idle, or joins the running loop, which reads the message at its next step (#71).
   const prompt = async (sessionID, text, noReply, s) => { const body = { noReply, ...await model(sessionID), parts: [{ type: 'text', text }] };
     if (s) { s.blocked = true; s.again = false; } return client.session.prompt({ path: { id: sessionID }, body }); };
-  const stopping = new Map(); // one gate per session; a block drops earlier requests at send, a later Stop belongs to its reply turn
+  const stopping = new Map(); // one gate per session; a block drops earlier requests at send; a Stop after the send is of the reply turn and runs at once, not when the block prompt ends
   const stop = async (session, wake = false, delivery) => {
-    const active = stopping.get(session); if (active) { active.again ||= !active.blocked || !wake; active.wake &&= wake; return active.done; } if (wake && busy.has(session)) return;
+    const active = stopping.get(session); if (active && (wake || !active.blocked)) { active.again ||= !active.blocked; active.wake &&= wake; return active.done; } if (wake && busy.has(session)) return;
     const s = { again: false, wake: true, blocked: false }; stopping.set(session, s);
     return s.done = (async () => {
       try { if (wake) await delivery; if (wake && (!(await root(session)) || busy.has(session))) return;
         const r = await call('Stop', session); if (r.decision === 'block') await prompt(session, r.reason, false, s); else if (r.systemMessage) await prompt(session, r.systemMessage, true);
-      } finally { stopping.delete(session); if (s.again) await stop(session, s.wake); }
+      } finally { if (stopping.get(session) === s) stopping.delete(session); if (s.again) await stop(session, s.wake); }
     })();
   };
   return {

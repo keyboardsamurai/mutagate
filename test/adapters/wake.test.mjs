@@ -127,6 +127,13 @@ test('Pi #79 a report in prompt setup after a block cannot spend a second round 
   await f.start();await f.status('s','idle');await f.stop();
   assert.equal(f.stops().length,2);assert.equal(f.blocks(),2);assert.equal(f.blocks('s','Bar'),1);assert.equal(f.turns().length,2);
 });
+test('OpenCode #79 the Stop of the reply turn runs at once, also when the block prompt never ends',async t=>{
+  const f=await fixture(t,'opencode'),held=latch();f.cleanup.push(held.release);await seed(f,'SURVIVED');let n=0;
+  f.onPrompt=async p=>{if(!p.body.noReply&&++n===1)await held.promise;};
+  const first=f.stop();await until(()=>n===1);await f.start();
+  await Promise.race([f.stop(),sleep(5000).then(()=>{throw Error('the Stop waited for the block prompt');})]);
+  assert.equal(f.stops().length,2);assert.equal(f.blocks(),2);held.release();await first;await f.drain();
+});
 test('Pi #79 the Stop of a turn that started during a wake gate reaches the gate',async t=>{
   const f=await fixture(t,'pi'),held=latch();f.cleanup.push(held.release);
   f.after=async e=>{if(e.event==='Stop'&&f.stops().length===1)await held.promise;};
