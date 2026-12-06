@@ -161,6 +161,8 @@ Outside Git, or with more than 1,000 changed test files at session start, mutaga
 
 Some survivors are **equivalent mutants**: the change makes no difference any test could see, so no test can kill them. Waive those ([Waivers](#waivers)). For Kotlin, a filter drops mutants in code the compiler generated ([Kotlin](#kotlin)).
 
+When a below-threshold Result is followed by a pass or “no mutants to test” with fewer total mutants, the gate blocks once for that target in the session. This applies to every runner and to both exclusions and code deletion. The report names both counts: after a code deletion, stop again; for an exclusion, have a person record the reason with `mutagate waive`. Until that Stop, `check` and `run --sync` exit 1 and `status` shows the reason as unscored. The block uses no round; the next Stop applies the Result normally. An opt-out before the first Result, waivers, and more kills with an equal or higher total do not trigger it. `mode: advise` warns instead.
+
 ## Eval results
 
 The eval suite runs Claude Code, Codex, OpenCode and Pi on one task repo per language, with the harness and model versions pinned.
@@ -361,7 +363,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 - Time grows with the mutant count: each job builds the dependencies once (a cold build), then needs about 1 to 2 s per mutant. mutagate passes `--jobs min(4, CPUs/4)`. At one job, about 175 mutants fill 300 s; `doctor` prints the estimate for your host. Raise `runBudgetSec` for larger files.
 - cargo-mutants copies the workspace and builds the copy. mutagate never passes `--in-place`, keeps the copy and the output in its cache, and does not touch `target/`. At the run deadline it stops cargo-mutants with SIGTERM 5 s early, so no cargo or test process is left.
 - Failing tests in the unmutated tree block once and name the failing test. A build failure blocks once only when a compiler error (`--> path:line:col` of the error or of its `note:` or `help:`) is in a file of the session or a test file, by its exact path. A failing `build.rs` or dependency fails open.
-- Limits: an opt-out that the agent writes (`exclude_globs`, `#[mutants::skip]`) clears a block ([#73](https://github.com/keyboardsamurai/mutagate/issues/73)), and a test of a file whose code comes from `pub use`, `include!` or a macro passes with no mutant.
+- Limits: a test of a file whose code comes from `pub use`, `include!` or a macro passes with no mutant.
 - Not supported: nextest, `--test-workspace`, and cargo features other than what `.cargo/mutants.toml` sets. An edit to a path dependency of a workspace member does not make a result stale, and a `build.target-dir` in `.cargo/config.toml` stays in effect, so all jobs build in it.
 
 **Property-based tests** (Hypothesis, jqwik, fast-check, rapid, FsCheck) work as they are. Pin the seed and cap the number of examples in the test: results are cached per fingerprint, a mutant that times out counts as killed, and the run budget must cover every example for every mutant. Name the file after the module (`test_<module>_props.py`, `FooPropertyTest`) or pass `--target`. `status --json` shows `timed_out`.

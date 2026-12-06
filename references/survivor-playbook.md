@@ -2,6 +2,8 @@
 
 Kill survivors with tests. Do not weaken or delete production code to kill survivors; report equivalent or dead-code mutants instead. Code is dead only when it provably cannot run: types or every caller you can see rule out each path into it. Otherwise write a test that reaches it; `e.message ?: fallback` is reachable because `message` is nullable. Tell the user about any production change made only to satisfy the gate.
 
+A pass with fewer mutants after a below-threshold Result gets one gate block, also for “no mutants to test”. Do not add a tool exclusion to clear Survivors. Have a person record a justified exclusion with `mutagate waive`; after an intended code deletion, explain it and stop again.
+
 - **Boundary:** exercise the exact comparison boundary and values on either side. For `age >= 18`, assert outcomes at 17, 18, and 19.
 - **Conditional:** reach both branches and assert their observable differences.
 - **Return:** assert the exact value or collection contents. Calling the function without inspecting its result does not catch a replacement return.
