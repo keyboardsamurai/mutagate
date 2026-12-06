@@ -46,7 +46,10 @@ test('doctor --json keeps its shape plus version; progress goes to stderr',t=>{
  const d=JSON.parse(r.stdout);assert.equal(r.status,3);assert.deepEqual(Object.keys(d).sort(),['checks','versions','version'].sort());assert.equal(d.version,m.VERSION);assert.equal(d.versions.schema,1);
  assert.match(r.stderr,/^checking runner detected…$/m);
  const text=cli('mutagate.mjs',['doctor','--repo',repo],{env:{...env,PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data')}});
- assert.equal(text.stdout.split('\n')[0],`mutagate ${m.VERSION}`);assert.doesNotMatch(text.stdout,/Tested versions/);assert.match(text.stdout,/^FAIL runner detected/m);});
+ assert.equal(text.stdout.split('\n')[0],`mutagate ${m.VERSION}`);assert.doesNotMatch(text.stdout,/Tested versions/);assert.match(text.stdout,/^FAIL runner detected/m);
+ // a missing temp dir fails the smoke check only: doctor still gives all its checks (#108)
+ const gone=path.join(repo,'no-tmp'),noTmp=cli('mutagate.mjs',['doctor','--json','--repo',repo],{env:{...env,PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data'),TMPDIR:gone,TMP:gone,TEMP:gone}});
+ assert.equal(noTmp.status,3,noTmp.stderr);assert.deepEqual(JSON.parse(noTmp.stdout).checks.map(x=>x.name),d.checks.map(x=>x.name));assert.equal(JSON.parse(noTmp.stdout).checks.find(x=>x.name==='synthetic scoped mutation smoke').pass,false);});
 for(const entry of ['mutagate.mjs','mutagate-hook.cjs'])test(`${entry} doctor copies both C# probe projects into its scratch copy (#108)`,t=>{
  const repo=tmp(t),cache=tmp(t),capture=path.join(repo,'probe.json'),e={...env,HOME:repo,USERPROFILE:repo,XDG_CONFIG_HOME:path.join(repo,'.config'),CLAUDE_PLUGIN_DATA:cache,PATH:path.dirname(process.execPath)};
  fs.writeFileSync(path.join(repo,'Marker.cs'),'class Marker {}');

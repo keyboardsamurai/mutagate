@@ -930,10 +930,10 @@ async function doctor(c) {
     ...found.map(([a, s, stamp]) => ({ name: `${a} ${s} install`, pass: true, warn: true, note: rerunNotice(c, stamp, a, s) })).filter(x => x.note),
     ...dr.copilotChecks(c, { inst, cp: copilot(), found, detected, cli: cliName(c) })); step('harness versions');
   const versions = json(path.join(ROOT, 'references/versions.json'), { note: 'Version manifest excluded from skill installation; see README.' }); checks.push(...await dr.harnessChecks(versions)); step('synthetic scoped mutation smoke');
-  const dir = path.join(fs.realpathSync(os.tmpdir()), 'mutagate-doctor-' + crypto.randomUUID()); // outside the owned cache subtrees: inputFiles must see the probe manifests
-  let smoke;
-  try {
-    mkdir(dir); // in the try: an unwritable temp dir fails the smoke, not doctor
+  let smoke, dir;
+  try { // in the try: a missing or unwritable temp dir fails the smoke, not doctor
+    dir = path.join(fs.realpathSync(os.tmpdir()), 'mutagate-doctor-' + crypto.randomUUID()); // outside the owned cache subtrees: inputFiles must see the probe manifests
+    mkdir(dir);
     const put = (f, text) => atomic(path.join(dir, f), text);
     if (d.runner === 'pitest') {
       put('src/main/java/Probe.java', 'public class Probe { public boolean eligible(int n) { return n >= 18; } }');
@@ -996,7 +996,7 @@ async function doctor(c) {
       hint: result?.error || 'Synthetic boundary test did not produce a passing score.'
     });
   } catch (e) { checks.push({ name: 'synthetic scoped mutation smoke', pass: false, hint: e.message }); } finally {
-    fs.rmSync(dir, {
+    if (dir) fs.rmSync(dir, {
       recursive: true, force: true
     });
   }
