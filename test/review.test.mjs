@@ -198,7 +198,10 @@ for (const build of ['gradle','maven']) for (const language of ['java','kotlin']
   test(`PIT ${build}/${language} discards a JAR race ${changes}`, {skip:process.platform === 'win32'}, async t => {
     await pitRace(t,{build,language,changes});
   });
-for (const changes of ['restore','class','alias','linked-directory','failed','missing-report'])
+test('PIT keeps a quiet run with a link to nothing in a class directory', {skip:process.platform === 'win32'}, async t => {
+  await pitRace(t,{build:'gradle',language:'java',changes:'dangling'});
+});
+for (const changes of ['restore','class','alias','linked-directory','failed','missing-report','dangling-target'])
   test(`PIT detects ${changes} during the tool run`, {skip:process.platform === 'win32'}, async t => {
     await pitRace(t,{build:'gradle',language:'java',changes});
   });
@@ -218,6 +221,8 @@ async function pitRace(t,{build,language,changes}) {
     const linked = path.join(c.data,'classes'); fs.mkdirSync(c.data,{recursive:true});
     fs.renameSync(path.dirname(cls),linked); fs.symlinkSync(linked,path.dirname(cls),'junction');
   }
+  const nowhere = path.join(c.data,'nowhere');
+  if (changes.startsWith('dangling')) fs.symlinkSync(nowhere,path.join(main,'acme/gone'));
   put(build === 'maven' ? 'mvnw' : 'gradlew',`#!${process.execPath}
 const fs = require('node:fs');
 fs.appendFileSync(${JSON.stringify(compiles)},'x');
@@ -229,8 +234,9 @@ console.log('MUTAGATE_CP='+${JSON.stringify(JSON.stringify(data))});`);
 const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2);
 if (args.includes('-version')) { console.error('openjdk version "21"'); process.exit(0); }
 fs.appendFileSync(${JSON.stringify(calls)},'x');
-const n = fs.readFileSync(${JSON.stringify(calls)},'utf8').length, change = n === 1 || ${changes === 'twice'};
-if (change) {
+const n = fs.readFileSync(${JSON.stringify(calls)},'utf8').length, change = ${changes !== 'dangling'} && (n === 1 || ${changes === 'twice'});
+if (change && ${changes === 'dangling-target'}) fs.writeFileSync(${JSON.stringify(nowhere)},'raced');
+else if (change) {
  const file = ${JSON.stringify(['class','linked-directory'].includes(changes) ? cls : jar)}, old = fs.readFileSync(file), stat = fs.statSync(file);
  fs.writeFileSync(file,'raced');
  if (${changes === 'restore'}) { fs.writeFileSync(file,old); fs.utimesSync(file,stat.atime,stat.mtime); }
@@ -247,8 +253,9 @@ fs.writeFileSync(path.join(dir,'mutations.xml'),'<mutations><mutation status="'+
   const registration = await m.register(c,test), key = m.targetKey(registration.targets[0]);
   const r = await m.runTarget(c,key);
   assert.ok(fs.existsSync(calls),r.error);
-  assert.equal(fs.readFileSync(calls,'utf8'),'xx','one retry, including when PIT failed');
-  assert.equal(fs.readFileSync(compiles,'utf8'),'xx','retry checks the build again');
+  const tries = changes === 'dangling' ? 'x' : 'xx';
+  assert.equal(fs.readFileSync(calls,'utf8'),tries,'one retry, including when PIT failed');
+  assert.equal(fs.readFileSync(compiles,'utf8'),tries,'retry checks the build again');
   assert.equal(r.status, ['twice','missing-report'].includes(changes) ? 'error' : 'below',r.error);
   if (changes === 'twice') {
     assert.equal(r.agent_caused,false); assert.equal(r.score,null);

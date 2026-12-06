@@ -103,13 +103,15 @@ const pitTargets = (c, t) => [t.target, t.language === 'kotlin' && t.file.endsWi
 const pitRaw = (out, xml) => /Created 0 mutation test units/.test(out) ? [] : parsePitXML(read(xml));
 // A missing optional classpath root is normal for Gradle. A partial directory walk cannot authorize reuse.
 // The native realpath gives the on-disk case, so a JAR reached through a case alias of the repo is a project JAR.
-// writes: stat keys across PIT, including linked directories; the byte stamp for compile reuse stays unchanged.
+// writes: stat keys across PIT, including linked directories; a link to nothing counts by its own stat, as PIT reads nothing through it.
+// The byte stamp for compile reuse stays unchanged.
 function classpathStamp(repo, paths, writes = false) {
   const parents = new Set();
   function entry(file, root) {
     const stat = fs.lstatSync(file, { throwIfNoEntry: !root });
     if (!stat) return [file, null];
-    const target = stat.isSymbolicLink() ? fs.statSync(file) : stat;
+    const target = stat.isSymbolicLink() ? fs.statSync(file, { throwIfNoEntry: !writes }) : stat;
+    if (!target) { const l = fs.lstatSync(file, { bigint: true }); return [file, fs.readlinkSync(file), `${l.mtimeNs}:${l.ctimeNs}:${l.ino}`]; }
     if (target.isFile()) {
       if (writes) return [file, require('./inputs.cjs').statKey(file)];
       const resolved = root && fs.realpathSync.native(file);
