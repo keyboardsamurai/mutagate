@@ -2,7 +2,7 @@
 
 A release starts when the maintainer pushes a `vX.Y.Z` tag, with a suffix for a candidate (`v1.0.0-rc.1`). `.github/workflows/release.yml` tests the tag, builds the package with `test/package.mjs`, publishes `skill-vX.Y.Z`, installs from that tag, and creates the GitHub Release with `mutagate-vX.Y.Z.tgz`, `SHA256SUMS`, a build provenance attestation and the matching `CHANGELOG.md` section as notes. Each name keeps the full version, including its suffix.
 
-`0.x` versions and versions with a suffix are prereleases. They publish the versioned skill tag and release assets but do not move the `skill` branch that a plain install follows. Only a stable release force-pushes the package to that orphan branch ([ADR-0014](adr/0014-skill-branch-distribution.md)). Release tags from `v1.0.0-rc.1` on must be signed with SSH; earlier tags were not signed.
+`0.x` versions and versions with a suffix are marked prerelease on GitHub. Every release force-pushes the package to the orphan `skill` branch ([ADR-0014](adr/0014-skill-branch-distribution.md)). A release candidate moves `skill`, so a plain install gets the candidate. A user who wants the last stable version installs from its `skill-v<version>` tag, with `npx skills add keyboardsamurai/mutagate#skill-v<version> -a <harness> --copy`. Replace `<version>` with that stable version. Release tags from `v1.0.0-rc.1` on must be signed with SSH; earlier tags were not signed.
 
 Never commit to the `skill` branch or create `skill-v*` tags by hand.
 
@@ -51,7 +51,7 @@ At merge:
 # 6. Set the release date in the "## [$V]" heading, then merge with a merge commit.
 git commit -am "changelog: $V release date" && git push origin HEAD
 gh pr merge <number> --merge
-# 7. Sign the merge commit tag. release.yml makes skill-v$V; only stable releases move skill.
+# 7. Sign the merge commit tag. release.yml moves skill and makes skill-v$V for every release.
 git switch main && git pull --ff-only
 git tag -s v$V -m v$V
 git push origin v$V
