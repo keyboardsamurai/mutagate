@@ -110,15 +110,25 @@ test('a normal repair before Stop restores the total, including excluded no-cove
   await m.runTarget(c, key, async () => ({ raw: repaired }));
   assert.equal(m.situation(c, key).code, 0); assert.equal((await m.gate(c, { hook: true })).block, false);
 });
-test('the next usable Result is compared with the immediately prior below Result; errors end that pair', async t => {
+test('a pass is compared with the last below Result of the session; error and other unscored Results between them do not end that pair', async t => {
   const { c, key, run } = await fixture(t);
   await run(10); await run(5); await run(3, 3);
   assert.match(m.situation(c, key).result.error, /5 to 3/);
   await m.gate(c, { hook: true }); await run(10); await run(0);
   assert.equal(m.situation(c, key).code, 0, 'only one drop block per Target and session');
-  const other = await fixture(t);
-  await other.run(10);
-  await m.runTarget(other.c, other.key, async () => { throw outcome.fail('infra', 'tool unavailable'); });
-  await other.run(0);
-  assert.equal(m.situation(other.c, other.key).code, 0);
+  for (const between of [outcome.fail(undefined, 'compilation failed', { located: ['Foo.java'] }), outcome.fail('infra', 'tool unavailable'), outcome.fail('unscored', 'tests deleted', { deleted: true })]) {
+    const other = await fixture(t);
+    await other.run(10, 2);
+    await m.runTarget(other.c, other.key, async () => { throw between; });
+    await m.runTarget(other.c, other.key, async () => { throw between; });
+    assert.equal(m.state(other.c).targets[other.key].belowMutants, 10, between.message);
+    await other.run(3, 3);
+    assert.equal((await m.gate(other.c, { hook: true })).block, true, between.message + ': an error between the below Result and the pass keeps the drop');
+    assert.deepEqual([m.situation(other.c, other.key).code, m.state(other.c).targets[other.key].belowMutants], [0, undefined]);
+  }
+  const repaired = await fixture(t);
+  await repaired.run(10, 2); await m.runTarget(repaired.c, repaired.key, async () => { throw outcome.fail('infra', 'tool unavailable'); });
+  await repaired.run(10, 10); await repaired.run(3, 3);
+  assert.equal(m.situation(repaired.c, repaired.key).code, 0, 'a pass with the same total ends the pair');
+  assert.equal(m.state(repaired.c).targets[repaired.key].belowMutants, undefined);
 });

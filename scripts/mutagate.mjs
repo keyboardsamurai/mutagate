@@ -380,9 +380,10 @@ const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], e
 // One Target record: the Registration r and each lifecycle field at its initial value (undefined: not written yet). generation: bump;
 // changedAt: time of the last bump; blocks: claimBlock; pendingBlocked, errorBlocked: one-time blocks (claimBlock);
 // resultGeneration, fingerprint, lastRunMs: publish (resultGeneration null and lastRunMs also invalidate); reported: deliver; found: register for discover, cleared by register and recordWrite (ADR-0029).
-// mutantsDropped: the prior below Result's total, only after a drop; 0 after its one-time block. No drop writes no new fact.
+// mutantsDropped: the last below Result's total, only after a drop; 0 after its one-time block. belowMutants: that total while an error or
+// another unscored Result replaces the below Result, until the next pass or below Result. A session with neither writes no new fact.
 export const newTarget = r => ({ target: r.target, file: r.file, language: r.language, module: r.module, tests: r.tests, testNames: r.testNames, secondary: r.secondary,
-  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, mutantsDropped: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
+  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, mutantsDropped: undefined, belowMutants: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
 // The one generation bump: the Target is Stale until a run of the new generation publishes.
 const bump = t => { t.generation = (t.generation || 0) + 1; t.changedAt = Date.now(); };
 const resultFile = (c, key) => path.join(c.data, 'results', c.session, key + '.json');
@@ -486,11 +487,11 @@ async function publish(c, key, t, result, fp, seen) {
     if (!(latest && latest.generation === t.generation && now === fp && unwritten && (!c.marked || latest.found))) return false;
     // A reused timestamp must not make an older queued report current again.
     if (s.outbox?.some(e => e.key === key && e.run === result.started_at)) s.outbox = s.outbox.filter(e => e.key !== key);
-    if (latest.mutantsDropped === undefined && passes(c, latest, result)) {
-      const before = cacheJson(resultFile(c, key));
-      if (before?.status === 'below' && mutantCount(before) > mutantCount(result)) {
-        latest.mutantsDropped = mutantCount(before); atomic(c.stateFile, s); // Keep the comparison if this process dies after replacing the Result.
-      }
+    if (latest.mutantsDropped === undefined) { // compare with the last below Result of the session, also across error and other unscored Results
+      const before = cacheJson(resultFile(c, key)), last = before?.status === 'below' ? mutantCount(before) : latest.belowMutants, pass = passes(c, latest, result);
+      if (pass && last > mutantCount(result)) latest.mutantsDropped = last;
+      const kept = pass || result.status === 'below' ? undefined : last;
+      if (latest.mutantsDropped !== undefined || kept !== latest.belowMutants) { latest.belowMutants = kept; atomic(c.stateFile, s); } // Keep the facts if this process dies after replacing the Result.
     }
     atomic(resultFile(c, key), result);
     latest.lastRunMs = Math.max(result.duration_ms, latest.lastRunMs || 0);
@@ -1108,7 +1109,7 @@ export async function main(argv = process.argv.slice(2)) {
       let code = 0;
       const results = [];
       for (const t of r.targets) {
-        const key = targetKey(t), v = situation(c, key, { r: await runTarget(c, key) });
+        const key = targetKey(t), v = verdict(c, key, t, await runTarget(c, key));
         if (v.result) await reached(c, key, v.result, ['below', 'error'].includes(v.result.status) && report(v.result, c.config), true); // printed below, like check
         results.push(v.result || { target: t.target, status: 'pending', message: pendingText(c, t) }); // not a Result
         if (!t.secondary || c.config.gateSecondaries) code = exitCode(code, v);
