@@ -12,7 +12,7 @@ import { mutants } from './mutants.mjs';
 import { scrubEnv } from '../../../test/scratch.mjs';
 
 const root = path.resolve(import.meta.dirname,'../../..'), here = path.relative(root,import.meta.dirname);
-const SYNC = 'e9a3b56', FLOOR = 27, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs','scope.cjs'];
+const SYNC = '555a676', FLOOR = 27, covered = ['mutagate.mjs','harness.cjs','copilot.cjs','base.cjs','scope.cjs'];
 const git = spawnSync('git',['--version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mg-hook-atomicity-')), started = Date.now();
 Error.stackTraceLimit = 40;

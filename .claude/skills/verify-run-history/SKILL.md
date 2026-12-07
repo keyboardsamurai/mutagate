@@ -5,6 +5,8 @@ description: Use when changing runner history, compiled output reuse, or Result 
 
 # Verify run history
 
+Anchor-only integration sync at `555a676`: all 16 anchors resolve. The full-check measurements below retain their recorded revisions; the full merged verification is stage I3b. No model changed at this sync.
+
 For the same final input bytes and, in diff mode, the same Session base, a rerun must publish the same status, score and survivor IDs as a clean run.
 A stale kill can pass a test after its assertion helper becomes a no-op. A stale class can report survivors in a deleted method.
 

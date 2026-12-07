@@ -5,6 +5,8 @@ description: Check mutagate Fingerprint inputs with real mutation tools after ch
 
 # Verify Fingerprint closure
 
+Anchor-only integration sync at `555a676`: all 13 anchors resolve. The full-check measurements below retain their recorded revisions; the full merged verification is stage I3b. No model changed at this sync.
+
 An edit that changes a Runner outcome must change the Fingerprint. Otherwise Stop can accept a Result for other code.
 
 ## Run

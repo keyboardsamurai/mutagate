@@ -5,6 +5,8 @@ description: Model-check the mutagate cache lock (lock, breakLock, create, owner
 
 # Verify the cache lock
 
+Anchor-only integration sync at `555a676`: all 163 anchors resolve. The full-check measurements below retain their recorded revisions; the full merged verification is stage I3b. No model changed at this sync.
+
 Every hook call, worker and CLI call of one session shares one data dir. `lock` (one file that is a hard link with pid and token, heartbeat, `.break`) keeps them apart. Three promises, checked over every order of the syscalls of three processes in a TLA+ model:
 
 - **P1 `OneHolder`.** Two processes never hold the same lock at once. Harm: two mutation runs of one target at once, or two writers of one session state.
@@ -86,11 +88,11 @@ Only four processes and two kills show that the token compare of a break lock (m
 
 `freeze OneHolder` is broken by design: the frozen holder loses its lock and does not know (ADR-0023, Consequences). It is listed as the ceiling, not as a finding.
 
-## Coverage at sync commit `6129b81`
+## Coverage at sync commit `555a676`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `6129b81`, scripts/mutagate.mjs | Model |
+| Code at `555a676`, scripts/mutagate.mjs | Model |
 | --- | --- |
 | `json` mutagate.mjs#json, `cacheJson` mutagate.mjs#cacheJson, `state` mutagate.mjs#state | `ReadState`: one read of the state file |
 | `atomic` mutagate.mjs#atomic | `WriteState`: the successful rename (mutagate.mjs#atomic:"fs.renameSync(tmp, p)") is the step. On Windows each refused attempt leaves the state file as it was |

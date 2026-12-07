@@ -5,6 +5,8 @@ description: Model-check the mutagate Stop gate, Target lifecycle, Session base,
 
 # Verify the Stop gate
 
+Anchor-only integration sync at `555a676`: all 262 anchors resolve. The full-check measurements below retain their recorded revisions; the full merged verification is stage I3b. No model changed at this sync.
+
 One bounded TLA+ model checks the gate at the instant it answers and checks each Result as files change.
 
 - **P1 `SilentStopMeansPassOnTheseFiles`.** At a silent Stop, every test written in the session must have a Result with no obligation measured on the bytes at the answer. This includes a test written by a shell command before discovery. L1 is the missing-base exception.
@@ -67,11 +69,11 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 - **F3.** Fixed in `bdfd14f`. After a wait or run, the gate rechecks passing Targets before allowing completion. A changed pass goes through the same gate rules. The replays cover the gate deadline, an in-flight wait and an edit during a recheck. They count reads of unchanged passes and check run identity, Waiver edits, a pass with no mutants to test and the Copilot block count.
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot. Mutant 14 omits the generation check. Queue-order replays require delivery of the current error exactly once. A replay uses the same start time in two generations during queue, drain and CLI report delivery.
 
-## Coverage at sync commit `e9a3b56`
+## Coverage at sync commit `555a676`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `e9a3b56` | Model |
+| Code at `555a676` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs#fingerprint, `inputFiles` inputs.cjs#inputFiles | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `ShellWriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |
