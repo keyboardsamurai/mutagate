@@ -198,7 +198,7 @@ npm i -D @stryker-mutator/core@9 @stryker-mutator/jest-runner@9    # TS/JS with 
 
 ### Harnesses
 
-| Harness | Connected through | When the score is too low | If the agent tries to edit the waiver file |
+| Harness | Connected through | When the score is too low | If the agent tries to edit a waiver or mutagate config file |
 |---|---|---|---|
 | [Claude Code](https://claude.com/claude-code) | hooks in `.claude/settings.json` | blocks the finish | asks you |
 | [Codex CLI](https://developers.openai.com/codex) | hooks in `.codex/hooks.json` (trust them in `/hooks`) | blocks the finish | denied |
@@ -264,10 +264,12 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `kotlinTier` | `"auto"` | `"A"` or `"B"`, see [Kotlin](#kotlin). |
 | `goRunner` | `"auto"` | `"gomutants"` or `"gremlins"`, see [Runners](#runners). |
 | `goTags` | `""` | Go build tags, comma-separated. |
-| `allowAgentWaivers` | `false` | Lets agents approve their own waivers. |
+| `allowAgentWaivers` | `false` | Lets agents approve their own waivers. Config files stay guarded. |
 | `copilotCloud` | `false` | Experimental, outside the stable surface: can change or go in a minor version. Runs mutagate in the GitHub Copilot cloud coding agent. Without it, its hook calls do nothing. |
 
 Where settings come from, strongest first: command-line flags (`--run-budget-sec 600`), environment variables (`MUTAGATE_RUN_BUDGET_SEC=600`), the project's `.mutagate/config.json` (or the file `MUTAGATE_CONFIG` names), your user config `~/.cache/mutagate/config.json`, then the defaults. If the config is invalid, mutagate warns once per session and uses only the defaults; `check` and `doctor` name the error. mutagate ignores a key that it does not know and applies the rest; `doctor` and `check` name it (`unknown config key: treshold in <file>`), and their exit codes do not change.
+
+A person sets the policy by editing these config files manually. The PreToolUse hook guards the whole project and user config files that mutagate reads, including a project file selected by `MUTAGATE_CONFIG` and the user file in a relocated cache root. Claude Code asks you for permission; Codex, OpenCode, Pi and Copilot deny the edit and tell the agent to improve the tests. The guard follows symlinks and ignores case on macOS and Windows, as the Waiver guard does. `allowAgentWaivers` does not turn config protection off. Shell writes stay outside this guard; it is not a security sandbox. `install` and `uninstall` still write harness hook config and adapters. A threshold flag or environment override on one `run` does not change the config of the next Stop: a Result made with different config is Stale there.
 
 ## Commands
 

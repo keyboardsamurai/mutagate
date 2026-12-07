@@ -66,10 +66,11 @@ function cacheRoot(env = process.env) {
   return realPath(root) || root; // tools (Jest, Vitest) get real data-dir paths, not a symlinked alias
 }
 
+const configPaths = (repo, root, env = process.env) => [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')];
 function configFor(repo, root, args = {}, env = process.env) {
   const errors = [], unknown = [],
     cfg = { ...DEFAULTS };
-  for (const p of [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')]) { try { const o = json(p); if (!o || typeof o !== 'object' || Array.isArray(o)) throw Error('not an object'); for (const [k, v] of Object.entries(o)) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
+  for (const p of configPaths(repo, root, env)) { try { const o = json(p); if (!o || typeof o !== 'object' || Array.isArray(o)) throw Error('not an object'); for (const [k, v] of Object.entries(o)) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
   for (const k of Object.keys(DEFAULTS)) {
     const ek = 'MUTAGATE_' + k.replace(/[A-Z]/g, m => '_' + m).toUpperCase(),
       fk = k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
@@ -813,8 +814,11 @@ async function handleHook(c, p, event, raw = p) {
   if (event === 'PreToolUse') {
 
 
-    const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = fold(realPath(path.join(c.repo, '.mutagate/waivers.json')) || '\0');
-    const waiver = extractPaths(p, true).some(f => { const r = typeof f === 'string' && f && !f.includes('\0') && realPath(path.resolve(c.repo, f)); return !!r && fold(r) === file; });
+    const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = f => fold(realPath(f) || '\0');
+    const written = extractPaths(p, true).filter(f => f && !f.includes('\0')).map(f => file(path.resolve(c.repo, f))).filter(f => f !== '\0');
+    if (configPaths(c.repo, c.root).some(f => written.includes(file(f))))
+      return { confirm: 'A person sets the mutagate policy. Edit the mutagate config file manually; improve the tests instead of changing the policy to clear a block.' };
+    const waiver = written.includes(file(path.join(c.repo, '.mutagate/waivers.json')));
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
     const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.patchText || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
