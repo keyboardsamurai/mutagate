@@ -283,7 +283,7 @@ function status(c, json) {
   return [...targets.flatMap(({ target, result: r, stale, in_flight }) => {
     const flags = `${stale?' stale':''}${in_flight?' running':''}`;
     if (!r) return [`${target}: unscored${flags}`];
-    if (r.scope === 'diff') return [runtimeRequire('./scope.cjs').report(r, c.config, { ids: true, flags })];
+    if (r.scope === 'diff') return [scopeRules().report(r, c.config, { ids: true, flags })];
     if (r.status === 'unscored' && r.error) return [`${target}: unscored${flags}: ${r.error}`];
     if (r.status === 'error') return [`${target}: error${flags}: ${r.error}`];
     return [`${target}: score ${r.score===null?'unscored':r.score.toFixed(2)} (${r.killed}/${r.killed+r.survived}), ${r.status}${flags}`,
@@ -298,13 +298,14 @@ const baseFile = c => path.join(c.data, 'base', c.session + '.json'), baseOff = 
 const baseError = (c, e) => { trace(c, 'base', { decision: 'error', error: clean(e.message) }); if (e.code === 'ETIMEDOUT') try { atomic(baseOff(c), e.message); } catch {} };
 const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = !exists(baseOff(c)) && b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { baseError(c, e); return 'HEAD'; } };
 
+const scopeRules = () => runtimeRequire('./scope.cjs');
 const runningScopes = new WeakMap(), scopeStamps = new WeakMap(), scopeStamp = (c, t) => runtimeRequire('./inputs.cjs').stamp([baseFile(c), baseOff(c), path.join(c.repo, t.file)]);
 function scoreDescriptor(c, t) {
   if (c.config.scoreScope !== 'diff' || !t) return undefined;
   const prepared = runningScopes.get(c); if (prepared?.file === t.file) return prepared; // Runner build reuse uses this run's descriptor.
   const before = scopeStamp(c, t), disabled = exists(baseOff(c)); let base;
   try { base = runtimeRequire('./base.cjs').load(baseFile(c)); } catch { base = {}; }
-  const d = runtimeRequire('./scope.cjs').descriptor(c.repo, t.file, base, { disabled }); scopeStamps.set(d, before); return d;
+  const d = scopeRules().descriptor(c.repo, t.file, base, { disabled }); scopeStamps.set(d, before); return d;
 }
 const scopeUnwritten = (c, t, d) => !d || d.file === t.file && scopeStamps.get(d) === scopeStamp(c, t);
 
@@ -602,7 +603,6 @@ const reached = (c, key, r, text, printed) => { const s0 = state(c), pass = r.st
 const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 const NO_MUTANTS = 'no mutants to test';
 function normalize(raw, c, t, meta = {}, diff = true, scope) {
-  const { BAD_WAIVERS } = runtimeRequire('./scope.cjs');
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
   if (c.config.scoreScope === 'diff') return normalizeScope(raw, c, t, meta, scope, invalid ? null : waivers);
@@ -660,7 +660,7 @@ function normalize(raw, c, t, meta = {}, diff = true, scope) {
       'unscored' : score < c.config.threshold ? 'below' : mutants.some(m => m.status === 'PENDING') ? 'unscored' : 'pass',
     error: score !== null || mutants.some(m => m.status === 'PENDING') ? null : error_mutants ? `${no_coverage ? 'mutants' : 'every mutant'} errored (${error_mutants} of ${error_mutants + no_coverage}); the tests may not run against the mutated copy, see the runner log` : no_coverage ? 'no mutant is covered by the registered tests' : `${NO_MUTANTS} in ${t.file}${filtered.length ? ` (${filtered.length} filtered as junk)` : ''}`,
     survivors,
-    warnings: [...invalid ? [BAD_WAIVERS] : [],
+    warnings: [...invalid ? [scopeRules().BAD_WAIVERS] : [],
       ...waivers.filter(w => w.target === t.target && !ids.has(w.id)).map(w => `waiver ${w.id} no longer matches`)],
     ...meta
   };
@@ -668,21 +668,21 @@ function normalize(raw, c, t, meta = {}, diff = true, scope) {
 
 function normalizeScope(raw, c, t, meta, descriptor, waivers) {
   const d = descriptor || { kind: 'unavailable', file: t.file, head: null, reason: 'Score scope was not prepared' },
-    { selected, whole: { survivors, filtered, ...whole_target }, outside, warnings, scope_empty } = runtimeRequire('./scope.cjs').summaries(raw, t, c.config, d, waivers);
+    { selected, whole: { survivors, filtered, ...whole_target }, outside, warnings, scope_empty } = scopeRules().summaries(raw, t, c.config, d, waivers);
   return { schema: 1, target: t.target, language: t.language, runner: languages.byId(t.language)?.resultRunner, tests: t.testNames,
     started_at: meta.started_at || new Date().toISOString(), duration_ms: meta.duration_ms || 0, ...selected, warnings, ...meta,
     scope: 'diff', ...!raw.some(m => m.status === 'PENDING') ? { whole_target } : {}, outside_scope_survivors: outside, scope_fallback: d.kind === 'unavailable' ? d.reason : null, scope_empty };
 }
 
 function joinReports(list, max = Infinity) {
-  const { FOOTER, BAD_WAIVERS } = runtimeRequire('./scope.cjs');
+  const { FOOTER, BAD_WAIVERS } = scopeRules();
   const footer = list.some(s => s.endsWith('\n' + FOOTER)), bad = list.some(s => s.includes('\n' + BAD_WAIVERS)),
     text = [...bad ? [BAD_WAIVERS] : [], ...list.map(s => (s.endsWith('\n' + FOOTER) ? s.slice(0, -FOOTER.length - 1) : s).replace('\n' + BAD_WAIVERS, ''))].join('\n');
   return footer ? text.slice(0, max - FOOTER.length - 1) + '\n' + FOOTER : text.slice(0, max);
 }
 function report(r, cfg = DEFAULTS) {
-  const { FOOTER } = runtimeRequire('./scope.cjs');
-  if (r.scope === 'diff') return runtimeRequire('./scope.cjs').report(r, cfg);
+  const { FOOTER } = scopeRules();
+  if (r.scope === 'diff') return scopeRules().report(r, cfg);
   if (r.status === 'unscored' && r.error) return `mutagate: ${clean(r.target)} unscored: ${clean(r.error)}`;
   if (r.status === 'error') return `mutagate: ${clean(r.target)} could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}`.slice(0, 1800);
   const footer = r.survived > 0 ? '\n' + FOOTER : '', lines = [], groups = new Map();
