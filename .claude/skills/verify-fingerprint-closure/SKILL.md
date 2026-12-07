@@ -70,7 +70,7 @@ Default controls use go-module and ts-vitest. Full mode adds java-maven, java-gr
 ## Scope
 
 - inputs.cjs#read:"fs.fstatSync(fd).isFile()" opens paths in nonblocking mode and reads regular files through the same descriptor. The checker blanks regular files only. FIFO behavior is covered in the repository base tests.
-- JVM resolution uses languages.cjs#jvm:"targets: (file, read, want)" and kotlin-source.cjs#kotlinCode before project input selection. Both helpers contribute to the scoring digest. The Session base and its discovery reference select Registrations and inline test changes. In diff mode, the scoring descriptor includes the base identity in the Fingerprint; target mode omits the descriptor. `base.cjs` is a result-affecting helper.
+- JVM resolution uses languages.cjs#jvm:"targets: (file, read, want)" and kotlin-source.cjs#kotlinCode before project input selection. Both helpers contribute to the scoring digest. The Session base and its discovery reference select Registrations and inline test changes. In diff mode, the Fingerprint reads the base identity, provenance and disabled marker from the record without Git; target mode omits these inputs. `base.cjs` is a result-affecting helper.
 - The Fingerprint hashes the selected files in mutagate.mjs#fingerprint. The source matrix checks omission of file contents. The `diff/*` rows use the real CLI and read the private Session base through mutagate.mjs#scoreDescriptor, then test mutagate.mjs#fingerprint and mutagate.mjs#loadResult. Changing only `base.head` to an equal-tree commit must invalidate the Result; changing `scoreScope` must also invalidate it. Committing unchanged bytes must retain the Fingerprint and the cached run.
 - The Go rows exercise runners.cjs#goRunner with gomutants. They cover compact workspace and module blocks and a workspace replacement with an escaped path. The Cargo rows exercise runners.cjs#cargoRunner with a path dependency inside the workspace.
 - The TypeScript rows exercise runners.cjs#stryker with Vitest or Jest. The linked package resolves through node_modules to a source directory inside the repo.
@@ -81,7 +81,7 @@ Default controls use go-module and ts-vitest. Full mode adds java-maven, java-gr
 
 Default and `--full` both run `diff/base-head`, `diff/score-scope` and `diff/commit-only`. These rows hold the Target and test bytes fixed while changing a private input or Git history. They require a fresh real PIT Result before the perturbation, and check both the Fingerprint and Result usability after it. The equal-tree base case keeps the selected lines equal, so a line-set digest alone cannot hide omission of `base.head`.
 
-`--mutants` also patches the actual Fingerprint in a temporary ESM engine. M7 removes `head` from its descriptor input; `diff/base-head` must open. M8 removes the scope policy and descriptor inputs; `diff/score-scope` must open. A setup error does not count as a caught mutant. No production source file is modified by these private-input checks.
+`--mutants` also patches the actual Fingerprint in a temporary ESM engine. M7 removes `head` from its base input; `diff/base-head` must open. M8 removes the scope policy and base inputs; `diff/score-scope` must open. A setup error does not count as a caught mutant. No production source file is modified by these private-input checks.
 
 ## Known gaps
 

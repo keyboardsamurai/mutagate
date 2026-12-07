@@ -15,6 +15,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Cached diff Results reuse the descriptor stored by their run. Reading a score no longer starts Git; the Fingerprint uses Target bytes, score policy and the Session base record. A whole-Target fallback stays until an input changes, even when Git recovers. Runs still reject writes and writes that restore the original bytes during descriptor preparation or execution.
+
 - Cached Results run again one time after this update because `scope.cjs` and `base.cjs` now contribute to the Fingerprint.
 - Raw mutants from StrykerJS, Stryker.NET, gomutants and cargo-mutants can carry `end_line`. Diff scoring includes a mutant when any line in its span changed. This optional raw field is the only target-mode Result shape change; Survivor IDs, filtered entries and target-mode text stay the same.
 - Release tags with a suffix, such as `v1.0.0-rc.1`, are now marked prerelease, as `0.x` tags are. Release tags from `v1.0.0-rc.1` on must be SSH-signed.
@@ -33,6 +35,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The download of `pitest-history-plugin` with the PIT jars: PIT keeps no history (ADR-0032). mutagate does not read or remove old `history/` dirs in the data dir.
 
 ### Fixed
+
+- Diff comparisons work when a Windows repo path uses a short directory name, such as a temporary directory. Native path resolution keeps the private index entry relative to the Git top; it no longer falls back with `Git update-index failed`.
 
 - Diff scope disables split indexes and lazy fetching in its Git calls and ignores `GIT_DIFF_OPTS`. User Git settings cannot write a shared index or widen the changed-line hunks.
 - Diff fallback headings state that the score covers the whole Target. Empty-scope reasons name the Session base commit and say that outside Survivors need no action.

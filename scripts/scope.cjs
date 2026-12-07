@@ -29,14 +29,15 @@ function descriptor(repo, file, base, { disabled = false } = {}) {
     const top = git(['rev-parse', '--show-toplevel']).replace(/\r?\n$/, '');
     let type; try { type = git(['cat-file', '-t', head]).trim(); } catch { return unavailable('Session base commit is unavailable'); }
     if (type !== 'commit') return unavailable('Session base commit is unavailable');
-    const absolute = path.join(repo, file), st = fs.lstatSync(absolute), real = path.relative(fs.realpathSync(repo), fs.realpathSync(absolute));
+    const absolute = path.join(repo, file), st = fs.lstatSync(absolute), real = path.relative(fs.realpathSync.native(repo), fs.realpathSync.native(absolute));
     if (!st.isFile() || real === '..' || real.startsWith('..' + path.sep) || path.isAbsolute(real)) return unavailable('Target is not a regular file inside the repo');
     const entries = git(['ls-tree', '-z', head, '--', file]).split('\0').filter(Boolean);
     if (!entries.length) return result('all'); // new before or after SessionStart, also after a commit
     if (entries.length !== 1 || !/^100(?:644|755) blob /.test(entries[0]) || entries[0].slice(entries[0].indexOf('\t') + 1) !== file) return unavailable('Session base Target is not a regular file');
     // A private index with one base entry makes diff read the current file even after reset --mixed, or when the user's
     // index says assume-unchanged or skip-worktree. It stores only the existing blob id and path, never source text or new objects.
-    const [mode, , blob] = entries[0].slice(0, entries[0].indexOf('\t')).split(' '), prefix = slash(path.relative(fs.realpathSync(top), fs.realpathSync(repo)));
+    // Native realpath expands Windows short names (RUNNER~1) like Git, so the prefix cannot escape the tree.
+    const [mode, , blob] = entries[0].slice(0, entries[0].indexOf('\t')).split(' '), prefix = slash(path.relative(fs.realpathSync.native(top), fs.realpathSync.native(repo)));
     scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-scope-'));
     const index = path.join(scratch, 'index');
     git(['update-index', '--add', '--cacheinfo', mode, blob, (prefix ? prefix + '/' : '') + file], { cwd: top, index });

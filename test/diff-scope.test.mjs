@@ -106,7 +106,7 @@ test('Runner errors, budgets and deleted tests retain diff scope without whole s
   fs.rmSync(path.join(f.c.repo, testFile)); const r = await m.runTarget(f.c, f.key, async () => { throw Error('deleted tests must not run'); }); assert.equal(r.tests_deleted, true); assert.equal('whole_target' in r, false); assert.equal(mock.mock.calls.length, 0);
 });
 
-test('descriptor preparation and revalidation occur outside the session lock, rejecting a changed or write-restored base', async t => {
+test('one descriptor per attempt is prepared outside the session lock, rejecting a changed or write-restored base', async t => {
   const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
   const descriptor = scope.descriptor; let prepared = 0;
   t.mock.method(scope, 'descriptor', (...args) => { prepared++; assert.equal(fs.existsSync(f.c.stateFile + '.lock'), false); return descriptor(...args); });
@@ -115,10 +115,10 @@ test('descriptor preparation and revalidation occur outside the session lock, re
     const r = await m.runTarget(f.c, f.key, async (runContext, target) => { m.fingerprint(runContext, { ...target, tests: [], testNames: [] }); if (!calls++) { fs.writeFileSync(f.baseFile, original.replace('"early":true', '"early":false')); if (restore) fs.writeFileSync(f.baseFile, original); return { raw: [mu('KILLED')] }; } return { raw: [mu()] }; });
     assert.equal(calls, 2, 'reject the first publication'); assert.equal(r.score, 0); fs.writeFileSync(f.baseFile, original);
   }
-  assert.ok(prepared >= 8);
+  assert.equal(prepared, 4);
 });
 
-test('Copilot drain keeps diff scoring and validates the prepared descriptor under lock without Git, including a replaced Result', async t => {
+test('Copilot drain keeps diff scoring and checks input freshness under lock without Git, including a replaced Result', async t => {
   const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
   const r = await m.runTarget(f.c, f.key, async () => ({ raw: [mu(), mu('KILLED', 4)] })), d = m.scoreDescriptor(f.c, f.record()), fp = m.fingerprint(f.c, f.record(), undefined, d);
   const run = m.loadResult(f.c, f.key, f.record(), fp, false, d); assert.equal(run.score, 0); assert.equal(run.whole_target.score, .5); assert.equal(m.loadResult(f.c, f.key, f.record(), fp, false, d), run);
@@ -148,18 +148,6 @@ for (const [family, language, file, mutator] of [
   assert.deepEqual([whole.score, result.score, result.whole_target.score, result.outside_scope_survivors.length], [.5, 1, .5, 1]);
   assert.deepEqual(counts(result.whole_target), counts(whole)); assert.equal(result.outside_scope_survivors[0].id, whole.survivors[0].id); assert.equal(result.scope_empty, false);
   const all = m.normalize(raw, f.c, target, meta, false, { kind: 'all', file, head: 'a'.repeat(40) }); assert.deepEqual(counts(all), counts(whole)); assert.deepEqual(all.survivors.map(({ in_diff, ...m }) => m), whole.survivors.map(({ in_diff, ...m }) => m));
-});
-
-test('publication rechecks Result identity under the Target lock, even with a reused timestamp', async t => {
-  const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
-  await m.runTarget(f.c, f.key, async () => ({ raw: [mu()] }));
-  const descriptor = scope.descriptor; let finished = false, replaced = false, runs = 0;
-  t.mock.method(scope, 'descriptor', (...args) => {
-    if (finished && !replaced) { replaced = true; const p = path.join(f.c.data, 'results', f.c.session, f.key + '.json'), r = JSON.parse(fs.readFileSync(p)); r.duration_ms++; fs.writeFileSync(p, JSON.stringify(r)); }
-    return descriptor(...args);
-  });
-  const r = await m.runTarget(f.c, f.key, async () => { finished = true; return { raw: [mu(runs++ ? 'SURVIVED' : 'KILLED')] }; });
-  assert.ok(replaced); assert.equal(runs, 2, 'the first run cannot replace a different publication'); assert.equal(r.score, 0);
 });
 
 test('loadResult never projects old raw onto a new descriptor when a caller retained an earlier Fingerprint', async t => {
