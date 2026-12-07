@@ -1,0 +1,40 @@
+// Regression witnesses from the PR #137 reviews (ADR-0033).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as m from '../scripts/mutagate.mjs';
+import scope from '../scripts/scope.cjs';
+import { source, testFile, text, mu, meta, fixture } from './diff-support.mjs';
+
+test('A-B1: a changed line inside a StrykerJS, Stryker.NET or cargo mutant span is in scope', t => {
+  const f = fixture(t), d = { kind: 'lines', file: source, lines: [[6, 6]] };
+  const location = { start: { line: 1, column: 1 }, end: { line: 8, column: 2 } };
+  const stryker = m.runners().parseMutationTestingElements({ files: { [source]: { mutants: [
+    { location, mutatorName: 'BlockStatement', replacement: '{}', status: 'Survived' }
+  ] } } }, f.c.repo);
+  const cargo = m.runners().parseCargo({ outcomes: [] }, [{ file: source, span: location,
+    name: `${source}:1:1: replace body with ()`, genre: 'FnValue', replacement: '()',
+    function: { function_name: 'audit', span: location }
+  }], f.c.repo, f.c.repo).map(x => ({ ...x, status: 'SURVIVED' }));
+  for (const raw of [stryker, cargo]) {
+    assert.equal(raw[0].end_line, 8);
+    const r = m.normalize([...raw, mu('KILLED', 2)], f.c, f.target, meta, false, d);
+    assert.deepEqual([r.scope_empty, r.status, r.survived], [false, 'below', 1]);
+    assert.equal('end_line' in r.survivors[0], false);
+    const withJunk = [...raw, { ...raw[0], rule: 'junk', mutation_key: 'junk' }];
+    const c = { ...f.c, config: { ...f.c.config, scoreScope: 'target' } };
+    const old = withJunk.map(({ end_line, ...entry }) => entry);
+    assert.equal(JSON.stringify(m.normalize(withJunk, c, f.target, meta, false)), JSON.stringify(m.normalize(old, c, f.target, meta, false)), 'target Survivor IDs, filtered entries and text inputs stay equal');
+    assert.equal('end_line' in m.normalize(withJunk, f.c, f.target, meta, false, d).filtered[0], false);
+  }
+});
+
+test('A-B1: span overlap includes both endpoints and ignores invalid end lines', () => {
+  const d = { kind: 'lines', file: source, lines: [[6, 6]] }, at = (line, end_line) => scope.membership(d, mu('SURVIVED', line, { file: source, end_line }));
+  for (const [line, end, selected] of [[1, 6, true], [6, 8, true], [1, 8, true], [1, 5, false], [7, 8, false]]) assert.equal(at(line, end).in_scope, selected);
+  for (const end of [undefined, null, 0, -1, 0.5, '8', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(at(1, end).in_scope, false); assert.equal(at(6, end).in_scope, true);
+  }
+  assert.equal(at(7, 6).in_scope, false);
+});

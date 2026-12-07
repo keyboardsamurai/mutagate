@@ -394,7 +394,7 @@ function parseMutationTestingElements(report, repo) {
   return Object.entries(report.files).flatMap(([file, f]) =>
     f.mutants.map(m => ({
       file: rel(file),
-      line: m.location.start.line,
+      line: m.location.start.line, ...m.location.end ? { end_line: m.location.end.line } : {},
       method: '',
       mutator: m.mutatorName, ...(m.status === 'Ignored' ? { ignored: true } : {}),
       mutation_key: JSON.stringify([m.location, m.replacement]),
@@ -438,7 +438,7 @@ function parseCargo(outcomes, listed, repo, ws) {
   if (!Array.isArray(outcomes?.outcomes)) throw Error('invalid cargo-mutants outcomes.json');
   const rel = f => slash(path.relative(repo, path.join(ws, f))), seen = new Set();
   const mutant = (m, status) => { const text = m.name.match(/:\d+:\d+: (.*)$/s)?.[1] || m.name, op = { BinaryOperator: /^replace (\S+) with /, UnaryOperator: /^delete (\S+) in / }[m.genre]?.exec(text)?.[1];
-    return { file: rel(m.file), line: m.span.start.line, method: m.function?.function_name || '', mutator: `cargo-mutants:${m.genre}${op ? `(${op})` : ''}`, description: text,
+    return { file: rel(m.file), line: m.span.start.line, ...m.span.end ? { end_line: m.span.end.line } : {}, method: m.function?.function_name || '', mutator: `cargo-mutants:${m.genre}${op ? `(${op})` : ''}`, description: text,
       mutation_key: `${m.span.start.column}:${m.genre}:${m.replacement}`, ...m.function ? { fn_line: m.function.span.start.line } : {}, status }; };
   const raw = outcomes.outcomes.filter(o => o.scenario?.Mutant).map(o => { seen.add(o.scenario.Mutant.name); return mutant(o.scenario.Mutant, CARGO_STATUS[o.summary] || 'RUN_ERROR'); });
   return [...raw, ...(listed || []).filter(m => !seen.has(m.name)).map(m => mutant(m, 'PENDING'))];

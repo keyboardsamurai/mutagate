@@ -66,7 +66,7 @@ test('parseCargo reads a recorded run: one raw mutant per outcome, statuses, ope
   assert.equal(raw.length, 17);
   assert.deepEqual([raw.filter(x => x.status === 'KILLED').length, raw.filter(x => x.status === 'SURVIVED').length], [4, 13]);
   const boundary = raw.find(x => x.description === 'replace >= with < in discount');
-  assert.deepEqual({ ...boundary }, { file: 'src/lib.rs', line: 2, method: 'discount', mutator: 'cargo-mutants:BinaryOperator(>=)', description: 'replace >= with < in discount', mutation_key: '14:BinaryOperator:<', fn_line: 1, status: 'SURVIVED' });
+  assert.deepEqual({ ...boundary }, { file: 'src/lib.rs', line: 2, end_line: 2, method: 'discount', mutator: 'cargo-mutants:BinaryOperator(>=)', description: 'replace >= with < in discount', mutation_key: '14:BinaryOperator:<', fn_line: 1, status: 'SURVIVED' });
   assert.equal(raw.find(x => x.description === 'replace discount -> u32 with 0').mutator, 'cargo-mutants:FnValue');
   assert.equal(raw.find(x => x.description === 'delete match arm 0 in label').mutator, 'cargo-mutants:MatchArm');
   assert.equal(new Set(raw.map(x => `${x.line}:${x.mutation_key}`)).size, 17, 'mutation keys tell the mutants apart');

@@ -59,7 +59,8 @@ function membership(d, mutant) {
   const file = typeof mutant.file === 'string' ? slash(mutant.file).replace(/^\.\//, '') : '';
   const known = (file === d.file || file === path.posix.basename(d.file)) && Number.isSafeInteger(mutant.line) && mutant.line > 0;
   if (!known) return { in_scope: true, in_diff: false, warning: `mutant location is unknown in ${clean(d.file)}; included in diff score` };
-  const selected = d.kind !== 'lines' || d.lines.some(([first, last]) => mutant.line >= first && mutant.line <= last);
+  const end = Number.isSafeInteger(mutant.end_line) && mutant.end_line >= mutant.line ? mutant.end_line : mutant.line;
+  const selected = d.kind !== 'lines' || d.lines.some(([first, last]) => end >= first && mutant.line <= last);
   return { in_scope: selected, in_diff: selected && d.kind !== 'unavailable' };
 }
 
@@ -87,7 +88,7 @@ function summaries(raw, target, config, d, waivers = []) {
 }
 function summary(mutants, target, config, waivers) {
   const r = { killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, waived: 0, error_mutants: 0, filtered: [], survivors: [], threshold: config.threshold };
-  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, ...m } of mutants) {
+  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, end_line, ...m } of mutants) {
     const id = hash(`${m.file}:${m.line}:${m.mutator}:${m.method}:${m.mutation_key || ''}`);
     if (rule) { const { in_diff, ...entry } = m; r.filtered.push({ ...entry, id, rule }); r.filtered_junk++; continue; }
     if (!['KILLED', 'TIMED_OUT', 'SURVIVED', 'NO_COVERAGE'].includes(m.status)) { r.error_mutants++; continue; }

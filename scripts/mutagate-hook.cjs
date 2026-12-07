@@ -621,7 +621,7 @@ function normalize(raw, c, t, meta = {}, diff = true, scope) {
   const survivors = [],
     ids = new Set();
 
-  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, ...m } of mutants) {
+  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, end_line, ...m } of mutants) {
     if (m.ignored) continue;
     const id = hash(`${m.file}:${m.line}:${m.mutator}:${m.method}:${m.mutation_key||''}`);
     ids.add(id);
