@@ -83,6 +83,9 @@ try {
  assert.ok(own(),'a write to the inline tests registers the file');
  await new Promise(r=>setTimeout(r,Math.max(0,handlersDone-Date.now()))); // the handlers exit before the repo is removed
  const profile=fs.readdirSync(profileDir).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(profileDir,f),'utf8')));
+ // The installed shell command fails open. Missing preload records or source anchors must still fail this diagnostic.
+ const observed=new Map();for(const record of profile)if(record.kind==='hook'&&record.counts.engine_load===1){assert.ok(!observed.has(record.sample),'duplicate profile: '+record.sample);observed.set(record.sample,record);}
+ for(const pair of Object.values(profile_pairs).flat())assert.ok(observed.has(pair.sample),'missing profile: '+pair.sample);
  console.error(JSON.stringify({distribution_ms,control_distribution_ms}));
  const system={node:process.version,platform:process.platform,arch:process.arch,logical_cpus:os.cpus().length,cpu:os.cpus()[0]?.model,order:['hook','bare','help'],profile_limit:100};
  console.log(JSON.stringify({system,entrypoint:installed+' (installed hook command)',samples:count,p95_ms,runtime_entrypoint:'scripts/mutagate-hook.cjs',runtime_p95_ms:runtime,claude_test_edit_p95_ms,distribution_ms,samples_ms,controls_ms,control_distribution_ms,sample_started_ms,profile_pairs,profile,copilot_test_edit_p95_ms,copilot_drain_p95_ms,budget_ms:80,tolerance_ms:80,large_tree}));
