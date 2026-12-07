@@ -314,7 +314,8 @@ All languages: your build files and mutation-tool configs are never changed, and
 **Java and Kotlin**
 
 - A target is a top-level class, interface or object. A nested class is part of the target of its outer class: `OrderBuilderTest` or `--target <package>.Order` for `Order.Builder`. Comments and strings do not count.
-- mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it.
+- mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it. PIT's tool dependencies do not enter the test classpath.
+- Test JVM arguments from Surefire `argLine` or Gradle `test.jvmArgs` are not passed to PIT. Tests that require them can report a red baseline even when the build's test task passes.
 - If JUnit 5's `junit-platform-launcher` is not declared, mutagate resolves the version that matches your JUnit.
 - Only one Maven or Gradle compile per repo runs at a time, so mutagate's own runs never compile over each other.
 - PIT checks classpath write stamps before and after the mutation run. If a build changes them, mutagate checks the build and tries once more within the same deadline. A second change gives an infrastructure error: run it again when no build runs. An entry the stamp cannot read counts by its own file metadata, or a constant if that also fails. The write walk stops at 200,000 entries (all classpath files and directories together) or 64 levels and uses a constant for the whole stamp; past that limit a build during the run is not detected. Changes behind unreadable entries, beyond those limits, or writes that restore both the bytes and their stamp (size, mtime, ctime and inode) cannot be detected.

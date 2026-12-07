@@ -43,7 +43,7 @@ export function missing(row, skill) {
     if (row.fixture.startsWith('java-')) {
       const version = command(runners().javaExe(src), ['-version'], src).match(/version "(?:1\.)?(\d+)/)?.[1];
       if (!(Number(version) >= 11)) return 'requires Java 11+';
-      if (row.fixture === 'java-maven') {
+      if (row.fixture.startsWith('java-maven')) {
         command('mvn', ['-o', '--version'], src);
         if (row.id?.includes('/linked-')) command('javac', ['-version'], src);
         if (row.id?.endsWith('/build-file')) command('jar', ['--version'], src);
@@ -74,7 +74,7 @@ export function missing(row, skill) {
 export function prepare(s, src, row) {
   if (row.fixture.startsWith('ts-')) fs.cpSync(path.join(src,'node_modules'),path.join(s.repo,'node_modules'),{ recursive: true, verbatimSymlinks: true });
   if (row.fixture === 'python-uv') s.env.UV_PROJECT_ENVIRONMENT = path.join(src,'.venv');
-  if (row.fixture === 'java-maven') write(s.repo, '.mvn/maven.config', '-o\n');
+  if (row.fixture.startsWith('java-maven')) write(s.repo, '.mvn/maven.config', '-o\n');
   if (row.fixture.startsWith('java-gradle')) {
     s.env.RUN_HISTORY_GRADLE = gradleBin(src);
     write(s.repo, win ? 'gradlew.bat' : 'gradlew', win ? '@call "%RUN_HISTORY_GRADLE%" --offline %*\r\n' : '#!/bin/sh\nexec "$RUN_HISTORY_GRADLE" --offline "$@"\n');

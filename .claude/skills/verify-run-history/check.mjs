@@ -8,7 +8,7 @@ import { report } from '../verify-stop-gate/anchors.mjs';
 import { defaults, full } from './rows.mjs';
 import { mutants, mutate } from './mutants.mjs';
 
-const SYNC = '38e4f6a', FLOOR = 12, here = path.relative(root, import.meta.dirname);
+const SYNC = 'eca617f', FLOOR = 13, here = path.relative(root, import.meta.dirname);
 const keep = process.env.KEEP === '1', win = process.platform === 'win32';
 function result(s, row, allowRaceError = false) {
   const p = s.cli(['run', row.test, ...row.args || [], '--sync', '--json']);
@@ -39,7 +39,7 @@ function compare(row, skill) {
   try {
     const s = make();
     row.beforeHistory?.(s);
-    let history, recovery;
+    let history, recovery, initial;
     function notify(file,id) {
       const p = s.cli(['hook','PostToolUse','--harness','claude'], { input: JSON.stringify({ session_id: 'history', cwd: s.repo,
         hook_event_name: 'PostToolUse', tool_name: 'Write', tool_use_id: id, tool_input: { file_path: path.join(s.repo,file), content: final.get(file) } }) });
@@ -67,7 +67,7 @@ function compare(row, skill) {
       const next = result(s,row,stage.checkRecovery);
       stage.afterRun?.(s);
       if (history?.started_at === next.started_at) throw Error('the CLI returned the previous Result without running the tool');
-      history = next; scores.push(next.score);
+      initial ||= next; history = next; scores.push(next.score);
       if (stage.checkRecovery) {
         notify(stage.notify,'after-build');
         recovery = result(s,row);
@@ -75,6 +75,8 @@ function compare(row, skill) {
       }
     }
     const clean = fresh();
+    if (row.unchanged && (!equal(compared(initial),compared(history)) || !equal(compared(initial),compared(clean))))
+      throw Error('cold, reused and clean Results differ: ' + [initial,history,clean].map(show).join(', '));
     let again;
     if (recovery) {
       again = fresh();

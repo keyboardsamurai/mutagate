@@ -30,18 +30,18 @@ Exit 1 means an unexpected outcome, a stale mutant, a bad invocation or a broken
 
 ## Baseline
 
-Measured at `6129b81` on macOS with Node 22.17.1, JDK 21.0.2, the fixture dependencies installed and other checks running on the host. No row was skipped in these runs.
+Full, mutants and anchors measured for the PIT classpath repair from `eca617f` on macOS with Node 22.17.1, JDK 21.0.2 and other checks running on the host. No row was skipped. The default is covered by the full run; its separate time below is the prior measurement at `6129b81`.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
 | Default | 5 | 5 hold | 42.6 s |
-| Full | 21 | 20 hold, 1 known gap (19 hold, 1 skipped on a case-sensitive filesystem) | 205.2 s |
-| Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 115.1 s |
-| Anchors | 12 citations | All resolve | <1 s |
+| Full | 22 | 21 hold, 1 known gap (20 hold, 1 skipped on a case-sensitive filesystem) | 315.3 s |
+| Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 168.6 s |
+| Anchors | 13 citations | All resolve | <1 s |
 
-## Coverage at sync commit `38e4f6a`
+## Coverage since `eca617f`
 
-This sync changes only directory identity in the PIT write walk: BigInt stats keep large Windows inode IDs distinct, including link targets. The native and large-ID depth tests require the bound constant. The affected linked-directory and build-output-race rows hold (2 rows, 0 skipped, 20.3 s); M7 and M9 are caught (2 rows, 0 skipped, 14.0 s). The full baseline above is from the prior sync.
+The PIT launch classpath is excluded from test JVMs. The new Maven/JUnit 4 control declares `org.apache.commons.lang3.LongRange` with a method that the bundled library lacks. Its cold, reused and clean Results must match. The reused run must leave the compile-cache stamp unchanged. The integration fixture checks weak and strong tests; with `eca617f` it reports a Red baseline and CLI 3 although Maven passes. With the repair, its scores are 0 and 1. JVM arguments from the project remain outside this change.
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.
@@ -60,6 +60,7 @@ It receives the same final file edits and deletions. The comparison selects the 
 | build output written during a run | Gradle multi-module | Replace the JAR during validation. Require no false pass, then compare the quiet forced rerun with two clean builds. |
 | linked-class, linked-directory | Maven | Run build-undo with the class file or its enclosing directory linked to the agent build output. |
 | undo-keep-mtime | Maven | Repeat build-undo with the original source mtime. |
+| tool-class | Maven/JUnit 4 | Run a class that collides with a tool dependency, invalidate the Result without changing input bytes, reuse the compiled classpath, then compare with a clean build. |
 
 The default covers Vitest/helper, Maven/helper and build-undo, and both Go rows. Use `--full` for the other rows.
 The JVM build-undo rows send the synchronous production-write hook on restore.
@@ -98,6 +99,7 @@ Repair would require forcing recompilation in the agent's build directory or iso
 - Session base discovery selects a Registration. The marked Worker checks the mark before publication. These rows start a synchronous run for a named test and compare its Result.
 - JVM resolution uses languages.cjs#jvm:"targets: (file, read, want)" and kotlin-source.cjs#kotlinCode to find top-level declarations. The Java rows keep the same Target across the edit and the clean build.
 - JVM compile reuse lives in runners.cjs#pit:"cpStamp". The write stamp at runners.cjs#pit:"let runStamp" precedes validation; runners.cjs#pit:"runStamp !== classpathStamp" checks it after PIT. The file keys come from inputs.cjs#statKey. JavaScript and Go exercise runners.cjs#stryker and runners.cjs#goRunner.
+- The collision control exercises runners.cjs#pit:"--includeLaunchClasspath". PIT and its test plugin keep their launcher classpath; project tests use the project classpath.
 - The CLI reaches mutagate.mjs#runTarget and consults mutagate.mjs#loadResult before invoking a Runner.
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.
 - Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Neither has a row here.

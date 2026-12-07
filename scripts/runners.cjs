@@ -194,9 +194,10 @@ async function pit(c, t, dir, opts, retry = false) {
   const junit5 = cp.some(p => p.includes('junit-jupiter')),
     toolJars = await jars(c, junit5, tierA),
     tier = tierA ? 'A' : 'B';
+  // Keep PIT and its plugins on the launcher; their dependencies must not shadow project classes in test JVMs.
   const args = ['-cp', toolJars.join(path.delimiter), 'org.pitest.mutationtest.commandline.MutationCoverageReport', '--classPath', cp.filter(Boolean).join(
       ','), '--sourceDirs', source.join(','), '--mutableCodePaths', main.join(','), '--reportDir', dir, '--targetClasses', pitTargets(c, t),
-    '--targetTests', t.testNames.join(','), '--outputFormats', 'XML,CSV', '--mutators', 'DEFAULTS', '--timestampedReports', 'false',
+    '--includeLaunchClasspath', 'false', '--targetTests', t.testNames.join(','), '--outputFormats', 'XML,CSV', '--mutators', 'DEFAULTS', '--timestampedReports', 'false',
     '--threads', String(Math.min(4, os.availableParallelism())), '--timeoutConst', '4000', '--failWhenNoMutations',
     'false'
   ];
