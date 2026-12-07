@@ -1,0 +1,160 @@
+[
+  {
+    "version": "2.5.1",
+    "module": "declarations",
+    "run": {
+      "code": 0,
+      "output": "\n- Mutation testing starting -\n\nThese are the steps:\n1. A full test suite run will be made to make sure we\n   can run the tests successfully and we know how long\n   it takes (to detect infinite loops for example)\n2. Mutants will be generated and checked\n\nResults are stored in .mutmut-cache.\nPrint found mutants with `mutmut results`.\n\nLegend for output:\n\ud83c\udf89 Killed mutants.   The goal is for everything to end up in this bucket.\n\u23f0 Timeout.          Test suite took 10 times as long as the baseline so were killed.\n\ud83e\udd14 Suspicious.       Tests took a long time, but not long enough to be fatal.\n\ud83d\ude41 Survived.         This means your tests need to be expanded.\n\ud83d\udd07 Skipped.          Skipped.\n\nmutmut cache is out of date, clearing it...\n1. Running tests without mutations\n\n\n2. Checking mutants\n\n",
+      "error": ""
+    },
+    "raw": []
+  },
+  {
+    "version": "2.5.1",
+    "module": "sentinel",
+    "run": {
+      "code": 2,
+      "output": "\n- Mutation testing starting -\n\nThese are the steps:\n1. A full test suite run will be made to make sure we\n   can run the tests successfully and we know how long\n   it takes (to detect infinite loops for example)\n2. Mutants will be generated and checked\n\nResults are stored in .mutmut-cache.\nPrint found mutants with `mutmut results`.\n\nLegend for output:\n\ud83c\udf89 Killed mutants.   The goal is for everything to end up in this bucket.\n\u23f0 Timeout.          Test suite took 10 times as long as the baseline so were killed.\n\ud83e\udd14 Suspicious.       Tests took a long time, but not long enough to be fatal.\n\ud83d\ude41 Survived.         This means your tests need to be expanded.\n\ud83d\udd07 Skipped.          Skipped.\n\nmutmut cache is out of date, clearing it...\n1. Running tests without mutations\n\n\n2. Checking mutants\n\n",
+      "error": ""
+    },
+    "raw": [
+      {
+        "file": "sentinel.py",
+        "method": "",
+        "line": 3,
+        "status": "SURVIVED",
+        "mutator": "mutmut:-    UNSET = object()|+    UNSET = None",
+        "description": "-    UNSET = object(); +    UNSET = None"
+      },
+      {
+        "file": "sentinel.py",
+        "method": "__repr__",
+        "line": 5,
+        "status": "KILLED",
+        "mutator": "mutmut:-        return f\"{self.__class__.__name__}.{self.name}\"|+        return f\"XX{self.__class__.__name__}.{self.name}XX\"",
+        "description": "-        return f\"{self.__class__.__name__}.{self.name}\"; +        return f\"XX{self.__class__.__name__}.{self.name}XX\""
+      }
+    ]
+  },
+  {
+    "version": "2.5.1",
+    "module": "unreached",
+    "run": {
+      "code": 2,
+      "output": "\n- Mutation testing starting -\n\nThese are the steps:\n1. A full test suite run will be made to make sure we\n   can run the tests successfully and we know how long\n   it takes (to detect infinite loops for example)\n2. Mutants will be generated and checked\n\nResults are stored in .mutmut-cache.\nPrint found mutants with `mutmut results`.\n\nLegend for output:\n\ud83c\udf89 Killed mutants.   The goal is for everything to end up in this bucket.\n\u23f0 Timeout.          Test suite took 10 times as long as the baseline so were killed.\n\ud83e\udd14 Suspicious.       Tests took a long time, but not long enough to be fatal.\n\ud83d\ude41 Survived.         This means your tests need to be expanded.\n\ud83d\udd07 Skipped.          Skipped.\n\nmutmut cache is out of date, clearing it...\n1. Running tests without mutations\n\n\n2. Checking mutants\n\n",
+      "error": ""
+    },
+    "raw": [
+      {
+        "file": "unreached.py",
+        "method": "increment",
+        "line": 2,
+        "status": "SURVIVED",
+        "mutator": "mutmut:-    return x + 1|+    return x - 1",
+        "description": "-    return x + 1; +    return x - 1"
+      },
+      {
+        "file": "unreached.py",
+        "method": "increment",
+        "line": 2,
+        "status": "SURVIVED",
+        "mutator": "mutmut:-    return x + 1|+    return x + 2",
+        "description": "-    return x + 1; +    return x + 2"
+      }
+    ]
+  },
+  {
+    "version": "3.5.0",
+    "module": "declarations",
+    "run": {
+      "code": 1,
+      "output": "\n    done in 37ms (1 files mutated, 0 ignored, 0 unmodified)\n\n..                                                                       [ 50%]\nStopping early, because we could not find any test case for any mutant. It seems that the selected tests do not cover any code that we mutated.\nYou can set debug=true to see the executed test names in the output above.\nYou can use mutmut browse to check which parts of the source code we mutated.\nIf some of the mutated code should be covered by the executed tests, consider opening an issue (with a MRE if possible).\n\n",
+      "error": ""
+    },
+    "raw": []
+  },
+  {
+    "version": "3.5.0",
+    "module": "sentinel",
+    "run": {
+      "code": 1,
+      "output": "\n    done in 33ms (1 files mutated, 0 ignored, 0 unmodified)\n\n..                                                                       [ 50%]\nStopping early, because we could not find any test case for any mutant. It seems that the selected tests do not cover any code that we mutated.\nYou can set debug=true to see the executed test names in the output above.\nYou can use mutmut browse to check which parts of the source code we mutated.\nIf some of the mutated code should be covered by the executed tests, consider opening an issue (with a MRE if possible).\n\n",
+      "error": ""
+    },
+    "raw": []
+  },
+  {
+    "version": "3.5.0",
+    "module": "unreached",
+    "run": {
+      "code": 1,
+      "output": "\n    done in 28ms (1 files mutated, 0 ignored, 0 unmodified)\n\n..                                                                       [ 50%]\nStopping early, because we could not find any test case for any mutant. It seems that the selected tests do not cover any code that we mutated.\nYou can set debug=true to see the executed test names in the output above.\nYou can use mutmut browse to check which parts of the source code we mutated.\nIf some of the mutated code should be covered by the executed tests, consider opening an issue (with a MRE if possible).\n\n",
+      "error": ""
+    },
+    "raw": [
+      {
+        "file": "unreached.py",
+        "method": "increment",
+        "line": 2,
+        "status": "PENDING",
+        "mutator": "mutmut:-    return x + 1|+    return x - 1",
+        "description": "-    return x + 1; +    return x - 1"
+      },
+      {
+        "file": "unreached.py",
+        "method": "increment",
+        "line": 2,
+        "status": "PENDING",
+        "mutator": "mutmut:-    return x + 1|+    return x + 2",
+        "description": "-    return x + 1; +    return x + 2"
+      }
+    ]
+  },
+  {
+    "version": "3.8.1",
+    "module": "declarations",
+    "run": {
+      "code": 1,
+      "output": "\n    done in 52ms (1 files mutated, 0 ignored, 0 unmodified)\n\n.                                                                        [100%]\n1 passed in 0.01s\nStopping early, because we could not find any test case for any mutant. It seems that the selected tests do not cover any code that we mutated.\nYou can set debug=true to see the executed test names in the output above.\nYou can use mutmut browse to check which parts of the source code we mutated.\nIf some of the mutated code should be covered by the executed tests, consider opening an issue (with a MRE if possible).\n\n",
+      "error": ""
+    },
+    "raw": []
+  },
+  {
+    "version": "3.8.1",
+    "module": "sentinel",
+    "run": {
+      "code": 1,
+      "output": "\n    done in 40ms (1 files mutated, 0 ignored, 0 unmodified)\n\n.                                                                        [100%]\n1 passed in 0.01s\nStopping early, because we could not find any test case for any mutant. It seems that the selected tests do not cover any code that we mutated.\nYou can set debug=true to see the executed test names in the output above.\nYou can use mutmut browse to check which parts of the source code we mutated.\nIf some of the mutated code should be covered by the executed tests, consider opening an issue (with a MRE if possible).\n\n",
+      "error": ""
+    },
+    "raw": []
+  },
+  {
+    "version": "3.8.1",
+    "module": "unreached",
+    "run": {
+      "code": 1,
+      "output": "\n    done in 36ms (1 files mutated, 0 ignored, 0 unmodified)\n\n.                                                                        [100%]\n1 passed in 0.00s\nStopping early, because we could not find any test case for any mutant. It seems that the selected tests do not cover any code that we mutated.\nYou can set debug=true to see the executed test names in the output above.\nYou can use mutmut browse to check which parts of the source code we mutated.\nIf some of the mutated code should be covered by the executed tests, consider opening an issue (with a MRE if possible).\n\n",
+      "error": ""
+    },
+    "raw": [
+      {
+        "file": "unreached.py",
+        "method": "increment",
+        "line": 2,
+        "status": "PENDING",
+        "mutator": "mutmut:-    return x + 1|+    return x - 1",
+        "description": "-    return x + 1; +    return x - 1"
+      },
+      {
+        "file": "unreached.py",
+        "method": "increment",
+        "line": 2,
+        "status": "PENDING",
+        "mutator": "mutmut:-    return x + 1|+    return x + 2",
+        "description": "-    return x + 1; +    return x + 2"
+      }
+    ]
+  }
+]

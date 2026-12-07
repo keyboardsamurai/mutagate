@@ -651,7 +651,7 @@ function joinReports(list, max = Infinity) {
 }
 function report(r, cfg = DEFAULTS) {
   if (r.status === 'unscored' && r.error) return `mutagate: ${clean(r.target)} unscored: ${clean(r.error)}`;
-  if (r.status === 'error') return `mutagate: ${clean(r.target)} could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}`.slice(0, 1800);
+  if (r.status === 'error') return `mutagate: ${clean(r.target)} could not be scored: ${clean(r.error)}. ${r.agent_caused ? "Fix the failing or non-compiling tests; mutation testing needs them green. If these tests pass in the project's own test command, the mutation tool could not run them as the build does; leave the tests as they are, tell the user, and see README: Runner limits." : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}`.slice(0, 1800);
   const footer = r.survived > 0 ? '\n' + FOOTER : '', lines = [], groups = new Map();
   let shown = 0;
   const heading = n =>

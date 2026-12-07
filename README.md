@@ -311,6 +311,10 @@ An equivalent mutant can never be killed, so it would hold the score down foreve
 
 All languages: your build files and mutation-tool configs are never changed, and `dist/` is never searched for targets. Go and C# runs use their own scratch config and reports and ignore any config of yours. A test that fits no target, or more than one, is not gated: mutagate lists the candidates, and the gate checks the test only after `run <test> --target <target>`.
 
+### Runner limits
+
+If the mutation tool reports failing or non-compiling tests, run the project's own test command. If that command passes, leave the tests as they are and tell the user: the mutation tool could not run them as the build does. The error still blocks once, then allows with a warning. For example, PIT does not yet pass Maven Surefire `argLine` or Gradle `test.jvmArgs` to its child JVMs; tests that need those settings can pass in the build and fail in PIT ([#126](https://github.com/keyboardsamurai/mutagate/issues/126)).
+
 **Java and Kotlin**
 
 - A target is a top-level class, interface or object. A nested class is part of the target of its outer class: `OrderBuilderTest` or `--target <package>.Order` for `Order.Builder`. Comments and strings do not count.
@@ -327,7 +331,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 - mutmut runs on a copy of the project, so your working tree is never mutated. src layouts work.
 - mutmut 3 runs the tests in its own `mutants/` copy. mutagate puts the scoped inputs of the project in it (see `mainRoots` and `exclude`; not docs, reports, hidden directories or files above the project root), so a `conftest.py`, `pytest.ini` or `tox.ini` above the tests works. mutmut 3 needs the Python project at the repo root: a project in a subdirectory gives an error or an unscored result.
 - `conftest.py` and `__init__.py` are never treated as tests.
-- mutmut 3 does not mutate decorated functions (except `@staticmethod` and `@classmethod`), for example FastAPI or Flask routes. A target that has only such functions has nothing to mutate and passes.
+- mutmut 3 does not mutate decorated functions (except `@staticmethod` and `@classmethod`), for example FastAPI or Flask routes. A target with no eligible mutants, including declarations only or methods the tool cannot mutate, is Final unscored with "no mutants to test": `run --sync` and `check` exit 0 and it has no gate obligation. This is not a measured passing score. mutagate disables coverage-only generation; mutable code that the tests do not reach still has mutants and keeps its gate obligation. The one-time block after a drop in mutant count still applies.
 
 **TypeScript and JavaScript**
 

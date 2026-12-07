@@ -14,7 +14,8 @@ function tomlConfig(major, minor, t, inputs = []) {
   // has, so a file outside the directories of t.file goes in with its top directory outside them.
   const dirs = f => f.split('/').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join('/')), own = dirs(t.file);
   const copy = [...new Set(inputs.filter(f => f !== t.file).map(f => dirs(f).find(d => !own.includes(d)) || f))];
-  const extra = copy.length ? `also_copy = ${list(copy)}\n` : '';
+  // Inventory must include mutable code the tests do not reach, also when the project enables this option.
+  const extra = `mutate_only_covered_lines = false\n` + (copy.length ? `also_copy = ${list(copy)}\n` : '');
   return modern(major, minor)
     ? `\n[tool.mutmut]\nsource_paths = ${list([t.file])}\npytest_add_cli_args_test_selection = ${list(t.tests)}\nuse_setproctitle = false\n${extra}`
     : `\n[tool.mutmut]\npaths_to_mutate = ${list([t.file])}\ntests_dir = ${list(t.tests)}\npytest_add_cli_args = ${list(['-x', '-q', ...t.tests])}\n${extra}`;

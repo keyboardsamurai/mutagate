@@ -115,3 +115,14 @@ test('a lock wait cut at the deadline is kind budget, and selectGo and the cargo
   await assert.rejects(r.selectGo(c, opts), e => cut('gomutants')(e) && e.runner === 'gomutants');
   await assert.rejects(r.cargoRunner(c, {}, '', opts), cut('cargo-mutants'));
 });
+
+test('every language reports the project-test fallback for an agent-caused error', () => {
+  for (const language of ['java','kotlin','python','typescript','javascript','go','csharp','rust']) {
+    const r = {target:'example',language,status:'error',error:'tests failed before mutation',agent_caused:true};
+    const report = m.report(r,m.DEFAULTS);
+    assert.match(report,/Fix the failing or non-compiling tests/);
+    assert.ok(report.includes("If these tests pass in the project's own test command"));
+    assert.match(report,/leave the tests as they are, tell the user, and see README: Runner limits\./);
+    assert.doesNotMatch(m.report({...r,agent_caused:false},m.DEFAULTS),/leave the tests/);
+  }
+});
