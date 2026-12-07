@@ -22,3 +22,16 @@ if(selected.includes('java-maven'))test('Maven diff scope keeps the test module 
   const pit=calls.filter(c=>c.args.includes('--targetTests'));assert.ok(pit.length);
   for(const call of pit)assert.equal(call.args[call.args.indexOf('--includeLaunchClasspath')+1],'false');
 });
+
+if(selected.includes('python-pip'))test('Python declarations retain No mutants to test with a known diff comparison (#128, #30)',{timeout:180000},t=>{
+  const row=cases.find(r=>r.fixture==='python-pip'),s=fixture(row);t.after(()=>s.rm());
+  fs.writeFileSync(path.join(s.repo,row.file),'from typing import NamedTuple\nclass Point(NamedTuple):\n    x: int\n');
+  fs.writeFileSync(path.join(s.repo,s.expected.test),'from pricing import Point\ndef test_point():\n    assert Point(1).x == 1\n');
+  git(s,'add','.');git(s,'commit','-qm','declarations and their test');
+  for(const scope of ['target','diff']) {
+    const id='inventory-'+scope;start(s,id,scope);const {r,code}=run(s,id,scope);
+    assert.equal(r.raw.length,0);assert.equal(r.status,'unscored');assert.equal(r.score,null);assert.equal(code,0);
+    assert.equal(r.error,'no mutants to test in '+row.file);assert.notEqual(r.scope_empty,true);
+    if(scope==='diff'){assert.equal(r.scope_fallback,null);assert.equal(r.whole_target.status,'unscored');}
+  }
+});
