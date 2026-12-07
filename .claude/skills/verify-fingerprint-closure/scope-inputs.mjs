@@ -7,8 +7,8 @@ import {cases,fixture,git,start,run} from '../../../test/diff-integration.mjs';
 import {prepareDiff} from '../verify-run-history/tools.mjs';
 export const scopeRows = ['base-head','score-scope','commit-only'].map(name=>({id:'diff/'+name,fixture:'java-maven'}));
 export const scopeMutants = [
-  {id:'M7 omit base.head',rows:['diff/base-head'],edits:[['...scope ? [scope] : []','...scope ? [Object.fromEntries(Object.entries(scope).filter(([k]) => k !== "head"))] : []']]},
-  {id:'M8 omit score scope',rows:['diff/score-scope'],edits:[['scoreConfig(c.config), files.map','(({scoreScope, ...cfg}) => cfg)(c.config), files.map'],['...scope ? [scope] : []','...[]']]}
+  {id:'M7 omit base.head',rows:['diff/base-head'],edits:[['head: scope.base?.head ?? null, ', '']]},
+  {id:'M8 omit score scope',rows:['diff/score-scope'],edits:[['scoreConfig(c.config), files.map','(({scoreScope, ...cfg}) => cfg)(c.config), files.map'],['...scope ? [{ head: scope.base?.head ?? null, early: scope.base?.early ?? null, off: scope.disabled }] : []','...[]']]}
 ];
 export function mutateScope(root,skill,mutant) {
   for(const dir of ['scripts','references'])fs.cpSync(path.join(root,dir),path.join(skill,dir),{recursive:true});

@@ -253,8 +253,8 @@ function extractPaths(p, loose = false) {
 }
 const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'outcome.cjs', 'dotnet.cjs', 'runners.cjs', 'scope.cjs', 'base.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
 const scoreConfig = cfg => { const out = { ...cfg }; if (out.scoreScope === 'target') delete out.scoreScope; return out; };
-function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t), scope = scoreDescriptor(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs');
-  return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, scoreConfig(c.config), files.map(f => [f, fileDigest(path.join(c.repo,f))]), ...scope ? [scope] : []])); }
+function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs'), scope = c.config.scoreScope === 'diff' && scoreBase(c);
+  return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, scoreConfig(c.config), files.map(f => [f, fileDigest(path.join(c.repo,f))]), ...scope ? [{ head: scope.base?.head ?? null, early: scope.base?.early ?? null, off: scope.disabled }] : []])); }
 
 const stamp = (c, files) => runtimeRequire('./inputs.cjs').stamp([...implementation, ...references, ...files.map(f => path.join(c.repo, f)), ...c.config.scoreScope === 'diff' ? [baseFile(c), baseOff(c)] : []]);
 const targetKey = t => hash([t.module, t.target].filter(Boolean).join(':'));
@@ -299,15 +299,14 @@ const baseError = (c, e) => { trace(c, 'base', { decision: 'error', error: clean
 const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = !exists(baseOff(c)) && b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { baseError(c, e); return 'HEAD'; } };
 
 const scopeRules = () => runtimeRequire('./scope.cjs');
-const runningScopes = new WeakMap(), scopeStamps = new WeakMap(), scopeStamp = (c, t) => runtimeRequire('./inputs.cjs').stamp([baseFile(c), baseOff(c), path.join(c.repo, t.file)]);
+const scoreBase = c => {
+  let base; try { base = runtimeRequire('./base.cjs').load(baseFile(c)); if (base && (!base.dirty || Array.isArray(base.dirty))) base = {}; } catch { base = {}; }
+  return { base, disabled: exists(baseOff(c)) };
+};
 function scoreDescriptor(c, t) {
   if (c.config.scoreScope !== 'diff' || !t) return undefined;
-  const prepared = runningScopes.get(c); if (prepared?.file === t.file) return prepared; // Runner build reuse uses this run's descriptor.
-  const before = scopeStamp(c, t), disabled = exists(baseOff(c)); let base;
-  try { base = runtimeRequire('./base.cjs').load(baseFile(c)); } catch { base = {}; }
-  const d = scopeRules().descriptor(c.repo, t.file, base, { disabled }); scopeStamps.set(d, before); return d;
+  const { base, disabled } = scoreBase(c); return scopeRules().descriptor(c.repo, t.file, base, { disabled });
 }
-const scopeUnwritten = (c, t, d) => !d || d.file === t.file && scopeStamps.get(d) === scopeStamp(c, t);
 
 function sessionBase(c, early = false) {
   if (exists(baseOff(c))) return null;
@@ -472,26 +471,22 @@ const removeGone = (c, key) => updateState(c, s => { if (s.targets[key] && !fore
 
 
 async function runTarget(c, key, runner) {
-  let scope = scoreDescriptor(c, state(c).targets[key]);
   const take = () => lock(targetLock(c, key), Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000));
   let release = await take();
   if (!release) return null;
   try {
     const current = state(c).targets[key]; if (!current || gone(c, current)) return null;
-    const cached = loadResult(c, key, current, undefined, true, scope);
+    const cached = loadResult(c, key, current);
     if (cached && !runner && !retryable(cached)) return cached;
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt && c.settle && !await c.settle()) return null; // retry after edits; async settle waits for edits/builds
       const { targets, choices } = state(c), t = targets[key];
       if (!t || gone(c, t)) return null;
-      if (scope && attempt) scope = scoreDescriptor(c, t);
-      if (!scopeUnwritten(c, t, scope)) continue;
-      const prior = scope && statKeyOrEmpty(resultFile(c, key));
       const start = Date.now(), files = runtimeRequire('./inputs.cjs').inputFiles(c, t), seen = stamp(c, files), // the stat keys first, then the fingerprint
-        fp = fingerprint(c, t, files, scope), attempts = cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1; // ADR-0003
+        fp = fingerprint(c, t, files), scope = scoreDescriptor(c, t), attempts = cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1; // ADR-0003
       const { result, clipped } = await execute(c, key, t, choices, start, attempts, runner, scope);
       if (clipped) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: clipped.message }); return null; }
-      const published = await publish(c, key, t, result, fp, seen, prior);
+      const published = await publish(c, key, t, result, fp, seen);
       trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
       if (published) return identify(dropResult(c, state(c).targets[key], result), t.generation);
     }
@@ -502,12 +497,11 @@ async function runTarget(c, key, runner) {
 const invalidate = (c, key, start) => updateState(c, s => { const t = s.targets[key]; if (t) { t.resultGeneration = null; t.lastRunMs = Math.max(Date.now() - start, t.lastRunMs || 0); } });
 
 
-async function publish(c, key, t, result, fp, seen, prior) {
-  const after = runtimeRequire('./inputs.cjs').inputFiles(c, t), scope = scoreDescriptor(c, t), now = fingerprint(c, t, after, scope), unwritten = stamp(c, after) === seen && scopeUnwritten(c, t, scope);
+async function publish(c, key, t, result, fp, seen) {
+  const after = runtimeRequire('./inputs.cjs').inputFiles(c, t), now = fingerprint(c, t, after), unwritten = stamp(c, after) === seen;
   return updateState(c, s => {
     const latest = s.targets[key];
     if (!(latest && latest.generation === t.generation && now === fp && unwritten && (!c.marked || latest.found))) return false;
-    if (scope && statKeyOrEmpty(resultFile(c, key)) !== prior) return false; // Another run published while the descriptor was checked.
 
     if (s.outbox?.some(e => e.key === key && e.run === result.started_at)) s.outbox = s.outbox.filter(e => e.key !== key);
     if (latest.mutantsDropped === undefined) { // compare with the last below Result of the session, also across error and other unscored Results
@@ -543,15 +537,14 @@ const droppedResults = new WeakSet();
 const dropResult = (c, t, r, total = r && mutantCount(r)) => { if (!(t?.mutantsDropped > 0 && passes(c, t, r) && total < t.mutantsDropped)) return r;
   const view = { ...r, status: 'unscored', score: null, error: `the mutants of ${t.target} went from ${t.mutantsDropped} to ${total} in this session; the passing score has fewer mutants. If the code is gone, stop again; if an exclusion is right, a person records it with mutagate waive` }; droppedResults.add(view); return view; };
 const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
-function loadResult(c, key, t, expectedFingerprint, diff = true, scope) {
-  const prepared = scope; scope ??= scoreDescriptor(c, t);
-  const currentFingerprint = scope && !prepared ? fingerprint(c, t, undefined, scope) : expectedFingerprint;
+function loadResult(c, key, t, expectedFingerprint, diff = true) {
+  const currentFingerprint = c.config.scoreScope === 'diff' && t ? fingerprint(c, t) : expectedFingerprint;
 
-  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json')), diff, JSON.stringify([scoreConfig(c.config), scope])].join('|'), r = cacheJson(file);
+  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json')), diff, JSON.stringify(scoreConfig(c.config))].join('|'), r = cacheJson(file);
   if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
-    (currentFingerprint ?? fingerprint(c, t, undefined, scope)) || expectedFingerprint && expectedFingerprint !== currentFingerprint || !scopeUnwritten(c, t, scope)) return null;
+    (currentFingerprint ?? fingerprint(c, t)) || expectedFingerprint && expectedFingerprint !== currentFingerprint) return null;
   if (!r.raw) return identify(dropResult(c, t, r), t.generation);
-  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }, diff, scope) });
+  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }, diff, r.scope_descriptor) });
   return identify(dropResult(c, t, normalized.get(file).r, mutantCount(r)), t.generation);
 }
 
@@ -701,7 +694,7 @@ function report(r, cfg = DEFAULTS) {
 
 let loaded, copilotLoaded, harnessLoaded;
 const runners = () => loaded ??= runtimeRequire('./runners.cjs')({ lock, atomic, json, cacheJson, hash, pkg: languages.pkg, moduleRoot, fingerprint, targetKey });
-const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, scoreDescriptor, loadResult, publishedRun, currentRun, outboxGeneration, deliver, rootGate, detached, spawn }); // the copilot profile (ADR-0022)
+const copilot = () => copilotLoaded ??= runtimeRequire('./copilot.cjs')({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, currentRun, outboxGeneration, deliver, rootGate, detached, spawn }); // the copilot profile (ADR-0022)
 const harness = () => harnessLoaded ??= runtimeRequire('./harness.cjs')({ HARNESSES, SESSION_CMDS, exists, cliName, copilot, gate, rootGate, schedule, deliverReport }); // pick and the profiles (ADR-0022)
 const DOTNET_TEST = { sdk: '17.14.1', xunit: '2.9.3', runner: '3.1.5' };
 const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a file mutagate cannot read
@@ -724,7 +717,7 @@ async function execute(c, key, t, choices, start, attempts, runner, scope) {
       if (!tests.length) throw runtimeRequire('./outcome.cjs').fail('unscored', `its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`, { deleted: true });
       const run = runner ||
         runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
-      const runContext = { ...c, deadline: opts.deadline }; if (scope) runningScopes.set(runContext, scope);
+      const runContext = { ...c, deadline: opts.deadline };
       const produced = runtimeRequire('./outcome.cjs').classify(await run(runContext, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0030); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
       result = normalize(produced.raw, c, t, {
         started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
@@ -744,6 +737,7 @@ async function execute(c, key, t, choices, start, attempts, runner, scope) {
         error_mutants: 0, ...c.config.scoreScope === 'diff' ? { scope: 'diff' } : {}, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts, agent_caused: !!cause } : {}
       };
     }
+    if (scope) result.scope_descriptor = scope;
     return { result };
   } finally { if (process.env.MUTAGATE_DEBUG !== '1') fs.rmSync(dir, { recursive: true, force: true }); }
 }
