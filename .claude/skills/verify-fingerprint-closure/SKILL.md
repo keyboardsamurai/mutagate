@@ -5,7 +5,9 @@ description: Check mutagate Fingerprint inputs with real mutation tools after ch
 
 # Verify Fingerprint closure
 
-Anchor-only integration sync at `555a676`: all 13 anchors resolve. The full-check measurements below retain their recorded revisions; the full merged verification is stage I3b. No model changed at this sync.
+Full integration verification measured at `f49ed7e`, on macOS with Node 22.17.1 and JDK 21.0.2. Coverage sync: `32e2933`; its covered code is identical to the measured revision. All 13 anchors resolve.
+
+Full: 19 rows, 7 closed and 12 with no file to blank, 0 skipped (144.84 s). Mutants: 9 single-file witnesses and 2 private-input witnesses across 8 mutants, 0 skipped (103.82 s). The full run includes the default rows. The resolver changes since the prior sync select non-main JVM source roots and veto contradicted name matches; module boundaries and explicit choices retain their rules. They do not change Runner reuse or Fingerprint input selection. The language tests and the Kotlin shared-source diff interaction cover those choices.
 
 An edit that changes a Runner outcome must change the Fingerprint. Otherwise Stop can accept a Result for other code.
 

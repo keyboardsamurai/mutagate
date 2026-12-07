@@ -5,7 +5,9 @@ description: Check recovery after a hook or marked Worker dies or a session lock
 
 # Verify hook atomicity
 
-Anchor-only integration sync at `555a676`: all 27 anchors resolve. The full-check measurements below retain their recorded revisions; the full merged verification is stage I3b. No model changed at this sync.
+Full integration verification measured at `f49ed7e`, on macOS with Node 22.17.1 and JDK 21.0.2. Coverage sync: `32e2933`; its covered code is identical to the measured revision. All 27 anchors resolve.
+
+The full matrix checks 899 cuts across 31 groups plus the named rows, with 0 failures and 0 skips (310.83 s). All 11 mutants are caught across 22 named rows (8.54 s). The stated recovery limits remain. The covered engine files are unchanged since the prior sync.
 
 After a write hook loses the first Registration of a weak test, the next root Stop can recover it. The paired rows use one candidate that still differs from the Session base and a run that fits before the gate deadline. Stop must register the Target once and return the same block as the uncut write. With less time, the gate can give a pending block first. A busy lock must not consume a block the agent never sees.
 
@@ -59,7 +61,7 @@ Use `--only` with a comma-separated list from the table below to replay a scenar
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `555a676`
+## Coverage at sync commit `32e2933`
 
 | Scenario | What it checks |
 | --- | --- |

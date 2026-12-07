@@ -5,7 +5,9 @@ description: Use when changing runner history, compiled output reuse, or Result 
 
 # Verify run history
 
-Anchor-only integration sync at `555a676`: all 16 anchors resolve. The full-check measurements below retain their recorded revisions; the full merged verification is stage I3b. No model changed at this sync.
+Full integration verification measured at `f49ed7e`, on macOS with Node 22.17.1 and JDK 21.0.2. Coverage sync: `32e2933`; its covered code is identical to the measured revision. All 16 anchors resolve.
+
+Full: 31 rows, 30 hold and the known Maven undo-keep-mtime gap is reproduced, 0 skipped (561.47 s). Mutants: 11 reproducible mismatches across 9 mutants, 0 skipped (139.34 s). The full run includes the default rows. The resolver changes since the prior sync select non-main JVM source roots and veto contradicted name matches; module boundaries and explicit choices retain their rules. They do not change Runner reuse or Fingerprint input selection. The language tests and the Kotlin shared-source diff interaction cover those choices.
 
 For the same final input bytes and, in diff mode, the same Session base, a rerun must publish the same status, score and survivor IDs as a clean run.
 A stale kill can pass a test after its assertion helper becomes a no-op. A stale class can report survivors in a deleted method.

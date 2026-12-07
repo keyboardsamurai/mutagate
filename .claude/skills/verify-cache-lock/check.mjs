@@ -14,7 +14,7 @@ import { report as anchorReport, anchorsOf, resolve as resolveAnchor } from '../
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../../..');
 const JAR = process.env.TLA2TOOLS || path.join(os.homedir(), '.cache/tla/tla2tools.jar');
 const PINNED = 'd15655eeaff4b3f7b3d65c46b838bc0f35d131b2ef4b1e473689b62c98d4726f'; // TLC2 2026.10.24.013619 (rev 2ef2af8)
-const SYNC = '555a676', FILE = 'scripts/mutagate.mjs';
+const SYNC = '32e2933', FILE = 'scripts/mutagate.mjs';
 // The symbols that SKILL.md Coverage names, as anchors: a hunk of FILE that meets the span of one needs a model review.
 const COVERED = ['read', 'json', 'cacheJson', 'atomic', 'state', 'alive', 'owner', 'dead', 'abandoned', 'create', 'abandonedBreak', 'pause', 'breakLock', 'lock', 'updateState'].map(s => ['mutagate.mjs', s].join('#'));
 const PROCS = process.env.PROCS || '3'; // PROCS=4: only the kill rows, or the configurations in CONFIGS (CONFIGS=sleepKill,freeze)
@@ -113,7 +113,7 @@ const MUTANTS = [
 ];
 
 // The code anchors of the model, its map, the replays and this skill (anchors.mjs); fewer than FLOOR, the count at the last sync, fail.
-const FLOOR = 160, broken = anchorReport(REPO, ['Lock.tla', 'Lock.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f))), FLOOR);
+const FLOOR = 163, broken = anchorReport(REPO, ['Lock.tla', 'Lock.map.mjs', 'SKILL.md', 'check.mjs', 'repro.mjs'].map(f => path.relative(REPO, path.join(HERE, f))), FLOOR);
 if (process.argv.includes('--anchors')) process.exit(broken ? 1 : 0);
 if (!fs.existsSync(JAR)) {
   console.error(`No TLC at ${JAR}. Set TLA2TOOLS to a tla2tools.jar (pinned: TLC2 2026.10.24, sha256 ${PINNED}), or get one from https://github.com/tlaplus/tlaplus/releases.`);
