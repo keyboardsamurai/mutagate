@@ -82,7 +82,7 @@ function summaries(raw, target, config, d, waivers = []) {
   const whole = summary(all, target, config, waivers), chosen = summary(selected, target, config, waivers);
   const incomplete = raw.some(m => m.status === 'PENDING');
   const scope_empty = d.kind !== 'unavailable' && !incomplete && !selected.some(m => !m.rule);
-  if (scope_empty) chosen.error = `no mutants on lines changed since the Session base in ${target.file}${chosen.filtered_junk ? ` (${chosen.filtered_junk} filtered as junk)` : ''}`;
+  if (scope_empty) chosen.error = `no mutants on lines changed since the Session base commit in ${target.file}${chosen.filtered_junk ? ` (${chosen.filtered_junk} filtered as junk)` : ''}`;
   if (incomplete) for (const r of [whole, chosen]) if (r.status !== 'below') { r.status = 'unscored'; r.error = 'mutation run is incomplete'; }
   return { selected: chosen, whole, outside: summary(outside, target, config, waivers).survivors, warnings: [...warnings], scope_empty };
 }
@@ -107,7 +107,7 @@ function summary(mutants, target, config, waivers) {
   return r;
 }
 
-// A diff Result, with whole_target, outside_scope_survivors, scope_fallback and optional private scope_empty.
+// A diff Result, with whole_target, outside_scope_survivors, scope_fallback and optional scope_empty.
 // One group budget across both sections; the heading counts mutants, not groups. Never gives target-mode advice.
 function report(r, cfg, { ids = false, flags = '' } = {}) {
   const limit = ids ? Infinity : 1800, max = ids ? Infinity : cfg.maxSurvivors;
@@ -115,8 +115,8 @@ function report(r, cfg, { ids = false, flags = '' } = {}) {
   const footer = r.status === 'below' && r.survived > 0 ? '\n' + FOOTER : '';
   const figures = s => `${s.score === null ? 'unscored' : s.score.toFixed(2)} (${s.killed}/${s.killed + s.survived})`;
   const heading = shown => {
-    const score = r.status === 'error' ? `could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}` : r.status === 'unscored' && r.error ? `unscored: ${clean(r.error)}.` : `diff score ${figures(r)}, threshold ${r.threshold.toFixed(2)}.`;
-    return `mutagate: ${clean(r.target)}${flags} ${score} ${shown} in-scope survivors shown of ${r.survived}; ${outside.length} outside scope.${r.whole_target ? ` Whole Target: ${figures(r.whole_target)}.` : ''}`;
+    const score = r.status === 'error' ? `could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}` : r.status === 'unscored' && r.error ? `unscored: ${clean(r.error)}.` : `${r.scope_fallback ? 'whole-Target score (diff unavailable)' : 'diff score'} ${figures(r)}, threshold ${r.threshold.toFixed(2)}.`;
+    return `mutagate: ${clean(r.target)}${flags} ${score} ${shown} ${r.scope_fallback ? 'whole-Target' : 'in-scope'} survivors shown of ${r.survived}; ${outside.length} outside scope.${r.whole_target ? ` Whole Target: ${figures(r.whole_target)}.` : ''}`;
   };
   const fallback = r.scope_fallback ? [`diff unavailable: ${clean(r.scope_fallback)}; scoring the whole Target`] : [];
   const group = list => {
@@ -132,7 +132,7 @@ function report(r, cfg, { ids = false, flags = '' } = {}) {
   for (const [groups, information] of [[inside, false], [other, true]]) {
     for (const g of groups) {
       if (count >= max) break;
-      const next = [...lines, ...information && !outsideHeading ? ['Outside scope (information only):'] : [], g.text], n = shown + (information ? 0 : g.n);
+      const next = [...lines, ...information && !outsideHeading ? [r.scope_empty ? 'Outside scope (information only; no action needed):' : 'Outside scope (information only):'] : [], g.text], n = shown + (information ? 0 : g.n);
       if ([heading(n), ...fallback, ...next, ...warnings].join('\n').length + footer.length > limit) break;
       lines.splice(0, lines.length, ...next); shown = n; count++; if (information) outsideHeading = true;
     }
@@ -141,4 +141,4 @@ function report(r, cfg, { ids = false, flags = '' } = {}) {
   return [heading(shown), ...fallback, ...lines, ...warnings].join('\n').slice(0, limit - footer.length) + footer;
 }
 
-module.exports = { descriptor, membership, summaries, report };
+module.exports = { descriptor, membership, summaries, report, BAD_WAIVERS, FOOTER };

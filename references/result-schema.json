@@ -190,6 +190,9 @@
    "type": "integer",
    "minimum": 0
   },
+  "scope_empty": {
+   "type": "boolean"
+  },
   "scope": {
    "enum": [
     "diff"

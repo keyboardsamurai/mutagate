@@ -263,10 +263,24 @@ test('report puts in-scope groups first, caps groups across both sections and co
 
 test('empty and fallback reports state their reason and whole summary without policy advice', () => {
   const empty = scope.report(result([mutant(5)], d([])), config);
-  assert.match(empty, /no mutants on lines changed since the Session base/); assert.match(empty, /Whole Target: 0.00 \(0\/1\)/); assert.doesNotMatch(empty, /Kill survivors/);
+  assert.match(empty, /no mutants on lines changed since the Session base commit/); assert.match(empty, /Outside scope \(information only; no action needed\)/); assert.match(empty, /Whole Target: 0.00 \(0\/1\)/); assert.doesNotMatch(empty, /Kill survivors/);
   const fallback = scope.report(result([mutant(5)], { kind: 'unavailable', file: target.file, reason: 'Session base was recorded late' }), config);
+  assert.match(fallback.split('\n')[0], /whole-Target score \(diff unavailable\) 0.00/); assert.doesNotMatch(fallback.split('\n')[0], /diff score|in-scope/);
   assert.match(fallback, /diff unavailable: Session base was recorded late; scoring the whole Target/); assert.doesNotMatch(fallback, /changed in this diff/);
   assert.doesNotMatch(empty + fallback, /For future sessions|set scope|set scoreScope/);
+});
+
+test('C-M8: an omitted long in-scope group leaves no room for an outside example', () => {
+  const r = result([mutant(2, 'SURVIVED', { plain: 'x'.repeat(2000) }), mutant(5)]);
+  const text = scope.report(r, config);
+  assert.match(text, /0 in-scope survivors shown of 1/);
+  assert.doesNotMatch(text, /Outside scope \(|src\/a.js:5/);
+});
+
+test('C-M11: the outside heading counts mutants even when they share one group', () => {
+  const r = result([mutant(2, 'KILLED'), mutant(5), mutant(5, 'SURVIVED', { mutation_key: 'another' })]);
+  const text = scope.report(r, config);
+  assert.match(text, /; 2 outside scope/); assert.match(text, /×2/);
 });
 
 test('report bounds long groups and warnings, preserves its footer and strips control characters', () => {

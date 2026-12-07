@@ -601,8 +601,8 @@ export const reached = (c, key, r, text, printed) => { const s0 = state(c), pass
 // End of the Target lifecycle (ADR-0031).
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
-const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
 export function normalize(raw, c, t, meta = {}, diff = true, scope) {
+  const { BAD_WAIVERS } = runtimeRequire('./scope.cjs');
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
   if (c.config.scoreScope === 'diff') return normalizeScope(raw, c, t, meta, scope, invalid ? null : waivers);
@@ -673,14 +673,15 @@ function normalizeScope(raw, c, t, meta, descriptor, waivers) {
     started_at: meta.started_at || new Date().toISOString(), duration_ms: meta.duration_ms || 0, ...selected, warnings, ...meta,
     scope: 'diff', ...!raw.some(m => m.status === 'PENDING') ? { whole_target } : {}, outside_scope_survivors: outside, scope_fallback: d.kind === 'unavailable' ? d.reason : null, scope_empty };
 }
-const FOOTER = "Kill survivors with tests; don't weaken reachable code to pass, and tell the user about any production change made for the gate. Details: mutagate status. Playbook: references/survivor-playbook.md.";
 // One final footer and one first invalid-waivers line (a repo-wide fact) avoid repeated-message noise.
 export function joinReports(list, max = Infinity) {
+  const { FOOTER, BAD_WAIVERS } = runtimeRequire('./scope.cjs');
   const footer = list.some(s => s.endsWith('\n' + FOOTER)), bad = list.some(s => s.includes('\n' + BAD_WAIVERS)),
     text = [...bad ? [BAD_WAIVERS] : [], ...list.map(s => (s.endsWith('\n' + FOOTER) ? s.slice(0, -FOOTER.length - 1) : s).replace('\n' + BAD_WAIVERS, ''))].join('\n');
   return footer ? text.slice(0, max - FOOTER.length - 1) + '\n' + FOOTER : text.slice(0, max);
 }
 export function report(r, cfg = DEFAULTS) {
+  const { FOOTER } = runtimeRequire('./scope.cjs');
   if (r.scope === 'diff') return runtimeRequire('./scope.cjs').report(r, cfg);
   if (r.status === 'unscored' && r.error) return `mutagate: ${clean(r.target)} unscored: ${clean(r.error)}`;
   if (r.status === 'error') return `mutagate: ${clean(r.target)} could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}`.slice(0, 1800);

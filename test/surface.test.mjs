@@ -75,7 +75,7 @@ const RESULT={schema:1,title:'mutagate result v1',
  survivor:['id','file','line','method','mutator','plain','severity','in_diff','waived'],status:['below','pass','error','unscored'],
  language:['java','kotlin','python','typescript','go','csharp','rust'],runner:['pitest','mutmut','stryker','gomutants','gremlins','stryker-net','cargo-mutants']};
 // sha256 of references/result-schema.json with LF line ends: update it only on purpose, with a CHANGELOG entry (D4, D7).
-const RESULT_SHA256='7b21717c1c1c07755fde6e871dcfbfe4f53588e26858a33d6f151d33d22379e5';
+const RESULT_SHA256='a01620e3d7b37c07b1a81b823bc04131e2fd0ea06d0712c834bcff0c59fbff27';
 
 const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>rmTree(d));return d;};
 const put=(f,s)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s);};
@@ -235,10 +235,10 @@ test('unknown config key: check and doctor name it with the exit code they give 
 
 test('result format: diff scope adds only the pinned optional shapes to schema 1', t => {
  const p=JSON.parse(read('references/result-schema.json')).properties,fields=['score','status','error','threshold','killed','survived','timed_out','no_coverage','filtered_junk','waived','error_mutants'];
- assert.deepEqual(p.scope,{enum:['diff']});assert.deepEqual(p.scope_fallback,{type:['string','null']});
+ assert.deepEqual(p.scope_empty,{type:'boolean'});assert.deepEqual(p.scope,{enum:['diff']});assert.deepEqual(p.scope_fallback,{type:['string','null']});
  assert.deepEqual(p.outside_scope_survivors,{type:'array',items:{$ref:'#/properties/survivors/items'}});
  assert.deepEqual(p.whole_target,{type:'object',required:fields,properties:Object.fromEntries(fields.map(k=>[k,p[k]]))});
- assert.ok(['scope','whole_target','outside_scope_survivors','scope_fallback'].every(k=>!RESULT.required.includes(k)));
+ assert.ok(['scope','whole_target','outside_scope_survivors','scope_fallback','scope_empty'].every(k=>!RESULT.required.includes(k)));
  const {c}=java(t),target=m.resolveTargets(c,TEST).targets[0],raw=outcome.classify({raw:RAW},target,c.repo).raw;
  const r=m.normalize(raw,{...c,config:{...c.config,scoreScope:'diff'}},target,{},false,{kind:'lines',file:target.file,head:'a'.repeat(40),lines:[]});
  assert.deepEqual(Object.keys(r.whole_target).sort(),[...fields].sort());assert.deepEqual([r.scope,r.scope_fallback,r.outside_scope_survivors[0].id,r.score,r.whole_target.score],['diff',null,ID,null,0]);
