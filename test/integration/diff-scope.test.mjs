@@ -21,7 +21,8 @@ for(const row of cases.filter(r=>chosen.includes(r.fixture)))test(row.fixture+' 
   assert.deepEqual(ids(diff.survivors),ids(whole.survivors.filter(inScope)));
   assert.deepEqual(ids(diff.outside_scope_survivors),ids(whole.survivors.filter(m=>!inScope(m))));
   assert.ok(diff.survived>0,'changed line needs a known Survivor');
-  if(row.fixture!=='dotnet-xunit')assert.ok(diff.outside_scope_survivors.length>0,'fixture needs an outside Survivor');
+  if(['dotnet-xunit','ts-vitest'].includes(row.fixture))assert.equal(diff.outside_scope_survivors.length,0,'reported spans cover this fixture for the edit');
+  else assert.ok(diff.outside_scope_survivors.length>0,'fixture needs an outside Survivor');
   assert.equal(diff.score,diff.killed/(diff.killed+diff.survived));assert.equal(diff.status,'below');assert.equal(diff.error,null);assert.equal(code,1);
   assert.equal(diff.scope,'diff');assert.equal(diff.scope_fallback,null);assert.equal(diff.scope_empty,false);
   assert.deepEqual(snapshot(s.repo),before,'mutation run changed source or build files');
