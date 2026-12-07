@@ -36,7 +36,7 @@ npm run generate:hooks
 npm test
 npm run test:installer
 npm run test:performance
-d="$(mktemp -d)/pkg" && node test/package.mjs "$d" && MUTAGATE_INSTALL_SOURCE="$d" npm run test:installer   # prints bytes, fails at >= 340 KB; then the install check of the publish job
+d="$(mktemp -d)/pkg" && node test/package.mjs "$d" && MUTAGATE_INSTALL_SOURCE="$d" npm run test:installer   # prints bytes, fails at >= 360 KB; then the install check of the publish job
 # 5. Commit, push, open the pull request.
 git commit -am "mutagate $V"
 git push origin HEAD

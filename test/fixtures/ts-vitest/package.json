@@ -12,6 +12,9 @@
     "vitest": "4.1.12"
   },
   "overrides": {
-    "qs": "6.16.1"
+    "qs": "6.16.1",
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.10"
+    }
   }
 }
