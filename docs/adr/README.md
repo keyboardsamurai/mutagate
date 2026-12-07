@@ -32,6 +32,7 @@
 - [ADR-0030](0030-runner-outcome.md) Runner outcome - accepted 2026-12-05
 - [ADR-0031](0031-target-lifecycle.md) Target lifecycle - accepted 2026-12-05
 - [ADR-0032](0032-no-tool-history.md) Runners keep no tool history - accepted 2026-12-05, changed 2026-12-06
+- [ADR-0033](0033-score-scope.md) Score scope - accepted 2026-12-07
 
 ## Withdrawn
 

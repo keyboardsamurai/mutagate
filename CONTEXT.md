@@ -10,6 +10,10 @@ mutagate runs scoped mutation tests when an agent writes a test and gates task c
 A production file that a registered test covers, named by its class, module or path. The gate scores one target at a time.
 _Avoid_: production target, subject, mutated file, source under test
 
+**Score scope**:
+The choice of mutant locations that count in a Target's score: the whole Target, or its lines changed against the Session base commit. It differs from install scope (project or user), the dirty files that a Session base retains, and a Runner's scoped project inputs, which determine what the tool can build and test.
+_Avoid_: install scope, input scope, test scope
+
 **Secondary target**:
 A target that the test only imports, beside the primary target it names. The gate skips it by default.
 _Avoid_: dependency target, imported target, extra target
@@ -153,7 +157,7 @@ The unit of state that groups registrations, results and blocks under one id fro
 _Avoid_: conversation, thread, run (for this)
 
 **Session base**:
-The `HEAD` commit and the dirty files, with the SHA-1 of each, when a session starts. With no commit, or with more than 1,000 dirty files, it keeps only the dirty files that can carry tests. A file changed in the session differs from it; a change that the user made before the session does not (ADR-0029).
+The `HEAD` commit and the dirty files, with the SHA-1 of each, when a session starts. Test discovery excludes changes made before the session (ADR-0029); diff Score scope compares with the commit and includes work that was uncommitted at the start (ADR-0033).
 _Avoid_: snapshot, start state
 
 **Harness**:
