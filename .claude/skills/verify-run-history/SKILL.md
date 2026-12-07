@@ -30,13 +30,13 @@ Exit 1 means an unexpected outcome, a stale mutant, a bad invocation or a broken
 
 ## Baseline
 
-Measured at `acc57ec` on macOS with Node 22.17.1 and JDK 21.0.2. The host also ran other checks. No row was skipped.
+Measured at `5076f12` on macOS with Node 22.17.1 and JDK 21.0.2. The host also ran other checks. No row was skipped.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 8 | 8 hold | 96.1 s |
-| Full | 30 | 29 hold, 1 known Maven timestamp gap | 370.5 s |
-| Mutants | 11 | 11 reproducible mismatches across 9 mutants | 102.0 s |
+| Default | 8 | 8 hold | 89.8 s |
+| Full | 30 | 29 hold, 1 known Maven timestamp gap | 366.4 s |
+| Mutants | 11 | 11 reproducible mismatches across 9 mutants | 88.6 s |
 | Anchors | 15 citations | All resolve | <1 s |
 
 ## Earlier Runner coverage at `38e4f6a`

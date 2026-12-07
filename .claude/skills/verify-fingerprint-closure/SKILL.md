@@ -36,16 +36,16 @@ An unexpected difference, missing Result or surviving mutant exits 1. Inspect th
 
 ## Baseline
 
-Measured at `acc57ec` on macOS with Node 22.17.1 and JDK 21.0.2. The host also ran other checks. No row was skipped.
+Measured at `5076f12` on macOS with Node 22.17.1 and JDK 21.0.2. The host also ran other checks. No row was skipped.
 
 | Mode | Outcome on macOS | SKIPPED | Time |
 | --- | --- | ---: | ---: |
-| Default | 6 closed, 7 with no file to blank | 0 | 78.9 s |
-| Full | 7 closed, 11 with no file to blank | 0 | 113.4 s |
-| Mutants | 9 single-file witnesses and 2 private-input witnesses across 8 mutants | 0 | 66.3 s |
+| Default | 6 closed, 7 with no file to blank | 0 | 73.9 s |
+| Full | 7 closed, 11 with no file to blank | 0 | 116.3 s |
+| Mutants | 9 single-file witnesses and 2 private-input witnesses across 8 mutants | 0 | 62.7 s |
 | Anchors | 12 resolve | 0 | <1 s |
 
-The two private-input mutants also passed an isolated rerun after the offline fixture setup change (6.2 s).
+This checkpoint covers stored comparison reuse and the current Session base inputs.
 
 ## Earlier Runner coverage at `38e4f6a`
 

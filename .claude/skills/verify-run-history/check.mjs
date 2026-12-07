@@ -9,7 +9,7 @@ import { defaults, full } from './rows.mjs';
 import { mutants, mutate } from './mutants.mjs';
 import { diffRows, compareDiff } from './diff-history.mjs';
 
-const SYNC = 'acc57ec', FLOOR = 15, here = path.relative(root, import.meta.dirname);
+const SYNC = '5076f12', FLOOR = 15, here = path.relative(root, import.meta.dirname);
 const keep = process.env.KEEP === '1', win = process.platform === 'win32';
 function result(s, row, allowRaceError = false) {
   const p = s.cli(['run', row.test, ...row.args || [], '--sync', '--json']);
