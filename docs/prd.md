@@ -344,6 +344,7 @@ Numbered for traceability. Priority P0 blocks release, P1 should ship in v1, P2 
 | FR-2.4 | TS/JS resolution: `foo.test.ts`, `foo.spec.ts`, `__tests__/foo.ts` to `foo.ts` alongside or in the mirrored `src/` path, plus relative imports. | P1 |
 | FR-2.5 | When resolution finds zero or more than one primary candidate, the CLI does not guess. It returns `additionalContext` stating the candidates and asking the agent to name the target with `mutagate run <test> --target <fqn>`. The answer is cached for the session. | P0 |
 | FR-2.6 | Survivors on lines present in `git diff HEAD` (unified, zero context) are marked `in_diff: true`. If the repo is not git, the field is false for all. | P1 |
+| FR-2.7 | `scoreScope` is `target` by default; `diff` scores current lines changed against the early Session base commit, including dirty-at-start work. Commits do not move the base. Unknown comparisons score the whole Target with a reason. Every Runner still runs the whole Target. A complete known empty selection is Final unscored, no obligation, code 0 after the mutant-drop check; failed or incomplete runs cannot be empty. Show whole-Target counts and outside Survivors as information (ADR-0033). The live harness matrix remains target-mode evidence; diff integrations cover six Runner families, with live diff evals deferred to 1.1. | P1 |
 | FR-2.7 | Writes are debounced per target for 3 seconds. A write during an in-flight run raises the generation of its target: the run publishes nothing and runs once more. | P0 |
 
 ### 9.3 Runners

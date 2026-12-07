@@ -5,7 +5,7 @@ description: Use when changing runner history, compiled output reuse, or Result 
 
 # Verify run history
 
-For the same final input bytes, a rerun must publish the same status, score and survivor IDs as a clean run.
+For the same final input bytes and, in diff mode, the same Session base, a rerun must publish the same status, score and survivor IDs as a clean run.
 A stale kill can pass a test after its assertion helper becomes a no-op. A stale class can report survivors in a deleted method.
 
 ## Run
@@ -66,6 +66,14 @@ The JVM build-undo rows send the synchronous production-write hook on restore.
 This invalidates the first Result even when its Fingerprint matches again.
 The checker requires a new start time on every rerun. An error, pending Target or missing Result fails the row, except the specified infrastructure error after a repeated classpath race. The race row always requires two equal clean Results and a matching quiet rerun.
 
+## Diff histories
+
+Default mode adds three Maven histories: test-only work, then a production edit, commit and revert; production work already dirty at SessionStart, then commit and revert; and a Target absent from the base, then add, edit, commit and revert. Full mode adds the first history for Kotlin, Vitest, mutmut, gomutants, Stryker.NET and inline Rust.
+
+Every checkpoint compares a reused CLI run with a clean build. The copies have equal source and test bytes and the exact same Session base record and Git objects. Compare selected and whole counters, score, status, reason, empty/fallback facts, selected IDs and outside IDs. A mismatch requires a second clean run; unequal clean runs fail as FLAKY. The commit checkpoint must reuse the previous run. Source edits must start a new one. Test-only and reverted existing Targets must be explicitly empty; a new file must stay wholly selected.
+
+The rows reach mutagate.mjs#scoreDescriptor and scope.cjs#descriptor through the normal CLI, and test mutagate.mjs#loadResult reuse. The existing runner-history mutants remain controls for unsafe tool caches; Fingerprint omissions have their own mutants in `verify-fingerprint-closure`.
+
 ## Mutants
 
 `--mutants` changes the actual runner in a temporary skill copy.
@@ -100,10 +108,10 @@ Repair would require forcing recompilation in the agent's build directory or iso
 - JVM compile reuse lives in runners.cjs#pit:"cpStamp". The write stamp at runners.cjs#pit:"let runStamp" precedes validation; runners.cjs#pit:"runStamp !== classpathStamp" checks it after PIT. The file keys come from inputs.cjs#statKey. JavaScript and Go exercise runners.cjs#stryker and runners.cjs#goRunner.
 - The CLI reaches mutagate.mjs#runTarget and consults mutagate.mjs#loadResult before invoking a Runner.
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.
-- Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Neither has a row here.
+- Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Full mode includes a diff history for each.
 - See Known gaps for Maven source mtime restoration and compiled bytes restored with their stamp.
 - A byte stamp read failure forces a compile. The write stamp follows linked directories. An entry it cannot follow or read (including a link cycle or special file) counts by its own lstat key, or a constant if lstat fails too. The whole write stamp is constant when the walk exceeds 200,000 entries in all roots or 64 levels. Only unequal stamps discard an attempt. The deterministic Runner tests require one PIT call and a scored Result for each quiet case, and check both walk limits. Linked directories remain ineligible for compile reuse.
-- The matrix excludes gremlins and Kotlin. Kotlin shares the PIT runner.
+- The older history matrix excludes gremlins and Kotlin. The diff history rows also run Kotlin through PIT.
 - The check assumes content-correct host tool caches. It covers sequential edits and one concurrent replacement of a project JAR.
 - Files outside the Fingerprint input set belong to fingerprint-closure verification.
 

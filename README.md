@@ -146,6 +146,8 @@ Pinned versions, uninstall, `--agent auto`, user-wide install and Windows: [docs
 3. **The agent tries to finish.** mutagate checks every target of the session. If a score is below the threshold (0.80), it blocks and sends a short report: the score, then up to 10 survivor lines with file, line, method and what changed. Survivors on lines changed since the last commit come first, marked `(changed in this diff)`. With Claude Code, a low score can also reach the agent as soon as the background run finishes.
 4. **The agent improves the tests** and tries again. After 2 blocks for a low score per target (`maxRounds`), mutagate warns and lets the agent finish. Set a higher `maxRounds` to keep blocking until the score passes.
 
+When Survivors in code the session did not change cause a block, a person can choose `scoreScope: "diff"` for future sessions.
+
 What blocks and what does not:
 
 | Situation | What mutagate does |
@@ -161,7 +163,7 @@ Outside Git, or with more than 1,000 changed test files at session start, mutaga
 
 Some survivors are **equivalent mutants**: the change makes no difference any test could see, so no test can kill them. Waive those ([Waivers](#waivers)). For Kotlin, a filter drops mutants in code the compiler generated ([Kotlin](#kotlin)).
 
-When a below-threshold Result is followed by a pass or “no mutants to test” with fewer total mutants, also with error Results between them, the gate blocks once for that target in the session. This applies to every runner and to both exclusions and code deletion. The report names both counts: after a code deletion, stop again; for an exclusion, have a person record the reason with `mutagate waive`. Until that Stop, `check` and `run --sync` exit 1 and `status` shows the reason as unscored. The block uses no round; the next Stop applies the Result normally. An opt-out before the first Result, waivers, and more kills with an equal or higher total do not trigger it. `mode: advise` warns instead.
+When a below-threshold Result is followed by a pass, “no mutants to test” or an empty diff scope with fewer total mutants, also with error Results between them, the gate blocks once for that target in the session. This applies to every runner and to both exclusions and code deletion. The report names both counts: after a code deletion, stop again; for an exclusion, have a person record the reason with `mutagate waive`. Until that Stop, `check` and `run --sync` exit 1 and `status` shows the reason as unscored. The block uses no round; the next Stop applies the Result normally. An opt-out before the first Result, waivers, and more kills with an equal or higher total do not trigger it. `mode: advise` warns instead.
 
 ## Eval results
 
@@ -206,7 +208,7 @@ npm i -D @stryker-mutator/core@9 @stryker-mutator/jest-runner@9    # TS/JS with 
 | [Pi](https://pi.dev) | extension `.pi/extensions/mutagate.ts` | sends survivors, session continues | denied |
 | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | hooks in `.github/hooks/mutagate.json` (trusted folder) | blocks the finish | denied |
 
-Live eval results (`npm run eval`), both the `natural` and the `forced` scenario:
+Live eval results (`npm run eval`), both the `natural` and the `forced` scenario, are evidence for `scoreScope: "target"`. Diff scope is checked by real-tool integrations for all six Runner families (including Kotlin and Rust); live diff eval scenarios are [deferred to 1.1](https://github.com/keyboardsamurai/mutagate/issues/139):
 
 | Harness | Java | Kotlin | Python | TypeScript | Go | C# |
 |---|---|---|---|---|---|---|
@@ -270,6 +272,18 @@ Put shared settings in `.mutagate/config.json` and commit it:
 
 Where settings come from, strongest first: command-line flags (`--run-budget-sec 600`), environment variables (`MUTAGATE_RUN_BUDGET_SEC=600`), the project's `.mutagate/config.json` (or the file `MUTAGATE_CONFIG` names), your user config `~/.cache/mutagate/config.json`, then the defaults. If the config is invalid, mutagate warns once per session and uses only the defaults; `check` and `doctor` name the error. mutagate ignores a key that it does not know and applies the rest; `doctor` and `check` name it (`unknown config key: treshold in <file>`), and their exit codes do not change.
 
+### Score scope
+
+`scoreScope: "target"` is the default: every eligible mutant in the Target counts. With `"diff"`, the score counts mutants on current lines changed against the commit that was HEAD at the first SessionStart. Commits during the session do not move that base. Work uncommitted at SessionStart counts as changed; a file absent from the base commit has all lines in scope. Mutants whose locations are unknown stay in scope with a warning.
+
+The report lists in-scope Survivors first. `Whole Target: <score> (<killed>/<total>)` gives the whole-Target figures, and `Outside scope (information only)` lists other Survivors. The threshold applies to the selected score. The raw mutant inventory, Waiver IDs and the one-time mutant-drop check remain whole-Target. Every Runner still mutates the whole Target, so diff scope does not make runs faster.
+
+A complete run with no eligible mutant on changed lines gives `unscored: no mutants on lines changed since the Session base`, with no obligation and exit 0. Thus a test-only session has no obligation in diff mode, including edits to inline Rust tests. This is not a scored pass or evidence of whole-Target test quality. A failed or incomplete run cannot become empty.
+
+When the comparison is unavailable, the report says `diff unavailable: <reason>; scoring the whole Target`. Reasons include an absent, late, disabled, invalid or unknown-provenance Session base, no Git or no base commit, a missing commit object, and an unreadable or unsuitable Target or Git diff. Start a session with the SessionStart hook to record an early base; switching an existing target-mode session to diff cannot establish its earlier provenance.
+
+A person sets the policy in config, with `--score-scope diff`, or with `MUTAGATE_SCORE_SCOPE=diff`. Install location still uses `install --scope project|user`. Agents improve tests for in-scope Survivors and leave the score policy to the person.
+
 ## Commands
 
 The agent runs these through the skill; you can run them too. `<skill>` is the skill dir from the Quick start. Every command takes `--repo <dir>` and `--help`.
@@ -290,7 +304,7 @@ Exit codes of `run --sync` and `check`:
 
 | Exit | Meaning |
 |---|---|
-| 0 | Pass, including a target with nothing to mutate. `run`, also without `--sync`: the config turns off the language of the test |
+| 0 | Pass or no obligation: a target with nothing to mutate, or a complete known empty diff scope after any mutant-drop block. `run`, also without `--sync`: the config turns off the language of the test |
 | 1 | Below the threshold, still pending, unscored, or no targets in the session. `run`, also without `--sync`: the test has no single target (no candidate, or more than one) |
 | 2 | Wrong usage |
 | 3 | A run ended in an error, or the infrastructure failed |
