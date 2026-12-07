@@ -2,7 +2,7 @@
 // Times are inclusive: e.g. updateState includes lock and atomic, so they must not be added.
 const fs = require('node:fs'), path = require('node:path'), Module = require('node:module');
 const cp = require('node:child_process'), original = Module._extensions['.js'];
-const started = performance.now(), values = {}, counts = {}, events = [], stateFrames=[], stateWrites=[], directoryIO=[];
+const started = performance.now(), values = {}, counts = {}, events = [], stateFrames=[], stateWrites=[], directoryIO=[], replaces=[];
 global.__mutagatePerfLabel = (name, args) => name === 'atomic' && path.basename(path.dirname(args[0])) === 'state' ? 'state_write' : name;
 global.__mutagatePerfTime = (name, fn) => {
   const at = performance.now(), done = () => {
@@ -16,7 +16,10 @@ const timed = global.__mutagatePerfTime, spawnSync = cp.spawnSync, spawn = cp.sp
 // Node's UTF-8 string fast path hides open/write/close in one native binding. Only this profile
 // pass uses its Buffer path (same bytes and filesystem operations), so public fs calls can be timed.
 let stateDepth=0;
-const relative=file=>path.relative(process.env.CLAUDE_PLUGIN_DATA,path.resolve(file)).split(path.sep).join('/');
+const cache=path.resolve(process.env.CLAUDE_PLUGIN_DATA);
+let ancestor=cache;while(!fs.existsSync(ancestor))ancestor=path.dirname(ancestor);
+const realCache=path.join(fs.realpathSync(ancestor),path.relative(ancestor,cache));
+const relative=file=>path.relative(realCache,path.resolve(file)).split(path.sep).join('/');
 global.__mutagatePerfState=(file,fn)=>{
   if(path.basename(path.dirname(file))!=='state')return fn();
   const at=performance.now(),frame={id:process.pid+':'+stateWrites.length,directory:relative(path.dirname(file)),target:relative(file),start_ms:performance.timeOrigin+at};
@@ -37,6 +40,12 @@ for(const [method,label] of [['mkdirSync','mkdir'],['openSync','open'],['writeFi
     const name=label==='fsync'?'fsync.'+(fstat(args[0]).isDirectory()?'directory':'file'):label;
     try{
       const result=stateDepth?timed('state_io.'+name,()=>fn(...args)):fn(...args);
+      // Count successful publications, not rename attempts (Windows may retry). Outbox entries
+      // live in the session state. Include Results even if a future hook writes one directly.
+      if(method==='renameSync'){
+        const target=relative(args[1]);
+        if(/^repos\/[^/]+\/(?:state\/[^/]+\.json|results\/[^/]+\/[^/]+\.json)$/.test(target))replaces.push({target,start_ms:performance.timeOrigin+at,duration_ms:performance.now()-at});
+      }
       if(method==='openSync'&&inState)fds.set(result,file);
       return result;
     }finally{
@@ -86,7 +95,7 @@ process.on('exit', () => {
     sample: process.env.MUTAGATE_PERF_SAMPLE, pid: process.pid, ppid: process.ppid,
     kind: process.argv.includes('--mutate') ? 'handler' : process.argv.includes('hook') ? 'hook' : process.argv.includes('worker') ? 'worker' : 'other',
     start_ms: performance.timeOrigin + started, duration_ms: performance.now() - started,
-    cpu_ms: {user: cpu.user / 1000, system: cpu.system / 1000}, resource_usage: process.resourceUsage(), values, counts, events, state_writes:stateWrites, directory_io:directoryIO
+    cpu_ms: {user: cpu.user / 1000, system: cpu.system / 1000}, resource_usage: process.resourceUsage(), values, counts, events, state_writes:stateWrites, directory_io:directoryIO, replaces
   };
   fs.writeFileSync(path.join(process.env.MUTAGATE_PERF_TRACE, process.pid + '.json'), JSON.stringify(record));
 });

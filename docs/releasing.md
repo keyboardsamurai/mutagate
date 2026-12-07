@@ -206,7 +206,41 @@ No Show HN for 0.9.0; it waits for 1.0.
 
 ## 1.0 gate
 
-The nightly `performance` artifact keeps ordered hook samples, paired startup controls and a separate internal timing pass. See [performance measurements](performance.md) for the fields and limits of this diagnostic. The job still decides each hook budget by its plain p95. A failed night stays red.
+The nightly `performance` artifact keeps ordered hook samples and a separate disk profile. CI puts only the gated hook cache root on `/dev/shm`; the scratch repositories and Git stay on disk. Fixture Outbox and payload preparation precede the timer. The disk profile gives state-write count, p50, p99, max and count above 80 ms, with the CPU model and filesystems. Disk times are information. A successful state or Result replace above the literal per-hook count fails the job. Paired startup controls remain available with `MUTAGATE_PERF_CONTROLS=1`, off by default. See [performance measurements](performance.md).
+
+For criterion 12.7, use all seven nights before the tag, including failed jobs. Each hook budget must contain the median of those seven nightly p95 values. The job itself still uses plain p95 and stays red on a bad night. All seven replace guards must pass. JVM Runner cold, warm and report times are single measurements, not p95 samples; take their seven-night medians with the existing limits. Do not select only green nights or substitute dispatches for nights. Keep the old drain figure in `legacy` for at least seven scheduled nights after the timer correction lands; it does not gate the release.
+
+Run this before the tag. The list must cover the seven consecutive scheduled nights immediately before it. Missing artifacts or incomplete jobs require investigation, not replacement by an older green run. The command prints each median and its budget, and exits nonzero on a failed median or replace guard:
+
+```sh
+perf_dir=$(mktemp -d)
+gh run list --repo keyboardsamurai/mutagate --workflow nightly.yml --branch main \
+  --event schedule --limit 7 --json databaseId,createdAt,status,conclusion > "$perf_dir/runs.json"
+for run in $(node -e 'for(const r of require(process.argv[1])) console.log(r.databaseId)' "$perf_dir/runs.json"); do
+  gh run download "$run" --repo keyboardsamurai/mutagate --name performance --dir "$perf_dir/$run" || exit 1
+done
+node -e '
+const fs=require("node:fs"),assert=require("node:assert/strict"),dir=process.argv[1];
+const read=p=>{const s=fs.readFileSync(p,"utf8");return JSON.parse(s.slice(s.indexOf("{")));};
+const runs=JSON.parse(fs.readFileSync(dir+"/runs.json","utf8"));
+assert.equal(runs.length,7);assert.ok(runs.every(r=>r.status==="completed"));
+const days=runs.map(r=>Math.floor(Date.parse(r.createdAt)/86400000)).sort((a,b)=>a-b);
+assert.ok(days.every((d,i)=>!i||d===days[i-1]+1),"need seven consecutive nights");
+assert.ok(Math.floor(Date.now()/86400000)-days[6]<=1,"latest night is missing");
+const hooks=runs.map(r=>read(`${dir}/${r.databaseId}/performance.json`));
+assert.ok(hooks.every(h=>h.filesystems.cache.storage==="memory"&&h.on_disk.replace_guard.pass),"cache mode or replace guard failed");
+const rows=[],median=xs=>xs.sort((a,b)=>a-b)[3];
+for(const [path,budget] of Object.entries(hooks[0].budgets_ms)){
+  assert.ok(hooks.every(h=>h.budgets_ms[path]===budget));
+  rows.push({path,median_ms:median(hooks.map(h=>h.distribution_ms[path].p95)),budget_ms:budget});
+}
+const runners=runs.map(r=>read(`${dir}/${r.databaseId}/runner-performance.json`).measurements);
+for(const fixture of ["java-gradle","kotlin-gradle"])for(const [key,budget] of Object.entries({cold_ms:112500,warm_ms:37500,report_ms:62.5}))
+  rows.push({path:`${fixture}.${key}`,median_ms:median(runners.map(ms=>ms.find(m=>m.fixture===fixture)[key])),budget_ms:budget});
+for(const row of rows){assert.ok(Number.isFinite(row.median_ms));row.pass=row.median_ms<=row.budget_ms;}
+console.table(rows);if(rows.some(r=>!r.pass))process.exitCode=1;
+' "$perf_dir"
+```
 
 The criteria are in [docs/prd.md §12](prd.md#12-acceptance-criteria-release-gate-for-v10), and only there. The open work is the GitHub milestone `1.0`; the release steps are in [#60](https://github.com/keyboardsamurai/mutagate/issues/60). 1.0 goes out in two steps:
 

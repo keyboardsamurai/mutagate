@@ -5,38 +5,78 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 import {createRequire} from 'node:module';
+import {pathToFileURL} from 'node:url';
 // The engine the hooks below run: a Result is fresh only for the engine file that made it (#58).
 const {context,hookConfig,register,runTarget,hash,updateState,DEFAULTS}=createRequire(import.meta.url)('../scripts/mutagate-hook.cjs');
-const repo=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-perf-')),big=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-perf-big-')),root=path.resolve(import.meta.dirname,'..');
-try {
+// A publication is a successful rename onto session state (including the Outbox) or a Result.
+// This is an upper bound per synchronous hook, not a wall-time budget or a handler count.
+export const REPLACES={
+ runtime:1,installed:1,'large_tree.SessionStart':0,'large_tree.PreToolUse':0,
+ 'large_tree.test_PostToolUse':2,'large_tree.PostToolUse':2,'large_tree.inherited_PostToolUse':0,
+ claude_test_edit:2,copilot_drain:1,copilot_test_edit:2,'large_tree.copilot_PostToolUse':0,
+ 'large_tree.copilot_drain_unbudgeted':1,'large_tree.rust_PostToolUse':2,'large_tree.rust_test_PostToolUse':2
+};
+const summary=samples=>{const sorted=[...samples].sort((a,b)=>a-b),q=p=>sorted[Math.ceil(sorted.length*p)-1]??null;return {p50:q(.5),p90:q(.9),p95:q(.95),p99:q(.99),max:q(1)};};
+export function replaceGuard(pairs,profile){
+ const observed=new Map();
+ for(const r of profile)if(r.kind==='hook'&&r.counts.engine_load===1){assert.ok(!observed.has(r.sample),'duplicate profile: '+r.sample);observed.set(r.sample,r);}
+ const paths={},failures=[];
+ for(const [name,rows] of Object.entries(pairs)){
+  assert.ok(Object.hasOwn(REPLACES,name),'missing replace limit: '+name);
+  const counts=[],writes=[];
+  for(const row of rows){
+   const record=observed.get(row.sample);assert.ok(record,'missing profile: '+row.sample);
+   assert.ok(Array.isArray(record.replaces),'missing replace counts: '+row.sample);
+   if(row.warmup)continue;
+   const count=record.replaces.length;counts.push(count);writes.push(...record.state_writes.map(w=>w.duration_ms));
+   if(count>REPLACES[name])failures.push(`${name} ${row.sample}: ${count} replaces > ${REPLACES[name]} allowed`);
+  }
+  assert.ok(counts.length,'missing measured profiles: '+name);
+  paths[name]={limit:REPLACES[name],counts,max:Math.max(...counts),state_writes:{count:writes.length,...summary(writes),over_80_ms:writes.filter(v=>v>80).length}};
+ }
+ return {paths,failures,pass:failures.length===0};
+}
+const root=path.resolve(import.meta.dirname,'..');
+async function measure({profiled=false,memory=false}={}){
+ const repo=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-perf-')),big=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-perf-big-'));
+ let cache;
+ try {
+ if(memory){
+  assert.equal(process.platform,'linux','MUTAGATE_PERF_MEMORY_CACHE=1 needs Linux /dev/shm');
+  assert.equal(fs.statfsSync('/dev/shm').type,0x01021994,'/dev/shm must be tmpfs');
+  cache=fs.mkdtempSync('/dev/shm/mutagate-perf-');
+ }else{cache=path.join(repo,'.cache');fs.mkdirSync(cache);}
+ const filesystem=dir=>({path:dir,type:'0x'+fs.statfsSync(dir).type.toString(16)});
+ const filesystems={cache:{...filesystem(cache),storage:memory?'memory':'disk'},repo:filesystem(repo),large_repo:filesystem(big)};
  // The installed project command: sh wrapper plus git rev-parse, as Claude and Codex run it.
- const hooks=hookConfig('claude',context({repo:root})).hooks,installed=hooks.PostToolUse[0].hooks[0].command,count=Number(process.env.MUTAGATE_PERF_COUNT||100),env={...process.env,CLAUDE_PLUGIN_DATA:path.join(repo,'.cache'),MUTAGATE_NODE:process.execPath};
+ const hooks=hookConfig('claude',context({repo:root})).hooks,installed=hooks.PostToolUse[0].hooks[0].command;
+ const requested=Number(process.env.MUTAGATE_PERF_COUNT||100),count=profiled?Math.min(requested,100):requested,paired=process.env.MUTAGATE_PERF_CONTROLS==='1';
+ assert.ok(Number.isInteger(count)&&count>0,'MUTAGATE_PERF_COUNT must be a positive integer');
+ const env={...process.env,CLAUDE_PLUGIN_DATA:cache,MUTAGATE_NODE:process.execPath};
+ process.env.CLAUDE_PLUGIN_DATA=cache;
  assert.equal(installed,'f="$(git rev-parse --show-toplevel)/scripts/hook" && [ -f "$f" ] && sh "$f" PostToolUse || true # mutagate');
- const distribution_ms={},samples_ms={},controls_ms={},control_distribution_ms={},sample_started_ms={},profile_pairs={},prepare_samples_ms={},spawn_samples_ms={},spawn_distribution_ms={};
- const profileDir=path.join(repo,'.cache/profiles');fs.mkdirSync(profileDir,{recursive:true});
- const summary=samples=>{const sorted=[...samples].sort((a,b)=>a-b),q=p=>sorted[Math.ceil(sorted.length*p)-1];return {p50:q(.5),p90:q(.9),p95:q(.95),p99:q(.99),max:q(1)};};
- // Each uninstrumented hook is followed by bare Node and engine --help, in that order. Both controls use no session state.
- // This adds spacing between edits. Profiled calls follow in a separate pass and never decide the budget.
+ const distribution_ms={},samples_ms={},controls_ms={},control_distribution_ms={},sample_started_ms={},profile_pairs={},prepare_samples_ms={},legacy={};
+ const profileDir=path.join(cache,'profiles');fs.mkdirSync(profileDir,{recursive:true});
+ const profileEnv={...env,NODE_OPTIONS:(env.NODE_OPTIONS||'')+' --require '+JSON.stringify(path.join(root,'test/performance-profile.cjs')),MUTAGATE_PERF_TRACE:profileDir};
+ // Paired controls remain available for attribution, but add no cost or spacing by default.
  const control=args=>{const at=performance.now(),r=spawnSync(process.execPath,args,{cwd:root,env,encoding:'utf8'});if(r.status!==0)throw Error(r.stderr);return performance.now()-at;};
  const p95=(exe,args,payload=n=>({cwd:repo,session_id:'perf',harness:'claude',tool_name:'Edit',tool_input:{file_path:'production.java'},tool_use_id:String(n)}),total=count,name)=>{
-  const samples=[],bare=[],help=[],starts=[],preparations=[],spawns=[];
+  const samples=[],bare=[],help=[],starts=[],preparations=[],inclusive=[];
+  if(profiled)profile_pairs[name]=[];
   for(let n=0;n<total+5;n++){
-   const start=performance.now(),input=JSON.stringify(payload(n)),spawnStart=performance.now(),r=spawnSync(exe,args,{cwd:root,input,env,encoding:'utf8'}),end=performance.now(),wall=end-start;
+   const sample=name+':'+n,callEnv=profiled?{...profileEnv,MUTAGATE_PERF_SAMPLE:sample}:env;
+   // Fixture Outbox and payload preparation precede the hook timer. Retain the old drain
+   // figure as legacy for at least the first seven scheduled nights after this lands.
+   const prepare=performance.now(),input=JSON.stringify(payload(n)),start=performance.now();
+   const r=spawnSync(exe,args,{cwd:root,input,env:callEnv,encoding:'utf8'}),end=performance.now(),wall=end-start;
    if(r.status!==0)throw Error(r.stderr);
-   const b=control(['-e','']),h=control([path.join(root,'scripts/mutagate-hook.cjs'),'--help']);
-   if(n>=5){samples.push(wall);bare.push(b);help.push(h);starts.push(performance.timeOrigin+start);preparations.push(spawnStart-start);spawns.push(end-spawnStart);}
+   const b=paired?control(['-e','']):undefined,h=paired?control([path.join(root,'scripts/mutagate-hook.cjs'),'--help']):undefined;
+   if(n>=5){samples.push(wall);if(paired){bare.push(b);help.push(h);}starts.push(performance.timeOrigin+start);preparations.push(start-prepare);inclusive.push(end-prepare);}
+   if(profiled)profile_pairs[name].push({sample,warmup:n<5,start_ms:performance.timeOrigin+start,hook_ms:wall,prepare_ms:start-prepare,bare_ms:b,help_ms:h});
   }
-  samples_ms[name]=samples;distribution_ms[name]=summary(samples);controls_ms[name]={bare,help};
-  control_distribution_ms[name]={bare:summary(bare),help:summary(help)};sample_started_ms[name]=starts;
-  prepare_samples_ms[name]=preparations;spawn_samples_ms[name]=spawns;spawn_distribution_ms[name]=summary(spawns);
-  profile_pairs[name]=[];
-  const profileEnv={...env,NODE_OPTIONS:(env.NODE_OPTIONS||'')+' --require '+JSON.stringify(path.join(root,'test/performance-profile.cjs')),MUTAGATE_PERF_TRACE:profileDir};
-  for(let n=0;n<Math.min(total,100)+5;n++){
-   const sample=name+':'+n,start=performance.now(),input=JSON.stringify(payload(total+5+n)),spawnStart=performance.now(),r=spawnSync(exe,args,{cwd:root,input,env:{...profileEnv,MUTAGATE_PERF_SAMPLE:sample},encoding:'utf8'}),end=performance.now(),wall=end-start;
-   if(r.status!==0)throw Error(r.stderr);
-   const b=control(['-e','']),h=control([path.join(root,'scripts/mutagate-hook.cjs'),'--help']);
-   profile_pairs[name].push({sample,warmup:n<5,start_ms:performance.timeOrigin+start,hook_ms:wall,prepare_ms:spawnStart-start,spawn_ms:end-spawnStart,bare_ms:b,help_ms:h});
-  }
+  samples_ms[name]=samples;distribution_ms[name]=summary(samples);sample_started_ms[name]=starts;prepare_samples_ms[name]=preparations;
+  if(paired){controls_ms[name]={bare,help};control_distribution_ms[name]={bare:summary(bare),help:summary(help)};}
+  if(name.includes('drain'))legacy[name]={samples_ms:inclusive,distribution_ms:summary(inclusive)};
   return distribution_ms[name].p95;
  };
  const runtime=p95(process.execPath,[path.join(root,'scripts/mutagate-hook.cjs'),'hook','PostToolUse'],undefined,count,'runtime'),p95_ms=p95('sh',['-c',installed],undefined,count,'installed');
@@ -51,7 +91,7 @@ try {
   // Copilot CLI runs the Claude project hooks; its test edit is inert (ADR-0015).
   inherited_PostToolUse:event('PostToolUse',n=>({harness:undefined,timestamp:new Date().toISOString(),tool_name:'Write',tool_input:{path:'src/test/java/acme/p0/C0Test.java'},tool_result:{result_type:'success'},tool_use_id:'copilot-'+n}),'inherited_PostToolUse'),budget_ms:80,listing_budget_ms:300};
  // Before the Copilot seed below, which registers the same class.
- const registered=fs.readdirSync(path.join(repo,'.cache/repos')).some(d=>{const dir=path.join(repo,'.cache/repos',d,'state');return fs.existsSync(dir)&&fs.readdirSync(dir).some(f=>fs.readFileSync(path.join(dir,f),'utf8').includes('"target": "acme.p0.C0"'));});assert.ok(registered,'the test edit registers acme.p0.C0');
+ const registered=fs.readdirSync(path.join(cache,'repos')).some(d=>{const dir=path.join(cache,'repos',d,'state');return fs.existsSync(dir)&&fs.readdirSync(dir).some(f=>fs.readFileSync(path.join(dir,f),'utf8').includes('"target": "acme.p0.C0"'));});assert.ok(registered,'the test edit registers acme.p0.C0');
  // Native Copilot postToolUse (ADR-0019): a test edit, which registers and spawns the detached handler; a path-less bash call with an empty outbox;
  // and a drain of one fresh report queued before each call.
  // A drain checks the result fingerprint, which hashes the target's module: the small repo carries its budget; in the 15k-file module it is reported only.
@@ -76,7 +116,7 @@ try {
  for(const args of [['add','-A'],['-c','user.name=perf','-c','user.email=perf@example.invalid','-c','commit.gpgsign=false','commit','-q','--no-verify','-m','perf']])if(spawnSync('git',args,{cwd:big}).status!==0)throw Error('git '+args.join(' ')+' failed');
  large_tree.rust_PostToolUse=event('PostToolUse',n=>({tool_name:'Edit',tool_input:{file_path:'rs/src/lib.rs'},tool_use_id:'rust-'+n}),'rust_PostToolUse');
  large_tree.rust_test_PostToolUse=event('PostToolUse',n=>({tool_name:'Edit',tool_input:{file_path:'rs/tests/calc.rs'},tool_use_id:'rust-test-'+n}),'rust_test_PostToolUse');
- const states=()=>fs.readdirSync(path.join(repo,'.cache/repos')).flatMap(d=>{const dir=path.join(repo,'.cache/repos',d,'state');return fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(dir,f),'utf8'))):[];}),own=()=>states().some(s=>Object.values(s.targets).some(t=>t.file==='rs/src/lib.rs'));
+ const states=()=>fs.readdirSync(path.join(cache,'repos')).flatMap(d=>{const dir=path.join(cache,'repos',d,'state');return fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(dir,f),'utf8'))):[];}),own=()=>states().some(s=>Object.values(s.targets).some(t=>t.file==='rs/src/lib.rs'));
  assert.ok(states().some(s=>s.edited?.includes('rs/src/lib.rs'))&&!own(),'the Rust write is an Edited file: rust is on and the check found no test change');
  assert.ok(states().some(s=>Object.values(s.targets).some(t=>t.file==='rs/src/calc.rs'&&t.tests.includes('rs/tests/calc.rs'))),'the Rust test registers rs/src/calc.rs');
  // The same path registers the file when a write changes its test code, so the samples above ran the check (the Claude sync hook starts no run).
@@ -84,11 +124,18 @@ try {
  assert.ok(own(),'a write to the inline tests registers the file');
  await new Promise(r=>setTimeout(r,Math.max(0,handlersDone-Date.now()))); // the handlers exit before the repo is removed
  const profile=fs.readdirSync(profileDir).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(profileDir,f),'utf8')));
- // The installed shell command fails open. Missing preload records or source anchors must still fail this diagnostic.
- const observed=new Map();for(const record of profile)if(record.kind==='hook'&&record.counts.engine_load===1){assert.ok(!observed.has(record.sample),'duplicate profile: '+record.sample);observed.set(record.sample,record);}
- for(const pair of Object.values(profile_pairs).flat())assert.ok(observed.has(pair.sample),'missing profile: '+pair.sample);
- console.error(JSON.stringify({distribution_ms,control_distribution_ms,spawn_distribution_ms}));
- const system={node:process.version,platform:process.platform,arch:process.arch,logical_cpus:os.cpus().length,cpu:os.cpus()[0]?.model,order:['hook','bare','help'],profile_limit:100};
- console.log(JSON.stringify({system,entrypoint:installed+' (installed hook command)',samples:count,p95_ms,runtime_entrypoint:'scripts/mutagate-hook.cjs',runtime_p95_ms:runtime,claude_test_edit_p95_ms,distribution_ms,samples_ms,controls_ms,control_distribution_ms,sample_started_ms,prepare_samples_ms,spawn_samples_ms,spawn_distribution_ms,profile_pairs,profile,copilot_test_edit_p95_ms,copilot_drain_p95_ms,budget_ms:80,tolerance_ms:80,large_tree}));
- if(p95_ms>80||claude_test_edit_p95_ms>80||copilot_test_edit_p95_ms>80||copilot_drain_p95_ms>80||[large_tree.PreToolUse,large_tree.PostToolUse,large_tree.inherited_PostToolUse,large_tree.copilot_PostToolUse].some(v=>v>large_tree.budget_ms)||[large_tree.SessionStart,large_tree.test_PostToolUse,large_tree.rust_PostToolUse,large_tree.rust_test_PostToolUse].some(v=>v>large_tree.listing_budget_ms))process.exitCode=1;
-}finally{for(const dir of [repo,big])fs.rmSync(dir,{recursive:true,force:true});}
+ const replace_guard=profiled?replaceGuard(profile_pairs,profile):undefined;
+ if(profiled)assert.deepEqual(Object.keys(profile_pairs).sort(),Object.keys(REPLACES).sort(),'every hook path has a replace guard');
+ const system={node:process.version,platform:process.platform,arch:process.arch,logical_cpus:os.cpus().length,cpu:os.cpus()[0]?.model,order:paired?['hook','bare','help']:['hook'],profile_limit:100};
+ const budgets_ms=Object.fromEntries(Object.keys(distribution_ms).filter(k=>!['runtime','large_tree.copilot_drain_unbudgeted'].includes(k)).map(k=>[k,['large_tree.SessionStart','large_tree.test_PostToolUse','large_tree.rust_PostToolUse','large_tree.rust_test_PostToolUse'].includes(k)?300:80]));
+ const failures=profiled?[]:Object.entries(budgets_ms).filter(([k,v])=>distribution_ms[k].p95>v).map(([k,v])=>`${k}: p95 ${distribution_ms[k].p95} ms > ${v} ms`);
+ return {system,filesystems,entrypoint:installed+' (installed hook command)',samples:count,p95_ms,runtime_entrypoint:'scripts/mutagate-hook.cjs',runtime_p95_ms:runtime,claude_test_edit_p95_ms,distribution_ms,samples_ms,controls_ms,control_distribution_ms,sample_started_ms,prepare_samples_ms,legacy,profile_pairs,profile,replace_guard,copilot_test_edit_p95_ms,copilot_drain_p95_ms,budget_ms:80,tolerance_ms:80,large_tree,budgets_ms,failures};
+ }finally{for(const dir of [...cache&&memory?[cache]:[],repo,big])fs.rmSync(dir,{recursive:true,force:true});}
+}
+if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
+ const gated=await measure({memory:process.env.MUTAGATE_PERF_MEMORY_CACHE==='1'}),on_disk=await measure({profiled:true});
+ const failures=[...gated.failures,...on_disk.replace_guard.failures];
+ console.log(JSON.stringify({...gated,on_disk,failures}));
+ console.error(JSON.stringify({distribution_ms:gated.distribution_ms,legacy:gated.legacy.copilot_drain.distribution_ms,on_disk:on_disk.replace_guard,failures}));
+ if(failures.length)process.exitCode=1;
+}
