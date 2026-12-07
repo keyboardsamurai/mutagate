@@ -86,7 +86,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     lazily and injects the engine helpers; tests reach runner symbols
     through `m.runners().x`.
   - `runTarget` calls `execute`, which passes each Runner outcome through `classify` (ADR-0030);
-    `normalize` turns it into the Result, and `report` into survivor text.
+    `normalize` turns it into the Result (`scope.cjs` selects diff mutants; ADR-0033), and `report` into survivor text.
   - Target lifecycle (ADR-0031): one section owns the session state;
     `blankState` and `newTarget` declare it, only its transitions and `copilot.cjs`
     (outbox, `stopStreak`) write it, `situation` gives `verdict` and run facts to `gate`,
@@ -155,7 +155,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   `--harness copilot` hook calls, session commands in the Copilot root agent
   shell, an inherited SessionStart without a native hook file, `doctor` and
   `install`. `prune.cjs`: the cache prune that the internal `prune` command runs
-  (ADR-0024). `base.cjs` records the Session base at SessionStart and lists changed files (`record`, `changed`, ADR-0029). `install.cjs`, `doctor.cjs`, `prune.cjs`, `base.cjs`, `copilot.cjs` and
+  (ADR-0024). `base.cjs` records the Session base at SessionStart and lists changed files (`record`, `changed`, ADR-0029). `install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs` and
   `harness.cjs` are not hashed into `fingerprint`; every other helper affects
   results and is in its list.
 - `references/` ships with the skill: `jars.json` (SHA-256-pinned PIT jars),
@@ -191,7 +191,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   code (`cache-jars.mjs`) and tests can `require` it.
 - Every `scripts/*.cjs` that affects results is in the `fingerprint` helper list
   (`helpers`; the engine itself is `ENGINE`, the file that runs);
-  helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`, `base.cjs`) are listed as exceptions in
+  helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`) are listed as exceptions in
   `test/protocol.test.mjs`.
 - The stable surface (ADR-0028) is pinned in literal lists in `test/surface.test.mjs`:
   config keys and defaults, commands and flags, exit codes, the result schema and

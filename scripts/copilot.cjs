@@ -9,7 +9,7 @@ const TOOLS = { create: 'Write', edit: 'Edit', str_replace_editor: 'Edit', apply
   KEYS = { path: 'file_path', file_text: 'content', old_str: 'old_string', new_str: 'new_string' };
 const progress = message => JSON.stringify({ type: 'progress', message }); // a display-only stdout line; the model never sees it (#35 D10)
 const DRAIN = new Set([...Object.keys(TOOLS), 'read_bash']); // delivery points (ADR-0019): read_bash ends a backgrounded bash command (S13)
-module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, loadResult, publishedRun, currentRun, outboxGeneration, deliver, rootGate, detached, spawn }) => {
+module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint, scoreDescriptor, loadResult, publishedRun, currentRun, outboxGeneration, deliver, rootGate, detached, spawn }) => {
   const link = (data, id) => path.join(data, 'agents', hash(id));
   const cp = {
     // 'spawned' (the --mutate handler; never installed, so never Local), 'local' (a VS Code Local payload) or 'cloud' (ADR-0021), or 'native'.
@@ -44,8 +44,8 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
       const { outbox = [], targets } = state(c);
       if (!outbox.length) return [];
       const checked = new Map(outbox.map(e => {
-        const t = targets[e.key], fp = t && fingerprint(c, t), r = fp && loadResult(c, e.key, t, fp, false);
-        return [e.key, { run: e.run, epoch: outboxGeneration(t), fp: r && r.started_at === e.run && r.status !== 'pass' && fp }];
+        const t = targets[e.key], scope = t && scoreDescriptor(c, t), fp = t && fingerprint(c, t, undefined, scope), r = fp && loadResult(c, e.key, t, fp, false, scope);
+        return [e.key, { run: e.run, epoch: outboxGeneration(t), scope, fp: r && r.started_at === e.run && r.status !== 'pass' && fp }];
       }));
       return updateState(c, s => {
         const sent = [];
@@ -53,7 +53,7 @@ module.exports = ({ atomic, hash, PATCH_HEADER, state, updateState, fingerprint,
           const k = checked.get(e.key);
           if (k?.run !== e.run) return true;
           try { if (k.epoch !== outboxGeneration(s.targets[e.key])) return publishedRun(c, e.key, s.targets[e.key]) === e.run;
-            const r = k.fp && loadResult(c, e.key, s.targets[e.key], k.fp, false);
+            const r = k.fp && loadResult(c, e.key, s.targets[e.key], k.fp, false, k.scope);
             if (r && r.started_at === e.run && r.status !== 'pass' && deliver(s, e.key, e.text)) sent.push(e.text);
           } catch { return true; } // a Result that cannot be read keeps the entry for a later delivery point; the write goes on
           return false;

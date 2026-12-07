@@ -453,7 +453,7 @@ HandlerQueues ==
                  !.reported = IF current /\ pass THEN 0 ELSE @]
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc, test, base, worker>>
 
-\* copilot.cjs#drain:"fp = t && fingerprint(c, t)" takes the snapshot before acquiring the lock.
+\* copilot.cjs#drain:"fp = t && fingerprint(c, t, undefined, scope)" takes the snapshot before acquiring the lock.
 \* eligible records the pre-lock check; drain checks again under the lock.
 DrainChecks ==
   /\ Copilot
@@ -462,7 +462,7 @@ DrainChecks ==
             !.eligible = Usable(1) /\ result[1].id = cp.outbox /\ View(target[1], result[1]) # "pass", !.fp = content[1]]
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc, test, base, worker>>
 
-\* copilot.cjs#drain:"loadResult(c, e.key, s.targets[e.key], k.fp, false)" checks the current Result inside the lock.
+\* copilot.cjs#drain:"loadResult(c, e.key, s.targets[e.key], k.fp, false, k.scope)" checks the current Result inside the lock.
 DrainSends ==
   /\ Copilot
   /\ cp.drain # 0

@@ -1,0 +1,188 @@
+// Engine wiring for Score scope (ADR-0033). Runner execution remains whole-Target.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import cp from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import * as m from '../scripts/mutagate.mjs';
+import scope from '../scripts/scope.cjs';
+import outcome from '../scripts/outcome.cjs';
+
+const source = 'src/main/java/acme/Foo.java', testFile = 'src/test/java/acme/FooTest.java';
+const text = 'package acme;\npublic class Foo {\n  public int price(int n) { return n >= 5 ? 10 : 20; }\n  public int other(int n) { return n + 1; }\n}\n';
+const mu = (status = 'SURVIVED', line = 3, extra = {}) => ({ file: 'Foo.java', class: 'acme.Foo', line, method: 'price', mutator: 'ConditionalsBoundaryMutator', status, ...extra });
+const counts = r => [r.killed, r.survived, r.timed_out, r.no_coverage, r.filtered_junk, r.waived, r.error_mutants];
+const meta = { started_at: '2026-12-07T00:00:00.000Z', duration_ms: 10 };
+function fixture(t, config = { scoreScope: 'diff' }) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-diff-engine-'))), repo = path.join(dir, 'repo');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true })); fs.mkdirSync(repo);
+  const put = (f, s) => { const p = path.join(repo, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
+  const git = (...a) => { const r = cp.spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  put(source, text); put(testFile, 'package acme; public class FooTest {}'); put('build.gradle', "plugins { id 'java' }");
+  git('init', '-q'); git('config', 'core.autocrlf', 'false'); git('add', '.'); git('commit', '-qm', 'base');
+  const root = path.join(dir, 'cache'), data = path.join(root, 'repos', m.hash(repo)), session = 'test';
+  const c = { repo, root, data, session, sid: session, harness: 'claude', profile: m.harness().profiles.claude, args: {}, config: { ...structuredClone(m.DEFAULTS), ...config }, errors: [], unknown: [], stateFile: path.join(data, 'state/test.json'), spawn: () => ({ on() { return this; }, unref() {} }) };
+  const baseFile = path.join(data, 'base/test.json'), target = m.resolveTargets(c, testFile).targets[0], key = m.targetKey(target);
+  return { c, put, git, target, key, baseFile, start: () => m.handleHook(c, {}, 'SessionStart'), record: () => m.state(c).targets[key], loaded: () => m.loadResult(c, key, m.state(c).targets[key]) };
+}
+const normalize = (f, raw, d = { kind: 'lines', file: source, head: 'a'.repeat(40), lines: [[3, 3]] }, config = {}) => m.normalize(raw, { ...f.c, config: { ...f.c.config, ...config } }, f.target, meta, false, d);
+
+test('scoreScope has ordinary file/env/flag precedence and does not consume install scope', t => {
+  const { c, put } = fixture(t), user = path.join(c.root, 'config.json'); fs.mkdirSync(c.root, { recursive: true });
+  fs.writeFileSync(user, '{"scoreScope":"diff","threshold":0.65,"mode":"advise"}');
+  const cfg = (args = {}, env = {}) => m.configFor(c.repo, c.root, args, env);
+  assert.equal(cfg().config.scoreScope, 'diff'); put('.mutagate/config.json', '{"scoreScope":"target"}');
+  assert.equal(cfg().config.scoreScope, 'target'); assert.equal(cfg({}, { MUTAGATE_SCORE_SCOPE: 'diff' }).config.scoreScope, 'diff');
+  assert.equal(cfg({ 'score-scope': 'target' }, { MUTAGATE_SCORE_SCOPE: 'diff' }).config.scoreScope, 'target');
+  put('config-alt.json', '{"scoreScope":"diff"}'); assert.equal(cfg({}, { MUTAGATE_CONFIG: 'config-alt.json' }).config.scoreScope, 'diff');
+  for (const scope of ['project', 'user']) {
+    const r = cfg({ _: ['install'], scope }); assert.deepEqual([r.errors, r.config.scoreScope, r.config.threshold, r.config.mode], [[], 'target', .65, 'advise']);
+  }
+  for (const value of ['whole', 'project', null, 3, true, [], {}]) { put('.mutagate/config.json', JSON.stringify({ scoreScope: value })); const r = cfg(); assert.ok(r.errors.includes('invalid configuration value')); if (typeof value !== 'string') assert.ok(r.errors.includes('invalid scoreScope')); assert.deepEqual(r.config, m.DEFAULTS); }
+});
+
+test('omitted and explicit target are canonical in persisted config, Worker config, Fingerprints and Results', async t => {
+  const f = fixture(t, {}); delete f.c.config.scoreScope;
+  await m.register(f.c, testFile); const oldConfig = structuredClone(m.state(f.c).config), before = m.fingerprint(f.c, f.target);
+  f.c.config.scoreScope = 'target'; await m.register(f.c, testFile);
+  assert.deepEqual(m.state(f.c).config, oldConfig); assert.equal('scoreScope' in oldConfig, false);
+  assert.equal(m.fingerprint(f.c, f.target), before); assert.equal(m.fingerprint({ ...f.c, config: oldConfig }, f.target), before, 'Worker reads the same config');
+  const a = normalize(f, [mu()], undefined, { scoreScope: undefined }), b = normalize(f, [mu()], undefined, { scoreScope: 'target' }); assert.deepEqual(a, b);
+  for (const k of ['scope', 'whole_target', 'outside_scope_survivors', 'scope_fallback', 'scope_empty']) assert.equal(k in b, false, k);
+  f.c.config.scoreScope = 'diff'; await m.register(f.c, testFile); assert.equal(m.state(f.c).config.scoreScope, 'diff');
+});
+
+test('SessionStart records early diff provenance once; discovery records late; target-mode base bytes stay legacy', async t => {
+  for (const mode of ['diff', 'target']) {
+    const f = fixture(t, { scoreScope: mode }); await f.start(); const bytes = fs.readFileSync(f.baseFile, 'utf8'), b = JSON.parse(bytes);
+    assert.equal(b.early, mode === 'diff' ? true : undefined); f.c.config.scoreScope = 'diff'; await f.start(); assert.equal(fs.readFileSync(f.baseFile, 'utf8'), bytes);
+    if (mode === 'target') assert.match(m.scoreDescriptor(f.c, f.target).reason, /provenance is unknown/);
+  }
+  const f = fixture(t); await m.rootGate(f.c); assert.equal(JSON.parse(fs.readFileSync(f.baseFile)).early, false); await f.start(); assert.equal(JSON.parse(fs.readFileSync(f.baseFile)).early, false);
+  assert.match(m.scoreDescriptor(f.c, f.target).reason, /recorded late/);
+});
+
+test('disabled, absent, malformed and legacy bases fall back without making an empty scope', async t => {
+  const f = fixture(t); await m.register(f.c, testFile);
+  const variants = [null, '{', JSON.stringify({ schema: 1, head: 'a'.repeat(40), dirty: {}, scope: 'all' })];
+  for (const b of variants) {
+    if (b) { fs.mkdirSync(path.dirname(f.baseFile), { recursive: true }); fs.writeFileSync(f.baseFile, b); }
+    const r = await m.runTarget(f.c, f.key, async () => ({ raw: [mu()] })); assert.equal(r.score, 0); assert.equal(r.scope_empty, false); assert.ok(r.scope_fallback); assert.equal(r.whole_target.score, 0);
+  }
+  fs.rmSync(f.baseFile); fs.writeFileSync(f.baseFile.replace('.json', '.off'), 'disabled'); await f.start(); assert.equal(fs.existsSync(f.baseFile), false); assert.match(m.scoreDescriptor(f.c, f.target).reason, /disabled/);
+});
+
+test('diff Fingerprints retain committed changes, reject edits and base availability changes, and ignore dirty-file digests', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
+  const before = m.fingerprint(f.c, f.target), r = await m.runTarget(f.c, f.key, async () => ({ raw: [mu('KILLED'), mu('SURVIVED', 4)] })); assert.equal(r.score, 1);
+  f.git('add', '.'); f.git('commit', '-qm', 'changed'); assert.equal(m.fingerprint(f.c, f.target), before); assert.equal(f.loaded().score, 1);
+  const original = fs.readFileSync(f.baseFile, 'utf8'), b = JSON.parse(original); fs.writeFileSync(f.baseFile, JSON.stringify({ ...b, dirty: { irrelevant: 'x' } })); assert.equal(m.fingerprint(f.c, f.target), before);
+  for (const patch of [{ early: false }, { head: 'a'.repeat(40) }, { head: f.git('rev-parse', 'HEAD') }]) { fs.writeFileSync(f.baseFile, JSON.stringify({ ...b, ...patch })); assert.notEqual(m.fingerprint(f.c, f.target), before); assert.equal(f.loaded(), null); }
+  fs.writeFileSync(f.baseFile, original); f.put(source, text.replace('>= 5', '>= 7')); assert.notEqual(m.fingerprint(f.c, f.target), before); assert.equal(f.loaded(), null);
+});
+
+test('normalization selects counts, preserves IDs and whole raw, and takes all Waiver warnings from the whole set', t => {
+  const f = fixture(t), raw = [mu('KILLED'), mu('TIMED_OUT', 3, { mutation_key: 't' }), mu(), mu('NO_COVERAGE'), mu('SURVIVED', 3, { rule: 'junk', mutation_key: 'j' }), mu('RUN_ERROR'), mu('SURVIVED', 3, { ignored: true }), mu('SURVIVED', 4), mu('NO_COVERAGE', 4)];
+  const classified = outcome.classify({ raw: raw.map((m, i) => ({ ...m, mutation_key: String(i) })) }, f.target, f.c.repo).raw, copy = structuredClone(classified), whole = normalize(f, classified, undefined, { scoreScope: 'target' });
+  const r = normalize(f, classified); assert.deepEqual(counts(r), [2, 2, 1, 1, 1, 0, 1]); assert.deepEqual(counts(r.whole_target), [2, 4, 1, 2, 1, 0, 1]); assert.equal(r.score, .5); assert.equal(r.whole_target.score, 1 / 3); assert.equal(r.outside_scope_survivors.length, 2); assert.deepEqual(classified, copy);
+  assert.deepEqual([...r.survivors, ...r.outside_scope_survivors].map(x => x.id).sort(), whole.survivors.map(x => x.id).sort()); assert.ok(r.survivors.every(x => x.in_diff)); assert.ok(r.outside_scope_survivors.every(x => !x.in_diff));
+  f.put('.mutagate/waivers.json', JSON.stringify({ waivers: [{ id: r.outside_scope_survivors[0].id, target: f.target.target, reason: 'outside waiver' }, { id: r.survivors[0].id, target: f.target.target, reason: 'inside waiver' }] }));
+  const w = normalize(f, classified); assert.deepEqual([w.waived, w.whole_target.waived, w.outside_scope_survivors.length, w.warnings], [1, 2, 1, []]);
+  for (const bad of ['{', '{"waivers":{}}', '{"waivers":[{"reason":2}]}']) { f.put('.mutagate/waivers.json', bad); const w = normalize(f, classified); assert.equal(w.waived, 0); assert.equal(w.warnings.filter(x => /invalid/.test(x)).length, 1); }
+  assert.deepEqual(counts(normalize(f, classified, undefined, { countNoCoverage: false })), [2, 1, 1, 1, 1, 0, 1]);
+});
+
+test('empty is distinct from excluded no coverage, Waivers, errors and unknown locations; verdict remains for D3b', t => {
+  const f = fixture(t), empty = { kind: 'lines', file: source, head: 'a'.repeat(40), lines: [] };
+  for (const raw of [[], [mu()], [mu('SURVIVED', 3, { rule: 'junk' })], [mu('SURVIVED', 3, { ignored: true })]]) {
+    const r = normalize(f, raw, empty); assert.deepEqual([r.scope_empty, r.score, r.status, r.no_mutants], [true, null, 'unscored', undefined]); assert.match(r.error, /^no mutants on lines changed/); assert.equal(m.verdict(f.c, f.key, f.target, r).code, 1);
+  }
+  for (const [raw, cfg] of [[[mu('NO_COVERAGE')], { countNoCoverage: false }], [[mu('RUN_ERROR')], {}]]) assert.equal(normalize(f, raw, undefined, cfg).scope_empty, false);
+  const id = normalize(f, [mu()]).survivors[0].id; f.put('.mutagate/waivers.json', JSON.stringify({ waivers: [{ id, target: f.target.target, reason: 'same' }] }));
+  assert.deepEqual((r => [r.scope_empty, r.score])(normalize(f, [mu()])), [false, 1]);
+  for (const extra of [{ line: 0 }, { line: undefined }, { file: 'unexpected.java' }]) { const r = normalize(f, [mu('SURVIVED', 3, extra)], empty); assert.deepEqual([r.scope_empty, r.score, r.survivors[0].in_diff], [false, 0, false]); assert.match(r.warnings[0], /location is unknown/); }
+});
+
+test('a prepared descriptor is pure input to normalize; target-only presentation diff=false cannot change scoring', t => {
+  const f = fixture(t), d = { kind: 'lines', file: source, head: 'a'.repeat(40), lines: [[3, 3]] }, raw = [mu('KILLED'), mu('SURVIVED', 4)];
+  const original = cp.spawnSync, mock = t.mock.method(cp, 'spawnSync', () => { throw Error('normalize must start no Git'); }); syncBuiltinESMExports();
+  try { const a = m.normalize(raw, f.c, f.target, meta, false, d), b = m.normalize(raw, f.c, f.target, meta, true, d); assert.deepEqual(a, b); assert.equal(a.score, 1); } finally { mock.mock.restore(); syncBuiltinESMExports(); }
+});
+
+test('Runner errors, budgets, deleted tests and PENDING use the existing path without scope summaries', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile);
+  const mock = t.mock.method(scope, 'summaries', () => { throw Error('scope path must not run'); });
+  for (const e of [outcome.fail('budget', 'cut'), outcome.fail('unscored', 'no tests'), outcome.fail('infra', 'missing tool'), outcome.fail(undefined, 'red baseline', { located: [{ file: testFile, line: 'red baseline' }] })]) {
+    const r = await m.runTarget(f.c, f.key, async () => { throw e; }); assert.ok(['error', 'unscored'].includes(r.status)); assert.equal('scope' in r, false); assert.equal('scope_empty' in r, false);
+  }
+  for (const raw of [[mu('PENDING')], [mu('KILLED'), mu('PENDING', 4)], [mu(), mu('PENDING', 4, { ignored: true })]]) {
+    assert.deepEqual(normalize(f, raw), normalize(f, raw, undefined, { scoreScope: 'target' }));
+    const r = await m.runTarget(f.c, f.key, async () => ({ raw })); assert.equal('scope' in r, false); assert.equal('scope_empty' in r, false);
+  }
+  fs.rmSync(path.join(f.c.repo, testFile)); const r = await m.runTarget(f.c, f.key, async () => { throw Error('deleted tests must not run'); }); assert.equal(r.tests_deleted, true); assert.equal('whole_target' in r, false); assert.equal(mock.mock.calls.length, 0);
+});
+
+test('descriptor preparation and revalidation occur outside Target and session locks, rejecting a changed or write-restored base', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
+  const descriptor = scope.descriptor; let prepared = 0;
+  t.mock.method(scope, 'descriptor', (...args) => { prepared++; assert.equal(fs.existsSync(f.c.stateFile + '.lock'), false); assert.equal(fs.existsSync(path.join(f.c.data, 'locks', f.key + '.lock')), false); return descriptor(...args); });
+  for (const restore of [false, true]) {
+    const original = fs.readFileSync(f.baseFile, 'utf8'); let calls = 0;
+    const r = await m.runTarget(f.c, f.key, async (runContext, target) => { m.fingerprint(runContext, { ...target, tests: [], testNames: [] }); if (!calls++) { fs.writeFileSync(f.baseFile, original.replace('"early":true', '"early":false')); if (restore) fs.writeFileSync(f.baseFile, original); return { raw: [mu('KILLED')] }; } return { raw: [mu()] }; });
+    assert.equal(calls, 2, 'reject the first publication'); assert.equal(r.score, 0); fs.writeFileSync(f.baseFile, original);
+  }
+  assert.ok(prepared >= 8);
+});
+
+test('Copilot drain keeps diff scoring and validates the prepared descriptor under lock without Git, including a replaced Result', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
+  const r = await m.runTarget(f.c, f.key, async () => ({ raw: [mu(), mu('KILLED', 4)] })), d = m.scoreDescriptor(f.c, f.record()), fp = m.fingerprint(f.c, f.record(), undefined, d);
+  const run = m.loadResult(f.c, f.key, f.record(), fp, false, d); assert.equal(run.score, 0); assert.equal(run.whole_target.score, .5); assert.equal(m.loadResult(f.c, f.key, f.record(), fp, false, d), run);
+  await m.updateState(f.c, s => m.copilot().queue(s, f.key, 'diff report', r.started_at));
+  const descriptor = scope.descriptor; t.mock.method(scope, 'descriptor', (...args) => { assert.equal(fs.existsSync(f.c.stateFile + '.lock'), false, 'scope Git under drain lock'); return descriptor(...args); });
+  const spawn = cp.spawnSync, mock = t.mock.method(cp, 'spawnSync', (exe, ...args) => { if (exe === 'git') assert.equal(fs.existsSync(f.c.stateFile + '.lock'), false, 'Git under drain lock'); return spawn(exe, ...args); }); syncBuiltinESMExports();
+  const link = fs.linkSync; let replaced = false;
+  t.mock.method(fs, 'linkSync', (from, to) => { if (to === f.c.stateFile + '.lock' && !replaced) { replaced = true; const p = path.join(f.c.data, 'results', f.c.session, f.key + '.json'), next = JSON.parse(fs.readFileSync(p)); next.raw = outcome.classify({ raw: [mu('KILLED'), mu('SURVIVED', 4)] }, f.target, f.c.repo).raw; fs.writeFileSync(p, JSON.stringify(next)); } return link(from, to); });
+  try { assert.deepEqual(await m.copilot().drain(f.c, { toolName: 'bash' }), [], 'replacement is a scoped pass: do not deliver the old below report'); assert.ok(replaced); } finally { mock.mock.restore(); syncBuiltinESMExports(); }
+  f.put(source, text.replace('>= 5', '>= 7')); assert.equal(m.loadResult(f.c, f.key, f.record(), fp, false, d), null, 'a stale prepared descriptor is not reusable');
+});
+
+for (const [family, language, file, mutator] of [
+  ['PIT', 'java', source, 'ConditionalsBoundaryMutator'], ['Stryker', 'typescript', 'src/foo.ts', 'EqualityOperator'],
+  ['mutmut', 'python', 'foo.py', 'mutmut:-return 1|+return 2'], ['gomutants', 'go', 'foo.go', 'CONDITIONALS_BOUNDARY'],
+  ['Stryker.NET', 'csharp', 'Foo.cs', 'Equality mutation'], ['cargo-mutants', 'rust', 'src/lib.rs', 'cargo-mutants:BinaryOperator(>=)']
+]) test(`${family} classified Runner shape uses the same normalization in target and diff mode`, t => {
+  const f = fixture(t), target = { ...f.target, language, file }, runner = m.runners(); f.put(file, text);
+  let raw;
+  if (family === 'PIT') raw = runner.parsePitXML('<mutations>' + [3, 4].map((line, i) => `<mutation status="${i ? 'SURVIVED' : 'KILLED'}"><sourceFile>Foo.java</sourceFile><mutatedClass>acme.Foo</mutatedClass><mutatedMethod>price</mutatedMethod><lineNumber>${line}</lineNumber><mutator>${mutator}</mutator><description>changed conditional boundary</description></mutation>`).join('') + '</mutations>');
+  else if (['Stryker', 'gomutants', 'Stryker.NET'].includes(family)) raw = runner.parseMutationTestingElements({ files: { [file]: { mutants: [3, 4].map((line, i) => ({ mutatorName: mutator, status: i ? 'Survived' : 'Killed', replacement: '>', location: { start: { line, column: 1 }, end: { line, column: 2 } } })) } } }, f.c.repo);
+  else if (family === 'cargo-mutants') raw = runner.parseCargo({ outcomes: [3, 4].map((line, i) => ({ summary: i ? 'MissedMutant' : 'CaughtMutant', scenario: { Mutant: { file, span: { start: { line, column: 1 } }, genre: 'BinaryOperator', replacement: '>', name: `${file}:${line}:1: replace >= with >` } } })) }, [], f.c.repo, f.c.repo);
+  else raw = [3, 4].map((line, i) => ({ file, line, method: 'price', mutator, description: '-return 1; +return 2', status: i ? 'SURVIVED' : 'KILLED' }));
+  raw = outcome.classify({ raw }, target, f.c.repo).raw;
+  const whole = m.normalize(raw, { ...f.c, config: { ...f.c.config, scoreScope: 'target' } }, target, meta, false);
+  const result = m.normalize(raw, f.c, target, meta, false, { kind: 'lines', file, head: 'a'.repeat(40), lines: [[3, 3]] });
+  assert.deepEqual([whole.score, result.score, result.whole_target.score, result.outside_scope_survivors.length], [.5, 1, .5, 1]);
+  assert.deepEqual(counts(result.whole_target), counts(whole)); assert.equal(result.outside_scope_survivors[0].id, whole.survivors[0].id); assert.equal(result.scope_empty, false);
+  const all = m.normalize(raw, f.c, target, meta, false, { kind: 'all', file, head: 'a'.repeat(40) }); assert.deepEqual(counts(all), counts(whole)); assert.deepEqual(all.survivors.map(({ in_diff, ...m }) => m), whole.survivors.map(({ in_diff, ...m }) => m));
+});
+
+test('publication rechecks Result identity after releasing the Target lock, even with a reused timestamp', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
+  await m.runTarget(f.c, f.key, async () => ({ raw: [mu()] }));
+  const descriptor = scope.descriptor; let finished = false, replaced = false, runs = 0;
+  t.mock.method(scope, 'descriptor', (...args) => {
+    if (finished && !replaced) { replaced = true; const p = path.join(f.c.data, 'results', f.c.session, f.key + '.json'), r = JSON.parse(fs.readFileSync(p)); r.duration_ms++; fs.writeFileSync(p, JSON.stringify(r)); }
+    return descriptor(...args);
+  });
+  const r = await m.runTarget(f.c, f.key, async () => { finished = true; return { raw: [mu(runs++ ? 'SURVIVED' : 'KILLED')] }; });
+  assert.ok(replaced); assert.equal(runs, 2, 'the first run cannot replace a different publication'); assert.equal(r.score, 0);
+});
+
+test('loadResult never projects old raw onto a new descriptor when a caller retained an earlier Fingerprint', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('n + 1', 'n + 2'));
+  const r = await m.runTarget(f.c, f.key, async () => ({ raw: [mu('KILLED'), mu('SURVIVED', 4)] })), record = f.record(), fp = m.fingerprint(f.c, record); assert.equal(r.score, 0);
+  f.put(source, text.replace('>= 5', '>= 6'));
+  assert.equal(m.loadResult(f.c, f.key, record, fp, false), null, 'the new selected set needs a new run, even while a caller holds an earlier Fingerprint');
+});

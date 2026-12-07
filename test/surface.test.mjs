@@ -36,8 +36,9 @@ const CONFIG=[
  ['goTags','','--go-tags','MUTAGATE_GO_TAGS','integration'],
  ['allowAgentWaivers',false,'--allow-agent-waivers','MUTAGATE_ALLOW_AGENT_WAIVERS',true],
  ['copilotCloud',false,'--copilot-cloud','MUTAGATE_COPILOT_CLOUD',true],
+ ['scoreScope','target','--score-scope','MUTAGATE_SCORE_SCOPE','diff'],
 ];
-const PROSE={languages:'all except Rust'},OUTSIDE=['copilotCloud'],VALUES={mode:['gate','advise'],kotlinTier:['auto','A','B'],goRunner:['auto','gomutants','gremlins']}; // OUTSIDE: experimental (D8)
+const PROSE={languages:'all except Rust'},OUTSIDE=['copilotCloud'],VALUES={scoreScope:['target','diff'],mode:['gate','advise'],kotlinTier:['auto','A','B'],goRunner:['auto','gomutants','gremlins']}; // OUTSIDE: experimental (D8)
 const USAGE={ // command: its `--help` line
  run:'mutagate: run <test> [--target <target>] [--sync] [--json]',
  check:'mutagate: check [--wait seconds] [--json]',
@@ -74,7 +75,7 @@ const RESULT={schema:1,title:'mutagate result v1',
  survivor:['id','file','line','method','mutator','plain','severity','in_diff','waived'],status:['below','pass','error','unscored'],
  language:['java','kotlin','python','typescript','go','csharp','rust'],runner:['pitest','mutmut','stryker','gomutants','gremlins','stryker-net','cargo-mutants']};
 // sha256 of references/result-schema.json with LF line ends: update it only on purpose, with a CHANGELOG entry (D4, D7).
-const RESULT_SHA256='2e88ae281f0dff77ef8f26bdf58d13089c71932820e9468dba5af26c741437cd';
+const RESULT_SHA256='7b21717c1c1c07755fde6e871dcfbfe4f53588e26858a33d6f151d33d22379e5';
 
 const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>rmTree(d));return d;};
 const put=(f,s)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s);};
@@ -230,4 +231,16 @@ test('unknown config key: check and doctor name it with the exit code they give 
  const checks=JSON.parse(after.doctor.stdout).checks.filter(x=>x.name==='configuration');
  assert.deepEqual(checks,[{name:'configuration',pass:true},{name:'configuration',pass:true,warn:true,note:line}]);
  if(posix){assert.equal(after.start.status,0);assert.doesNotMatch(after.start.stdout+after.start.stderr,/unknown config key/);assert.match(after.start.stdout,/threshold 0\.80/);}
+});
+
+test('result format: diff scope adds only the pinned optional shapes to schema 1', t => {
+ const p=JSON.parse(read('references/result-schema.json')).properties,fields=['score','status','error','threshold','killed','survived','timed_out','no_coverage','filtered_junk','waived','error_mutants'];
+ assert.deepEqual(p.scope,{enum:['diff']});assert.deepEqual(p.scope_fallback,{type:['string','null']});
+ assert.deepEqual(p.outside_scope_survivors,{type:'array',items:{$ref:'#/properties/survivors/items'}});
+ assert.deepEqual(p.whole_target,{type:'object',required:fields,properties:Object.fromEntries(fields.map(k=>[k,p[k]]))});
+ assert.ok(['scope','whole_target','outside_scope_survivors','scope_fallback'].every(k=>!RESULT.required.includes(k)));
+ const {c}=java(t),target=m.resolveTargets(c,TEST).targets[0],raw=outcome.classify({raw:RAW},target,c.repo).raw;
+ const r=m.normalize(raw,{...c,config:{...c.config,scoreScope:'diff'}},target,{},false,{kind:'lines',file:target.file,head:'a'.repeat(40),lines:[]});
+ assert.deepEqual(Object.keys(r.whole_target).sort(),[...fields].sort());assert.deepEqual([r.scope,r.scope_fallback,r.outside_scope_survivors[0].id,r.score,r.whole_target.score],['diff',null,ID,null,0]);
+ assert.deepEqual(RESULT.survivor.filter(k=>!(k in r.outside_scope_survivors[0])),[]);
 });
