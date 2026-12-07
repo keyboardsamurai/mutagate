@@ -32,6 +32,13 @@ test('performance profile keeps hook output and records Registration, state writ
    }
    assert.equal(record.kind,'hook');assert.equal(record.sample,'test:0');
    assert.ok(record.events.some(e=>e.name==='state_write'&&e.start_ms>0));
+   for(const name of ['open','writeFile','write','close'])assert.equal(record.counts['state_io.'+name],2,name);
+   assert.ok(record.counts['state_io.rename']>=2); // Windows may retry a refused rename.
+   for(const name of ['fsync.file','fsync.directory','fdatasync','readFile','read'])assert.equal(record.counts['state_io.'+name],0,name);
+   assert.equal(record.state_writes.length,2);
+   assert.ok(record.state_writes.every(w=>w.bytes>0&&w.same_directory&&w.temp.startsWith(w.directory+'/')));
+   assert.equal(record.state_writes.at(-1).bytes,fs.statSync(path.join(states,fs.readdirSync(states).find(f=>f.endsWith('.json')))).size);
+   assert.ok(record.directory_io.some(e=>e.operation==='rename'&&e.write_id===record.state_writes[0].id));
   }
  }
  assert.deepEqual(calls[1],calls[0]);
