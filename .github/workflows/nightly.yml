@@ -18,7 +18,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: node test/performance-runners.mjs > runner-performance.json
-      - run: node test/performance.mjs > performance.json
+      - run: node test/performance.mjs --output performance.json
         env:
           MUTAGATE_PERF_COUNT: '1000'
           MUTAGATE_PERF_MEMORY_CACHE: '1'

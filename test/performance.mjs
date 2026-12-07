@@ -6,10 +6,11 @@ import {spawnSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
+import {HOOK_BUDGETS} from './performance-budgets.mjs';
 // The engine the hooks below run: a Result is fresh only for the engine file that made it (#58).
 const {context,hookConfig,register,runTarget,hash,updateState,DEFAULTS}=createRequire(import.meta.url)('../scripts/mutagate-hook.cjs');
 // A publication is a successful rename onto session state (including the Outbox) or a Result.
-// This is an upper bound per synchronous hook, not a wall-time budget or a handler count.
+// This is the exact count per measured synchronous hook, not a wall-time budget or a handler count.
 export const REPLACES={
  runtime:1,installed:1,'large_tree.SessionStart':0,'large_tree.PreToolUse':0,
  'large_tree.test_PostToolUse':2,'large_tree.PostToolUse':2,'large_tree.inherited_PostToolUse':0,
@@ -29,7 +30,7 @@ export function replaceGuard(pairs,profile){
    assert.ok(Array.isArray(record.replaces),'missing replace counts: '+row.sample);
    if(row.warmup)continue;
    const count=record.replaces.length;counts.push(count);writes.push(...record.state_writes.map(w=>w.duration_ms));
-   if(count>REPLACES[name])failures.push(`${name} ${row.sample}: ${count} replaces > ${REPLACES[name]} allowed`);
+   if(count!==REPLACES[name])failures.push(`${name} ${row.sample}: ${count} replaces != ${REPLACES[name]} expected`);
   }
   assert.ok(counts.length,'missing measured profiles: '+name);
   paths[name]={limit:REPLACES[name],counts,max:Math.max(...counts),state_writes:{count:writes.length,...summary(writes),over_80_ms:writes.filter(v=>v>80).length}};
@@ -127,15 +128,30 @@ async function measure({profiled=false,memory=false}={}){
  const replace_guard=profiled?replaceGuard(profile_pairs,profile):undefined;
  if(profiled)assert.deepEqual(Object.keys(profile_pairs).sort(),Object.keys(REPLACES).sort(),'every hook path has a replace guard');
  const system={node:process.version,platform:process.platform,arch:process.arch,logical_cpus:os.cpus().length,cpu:os.cpus()[0]?.model,order:paired?['hook','bare','help']:['hook'],profile_limit:100};
- const budgets_ms=Object.fromEntries(Object.keys(distribution_ms).filter(k=>!['runtime','large_tree.copilot_drain_unbudgeted'].includes(k)).map(k=>[k,['large_tree.SessionStart','large_tree.test_PostToolUse','large_tree.rust_PostToolUse','large_tree.rust_test_PostToolUse'].includes(k)?300:80]));
+ const budgets_ms=HOOK_BUDGETS;
+ assert.deepEqual(Object.keys(distribution_ms).filter(k=>!['runtime','large_tree.copilot_drain_unbudgeted'].includes(k)).sort(),Object.keys(budgets_ms).sort(),'every budgeted hook path was measured');
  const failures=profiled?[]:Object.entries(budgets_ms).filter(([k,v])=>distribution_ms[k].p95>v).map(([k,v])=>`${k}: p95 ${distribution_ms[k].p95} ms > ${v} ms`);
  return {system,filesystems,entrypoint:installed+' (installed hook command)',samples:count,p95_ms,runtime_entrypoint:'scripts/mutagate-hook.cjs',runtime_p95_ms:runtime,claude_test_edit_p95_ms,distribution_ms,samples_ms,controls_ms,control_distribution_ms,sample_started_ms,prepare_samples_ms,legacy,profile_pairs,profile,replace_guard,copilot_test_edit_p95_ms,copilot_drain_p95_ms,budget_ms:80,tolerance_ms:80,large_tree,budgets_ms,failures};
  }finally{for(const dir of [...cache&&memory?[cache]:[],repo,big])fs.rmSync(dir,{recursive:true,force:true});}
 }
+export async function benchmark({measurePass=measure,save=()=>{},memory=false}={}){
+ const gated=await measurePass({memory}),pending='on-disk profile did not complete';
+ // Persist the gated figures before the information pass, also if that process is killed.
+ let result={...gated,replace_guard:{pass:false,failures:[pending]},on_disk_error:pending,failures:[...gated.failures,pending]};save(result);
+ try{
+  const on_disk=await measurePass({profiled:true});
+  result={...gated,on_disk,replace_guard:on_disk.replace_guard,failures:[...gated.failures,...on_disk.replace_guard.failures]};
+ }catch(error){
+  const reason='on-disk profile: '+error.message;
+  result={...gated,replace_guard:{pass:false,failures:[reason]},on_disk_error:reason,failures:[...gated.failures,reason]};
+ }
+ save(result);return result;
+}
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
- const gated=await measure({memory:process.env.MUTAGATE_PERF_MEMORY_CACHE==='1'}),on_disk=await measure({profiled:true});
- const failures=[...gated.failures,...on_disk.replace_guard.failures];
- console.log(JSON.stringify({...gated,on_disk,failures}));
- console.error(JSON.stringify({distribution_ms:gated.distribution_ms,legacy:gated.legacy.copilot_drain.distribution_ms,on_disk:on_disk.replace_guard,failures}));
- if(failures.length)process.exitCode=1;
+ const args=process.argv.slice(2);assert.ok(!args.length||args.length===2&&args[0]==='--output','usage: node test/performance.mjs [--output <file>]');
+ const save=args.length?r=>{const tmp=args[1]+'.tmp';fs.writeFileSync(tmp,JSON.stringify(r)+'\n');fs.renameSync(tmp,args[1]);}:()=>{};
+ const result=await benchmark({memory:process.env.MUTAGATE_PERF_MEMORY_CACHE==='1',save});
+ if(!args.length)console.log(JSON.stringify(result));
+ console.error(JSON.stringify({distribution_ms:result.distribution_ms,legacy:result.legacy.copilot_drain.distribution_ms,replace_guard:result.replace_guard,failures:result.failures}));
+ if(result.failures.length)process.exitCode=1;
 }
