@@ -231,6 +231,59 @@ test('resolve: a JVM test targets the class of its stem, and an imported class o
   assert.deepEqual(resolve(app, 'src/test/java/acme/FooTest.java', {config: {testGlobs: [], mainRoots: ['app']}}).targets.map(x => x.target), ['acme.Foo']);
 });
 
+// #116: name matching cannot make a class of another JVM module a Target.
+test('resolve: JVM exact, prefix and guess matches in another module are only candidates; explicit choices still work', () => {
+  for (const build of ['pom.xml', 'build.gradle', 'build.gradle.kts']) for (const ext of ['java', 'kt']) for (const stem of ['Widget', 'WidgetFunctional', 'Wid']) {
+    const test = `core/src/test/${ext}/consumer/${stem}Test.${ext}`, target = `extras/src/main/${ext}/example/Widget.${ext}`;
+    const repo = {[build]: '', [`core/${build}`]: '', [`extras/${build}`]: '', [target]: 'package example;\nclass Widget {}',
+      [test]: `package consumer;\nclass ${stem}Test { class Widget {} }`};
+    assert.deepEqual(resolve(repo, test), {candidates: ['example.Widget']}, `${build}, ${ext}, ${stem}`);
+    for (const chosen of ['example.Widget', target]) assert.equal(resolve(repo, test, {chosen}).targets[0].file, target);
+    repo[`core/src/main/${ext}/local/Widget.${ext}`] = 'package local;\nclass Widget {}';
+    assert.equal(resolve(repo, test).targets[0].file, `core/src/main/${ext}/local/Widget.${ext}`);
+  }
+});
+
+test('resolve: JVM module boundaries use the nearest JVM build file in the Repo file list', () => {
+  const test = 'app/src/test/java/a/WidgetTest.java', nested = 'app/child/src/main/kotlin/a/Widget.kt';
+  const repo = {'build.gradle.kts': '', 'app/build.gradle.kts': '', 'app/child/build.gradle': '',
+    [test]: 'package a; class WidgetTest {}', [nested]: 'package a\nclass Widget'};
+  assert.deepEqual(resolve(repo, test, {module: 'app'}), {candidates: ['a.Widget']}, 'a child module is not its parent');
+  delete repo['app/child/build.gradle'];
+  repo['app/child/package.json'] = '{}';
+  assert.equal(resolve(repo, test, {module: 'app'}).targets[0].file, nested, 'a non-JVM build file is no JVM boundary');
+  delete repo['app/build.gradle.kts'];
+  assert.equal(resolve(repo, test).targets[0].file, nested, 'one root build file');
+  delete repo['build.gradle.kts'];
+  assert.equal(resolve(repo, test).targets[0].file, nested, 'no build file');
+  repo['app/child/pom.xml'] = '';
+  assert.deepEqual(resolve(repo, test), {candidates: ['a.Widget']}, 'the root does not reach into a child module');
+});
+
+test('resolve: a JVM local prefix wins over a foreign exact match, with imported Secondary targets unchanged', () => {
+  const test = 'core/src/test/java/a/WidgetFunctionalTest.java', repo = {'core/pom.xml': '', 'extras/pom.xml': '',
+    [test]: 'package a;\nimport other.Helper;\nclass WidgetFunctionalTest {}',
+    'core/src/main/java/a/Widget.java': 'package a; class Widget {}',
+    'extras/src/main/java/a/WidgetFunctional.java': 'package a; class WidgetFunctional {}',
+    'extras/src/main/kotlin/other/Helper.kt': 'package other\nclass Helper'};
+  assert.deepEqual(resolve(repo, test).targets.map(x => [x.target, x.secondary]), [['a.Widget', false], ['other.Helper', true]]);
+  delete repo['core/src/main/java/a/Widget.java'];
+  repo['extras/src/main/java/b/WidgetFunctional.java'] = 'package b; class WidgetFunctional {}';
+  assert.deepEqual(resolve(repo, test), {candidates: ['a.WidgetFunctional', 'b.WidgetFunctional']});
+});
+
+test('JVM unresolved hint names the foreign class and a stored explicit choice reaches it', async t => {
+  const {c, put} = fixture(t), test = 'core/src/test/java/consumer/WidgetFunctionalTest.java', target = 'extras/src/main/java/example/Widget.java';
+  for (const [file, source] of Object.entries({'pom.xml': '', 'core/pom.xml': '', 'extras/pom.xml': '',
+    [test]: 'package consumer; class WidgetFunctionalTest { class Widget {} }', [target]: 'package example; public class Widget {}'})) put(file, source);
+  const r = m.resolveTargets(c, test);
+  assert.equal(r.ambiguous, true);
+  assert.deepEqual(r.candidates, ['example.Widget']);
+  assert.match(r.message, /target unresolved.*Candidates: example\.Widget\..*--target <target>/);
+  await m.register(c, test, 'example.Widget');
+  assert.equal(m.resolveTargets(c, test).targets[0].file, target);
+});
+
 // #82: the JVM class scan reads only top-level declarations outside comments and string literals.
 test('resolve: a JVM Target is a top-level class; a class word in a comment or a string and a nested class are no Target', () => {
   const at = (files, test) => resolve(Object.fromEntries([...Object.entries(files).map(([f, s]) => ['src/main/java/a/' + f, 'package a;\r\n' + s]),

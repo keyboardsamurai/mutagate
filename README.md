@@ -314,6 +314,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 **Java and Kotlin**
 
 - A target is a top-level class, interface or object. A nested class is part of the target of its outer class: `OrderBuilderTest` or `--target <package>.Order` for `Order.Builder`. Comments and strings do not count.
+- Name matching selects a class only in the test's module: the nearest ancestor directory with `pom.xml`, `build.gradle` or `build.gradle.kts` in the repo file list, or the repo root if there is none. A name match in the test's module wins, also a weaker one (a prefix) over an exact match in another module. With no match in the test's module, a matching class in another module stays a candidate in the unresolved hint. A module with no build file of its own (a Gradle subproject that the root configures, a custom build file name) counts as part of the module above it. Use `--target` for a test that exercises another module through a dependency; that choice lasts for the session.
 - mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it.
 - If JUnit 5's `junit-platform-launcher` is not declared, mutagate resolves the version that matches your JUnit.
 - Only one Maven or Gradle compile per repo runs at a time, so mutagate's own runs never compile over each other.
