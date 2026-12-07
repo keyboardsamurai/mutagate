@@ -132,7 +132,7 @@ async function measure({profiled=false,memory=false}={}){
  assert.deepEqual(Object.keys(distribution_ms).filter(k=>!['runtime','large_tree.copilot_drain_unbudgeted'].includes(k)).sort(),Object.keys(budgets_ms).sort(),'every budgeted hook path was measured');
  const failures=profiled?[]:Object.entries(budgets_ms).filter(([k,v])=>distribution_ms[k].p95>v).map(([k,v])=>`${k}: p95 ${distribution_ms[k].p95} ms > ${v} ms`);
  return {system,filesystems,entrypoint:installed+' (installed hook command)',samples:count,p95_ms,runtime_entrypoint:'scripts/mutagate-hook.cjs',runtime_p95_ms:runtime,claude_test_edit_p95_ms,distribution_ms,samples_ms,controls_ms,control_distribution_ms,sample_started_ms,prepare_samples_ms,legacy,profile_pairs,profile,replace_guard,copilot_test_edit_p95_ms,copilot_drain_p95_ms,budget_ms:80,tolerance_ms:80,large_tree,budgets_ms,failures};
- }finally{for(const dir of [...cache&&memory?[cache]:[],repo,big])fs.rmSync(dir,{recursive:true,force:true});}
+ }finally{for(const dir of [...cache&&memory?[cache]:[],repo,big])fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
 }
 export async function benchmark({measurePass=measure,save=()=>{},memory=false}={}){
  const gated=await measurePass({memory}),pending='on-disk profile did not complete';
