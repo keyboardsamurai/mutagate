@@ -94,5 +94,5 @@ jobs:
             echo "::error::CHANGELOG.md has no '## [$version]' section"; exit 1
           fi
           flags=()
-          case "$version" in 0.*) flags+=(--prerelease);; esac
+          case "$version" in 0.*|*-*) flags+=(--prerelease);; esac
           gh release create "$TAG" "mutagate-$TAG.tgz" SHA256SUMS --verify-tag --title "mutagate $TAG" --notes-file release-notes.md "${flags[@]}"

@@ -55,7 +55,7 @@ A result without a score that does not change without action. Reasons: no mutant
 _Avoid_: pending, empty result, null score
 
 **No mutants to test**:
-The final unscored reason for a target whose file yields no eligible mutant. It is no obligation: no block, counted as pass.
+The final unscored reason for a target whose file yields no eligible mutant. It is no obligation and counts as pass, after the one-time block when its total fell from a below Result in the session.
 _Avoid_: zero mutants, empty run, nothing to mutate
 
 **Target verdict**:

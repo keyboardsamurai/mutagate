@@ -238,13 +238,17 @@ export function resolveTargets(c, test, explicit, all) { // all: the Repo file l
   return { test, targets: r.targets, own };
 }
 // apply_patch file headers; copilot.cjs resolves them against cwd. OpenCode needs no space after the colon and trims the path (#81): group 1 takes the
-// blanks, so the path starts with a non-blank; it ends at \n, and trim drops a CR. No nested quantifier: linear (H10).
-export const PATCH_HEADER = /^(\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*)(\S[^\n]*)/gm;
-export function extractPaths(p) {
+// blanks, so the path starts with a non-blank; it ends at \n, and trim drops a CR. Codex and Copilot also take blanks before "***" (Codex: also U+0085),
+// group 1 too; only the waiver guard (loose) reads such a header, as for Registration it is a context line of a hunk (#96). The blanks before "***" stop
+// at a line end, and no quantifier is nested: linear (H10).
+export const PATCH_HEADER = /^((?:[^\S\n\r\u2028\u2029]|\u0085)*\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*)(\S[^\n]*)/gm;
+// Guard trim covers Rust White_Space (Codex) and JS whitespace (OpenCode/Copilot): JS trim plus U+0085. A loop, not a regex with $: linear.
+const trimRust = s => { let e = s.length; while (e && /[\s\u0085]/.test(s[e - 1])) e--; return s.slice(0, e).trim(); };
+export function extractPaths(p, loose = false) {
   const input = p.tool_input || {},
     out = [input.file_path, input.filePath, input.path].filter(x => typeof x === 'string');
   if (p.tool_name === 'apply_patch' || p.tool_name === 'patch') // OpenCode sends the patch of apply_patch and patch in patchText (#81); both, as the adapter forwards all keys
-    for (const m of [input.command, input.patchText].filter(x => typeof x === 'string').join('\n').matchAll(PATCH_HEADER)) out.push(m[2].trim());
+    for (const m of [input.command, input.patchText].filter(x => typeof x === 'string').join('\n').matchAll(PATCH_HEADER)) if (loose) out.push(trimRust(m[2])); else if (m[1][0] === '*') out.push(m[2].trim());
   return [...new Set(out)];
 }
 const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'outcome.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
@@ -380,8 +384,10 @@ const blankState = () => ({ schema: 1, targets: {}, choices: {}, warnings: [], e
 // One Target record: the Registration r and each lifecycle field at its initial value (undefined: not written yet). generation: bump;
 // changedAt: time of the last bump; blocks: claimBlock; pendingBlocked, errorBlocked: one-time blocks (claimBlock);
 // resultGeneration, fingerprint, lastRunMs: publish (resultGeneration null and lastRunMs also invalidate); reported: deliver; found: register for discover, cleared by register and recordWrite (ADR-0029).
+// mutantsDropped: the last below Result's total, only after a drop; 0 after its one-time block. belowMutants: that total while an error or
+// another unscored Result replaces the below Result, until the next pass or below Result. A session with neither writes no new fact.
 export const newTarget = r => ({ target: r.target, file: r.file, language: r.language, module: r.module, tests: r.tests, testNames: r.testNames, secondary: r.secondary,
-  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
+  generation: 0, changedAt: undefined, blocks: 0, pendingBlocked: undefined, errorBlocked: undefined, mutantsDropped: undefined, belowMutants: undefined, resultGeneration: undefined, fingerprint: undefined, lastRunMs: undefined, reported: undefined, found: undefined });
 // The one generation bump: the Target is Stale until a run of the new generation publishes.
 const bump = t => { t.generation = (t.generation || 0) + 1; t.changedAt = Date.now(); };
 const resultFile = (c, key) => path.join(c.data, 'results', c.session, key + '.json');
@@ -469,7 +475,7 @@ export async function runTarget(c, key, runner) {
       if (clipped) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: clipped.message }); return null; }
       const published = await publish(c, key, t, result, fp, seen);
       trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
-      if (published) return identify(result, t.generation);
+      if (published) return identify(dropResult(c, state(c).targets[key], result), t.generation);
     }
     return null;
   } finally { release(); }
@@ -485,6 +491,12 @@ async function publish(c, key, t, result, fp, seen) {
     if (!(latest && latest.generation === t.generation && now === fp && unwritten && (!c.marked || latest.found))) return false;
     // A reused timestamp must not make an older queued report current again.
     if (s.outbox?.some(e => e.key === key && e.run === result.started_at)) s.outbox = s.outbox.filter(e => e.key !== key);
+    if (latest.mutantsDropped === undefined) { // compare with the last below Result of the session, also across error and other unscored Results
+      const before = cacheJson(resultFile(c, key)), last = before?.status === 'below' ? mutantCount(before) : latest.belowMutants, pass = passes(c, latest, result);
+      if (pass && last > mutantCount(result)) latest.mutantsDropped = last;
+      const kept = pass || result.status === 'below' ? undefined : last;
+      if (latest.mutantsDropped !== undefined || kept !== latest.belowMutants) { latest.belowMutants = kept; atomic(c.stateFile, s); } // Keep the facts if this process dies after replacing the Result.
+    }
     atomic(resultFile(c, key), result);
     latest.lastRunMs = Math.max(result.duration_ms, latest.lastRunMs || 0);
     latest.fingerprint = fp;
@@ -502,23 +514,30 @@ const publishedRun = (c, key, t) => t && t.resultGeneration === t.generation && 
 const currentRun = (c, key, t, r) => t && t.generation === runGeneration.get(r) && publishedRun(c, key, t) === r.started_at;
 // Retry errors once (e.g. concurrent builds).
 const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
+// Count every mutant normalize accepts, including Waivers, junk, no coverage and errors; ignored tool entries are not mutants.
+const mutantCount = r => r.raw ? r.raw.filter(m => !m.ignored).length : r.killed + r.survived + r.waived + r.filtered_junk + r.error_mutants;
+const passes = (c, t, r) => r && !r.tests_deleted && (r.status === 'pass' || r.status === 'unscored' && (r.error?.startsWith(NO_MUTANTS) || elsewhere(c, t, r)));
+// A lifecycle view, never stored over the Runner Result: the next Stop consumes it, and every reader then sees the original Result.
+const droppedResults = new WeakSet();
+const dropResult = (c, t, r, total = r && mutantCount(r)) => { if (!(t?.mutantsDropped > 0 && passes(c, t, r) && total < t.mutantsDropped)) return r;
+  const view = { ...r, status: 'unscored', score: null, error: `the mutants of ${t.target} went from ${t.mutantsDropped} to ${total} in this session; the passing score has fewer mutants. If the code is gone, stop again; if an exclusion is right, a person records it with mutagate waive` }; droppedResults.add(view); return view; };
 const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
-export function loadResult(c, key, t, expectedFingerprint) {
-  // Normalize once per process while the result file, the fingerprint and waivers.json are unchanged; stat keys are taken before the reads.
-  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json'))].join('|'), r = cacheJson(file);
+export function loadResult(c, key, t, expectedFingerprint, diff = true) {
+  // Normalize once per process and diff mode while the Result, Fingerprint and waivers are unchanged; take stat keys before reads. Outbox checks need no diff.
+  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json')), diff].join('|'), r = cacheJson(file);
   if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
     (expectedFingerprint ?? fingerprint(c, t))) return null;
-  if (!r.raw) return identify(r, t.generation);
-  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }) });
-  return identify(normalized.get(file).r, t.generation);
+  if (!r.raw) return identify(dropResult(c, t, r), t.generation);
+  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }, diff) });
+  return identify(dropResult(c, t, normalized.get(file).r, mutantCount(r)), t.generation);
 }
 // The Target verdict, the one place for these rules. kind: pending (no usable Result; running while a run holds the target lock), retry (an error
 // Result with a second attempt left) or the final Result status. obligation: block (once names its one-time flag), warn or none. code: see exitCode.
 export function verdict(c, key, t, r = loadResult(c, key, t)) {
-  const away = elsewhere(c, t, r); // its text names the choice, with no advice
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
+  const dropped = droppedResults.has(r), away = !dropped && elsewhere(c, t, r); // its text names the choice, with no advice
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : dropped ? [1, 'block', 'mutantsDropped'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
-  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? identify({ ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` }, runGeneration.get(r)) : r, code, obligation, once };
+  return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? identify({ ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` }, runGeneration.get(r)) : r, code, obligation, once, ...dropped ? { attention: true } : {} };
 }
 // The situation of Target key (ADR-0031), the one answer for the run policies of the gate, the async hook, the worker and status:
 // null for no Target; else its Target verdict (verdict), open (pending or retry: a run can change it), t (the record), lastRunMs,
@@ -542,8 +561,8 @@ export async function claimBlock(c, key, once, streak) {
   if (c.config.mode !== 'gate') return false;
   return updateState(c, s => {
     const t = s.targets[key];
-    if (!t || (once ? t[once] : t.blocks >= c.config.maxRounds)) return false;
-    if (once) t[once] = true;
+    if (!t || (once === 'mutantsDropped' ? !t[once] : once ? t[once] : t.blocks >= c.config.maxRounds)) return false;
+    if (once) t[once] = once === 'mutantsDropped' ? 0 : true;
     else t.blocks++;
     if (streak !== undefined) s.stopStreak = streak + 1;
     return true;
@@ -561,7 +580,7 @@ export const reached = (c, key, r, text, printed) => { const s0 = state(c), pass
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
 const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
-export function normalize(raw, c, t, meta = {}) {
+export function normalize(raw, c, t, meta = {}, diff = true) {
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
   if (invalid) waivers = []; // an invalid file adds no waivers; it must not turn the gate off
@@ -574,7 +593,7 @@ export function normalize(raw, c, t, meta = {}) {
     waived = 0,
     error_mutants = 0;
   const lines = new Set();
-  for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
+  if (diff) for (const [start, count] of hunks(diffHead(c, t.file).stdout || '')) for (let n = 0; n < count; n++) lines.add(start + n);
   const survivors = [],
     ids = new Set();
   // classify (outcome.cjs, ADR-0030) set short, severity, plain, public and the junk rule at run time; a mutant without them gets defaults.
@@ -792,7 +811,10 @@ export async function handleHook(c, p, event, raw = p) {
   const pf = c.profile, admitted = pf.admit(c, p, event); // inherited calls stay inert (ADR-0015); Node < 22; the Copilot sessionId and subagent chain
   if (admitted) return admitted;
   if (event === 'PreToolUse') {
-    const waiver = extractPaths(p).some(f => safePath(c.repo, f) === path.join(c.repo, '.mutagate/waivers.json'));
+    // The real path of each written file against the real path of the waiver file (a symlinked .mutagate, also outside the repo), without case on macOS and
+    // Windows; upper case first, as APFS takes ſ for s (#96).
+    const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = fold(realPath(path.join(c.repo, '.mutagate/waivers.json')) || '\0');
+    const waiver = extractPaths(p, true).some(f => { const r = typeof f === 'string' && f && !f.includes('\0') && realPath(path.resolve(c.repo, f)); return !!r && fold(r) === file; });
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
     const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.patchText || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
@@ -848,7 +870,7 @@ export async function handleHook(c, p, event, raw = p) {
         // editedAt changes only with a newer event, which makes this handler yield: wait for quiet once, at most 6 s (clock jumps).
         for (let quiet = Math.min(6000, 6000 - (Date.now() - sessionFacts(c).editedAt)); ; quiet = 0) {
           if (!newest()) return false;
-          const due = Math.max(quiet, Date.now() < giveUp && buildRunning(c) ? 1000 : 0);
+          const due = quiet >= 1000 ? quiet : Math.max(quiet, Date.now() < giveUp && buildRunning(c) ? 1000 : 0); // scan only when a build can extend the wait
           if (due <= 0) return true;
           await sleep(due);
         }
@@ -864,7 +886,7 @@ export async function handleHook(c, p, event, raw = p) {
         if (runtimeRequire('./errors.cjs').gateAdvice(budgetSec, c.config.runBudgetSec, v.lastRunMs)) continue;
         const r = await runTarget({ ...c, settle, deadline: end, budgetSec }, key, c.runner), text = r && r.status !== 'pass' ? report(r, c.config) : null; // c.runner: test seam, as gate's runner
         const send = r && await pf.survivor(c, key, r, text); // the report to deliver in this call; the Copilot profile puts it in the outbox and gives null (ADR-0019)
-        if (send) { msgs.push(send); wake ||= r.status === 'below' || r.agent_caused; }
+        if (send) { msgs.push(send); wake ||= r.status === 'below' || r.agent_caused; if (situation(c, key, { r })?.attention) wake = true; }
       }
     } else pf.rerun(c, keys, raw, seen);
     if (!msgs.length) return {};
@@ -930,10 +952,10 @@ async function doctor(c) {
     ...found.map(([a, s, stamp]) => ({ name: `${a} ${s} install`, pass: true, warn: true, note: rerunNotice(c, stamp, a, s) })).filter(x => x.note),
     ...dr.copilotChecks(c, { inst, cp: copilot(), found, detected, cli: cliName(c) })); step('harness versions');
   const versions = json(path.join(ROOT, 'references/versions.json'), { note: 'Version manifest excluded from skill installation; see README.' }); checks.push(...await dr.harnessChecks(versions)); step('synthetic scoped mutation smoke');
-  const dir = path.join(c.data, 'doctor', crypto.randomUUID());
-  let smoke;
-  try {
-    mkdir(dir); // in the try: an unwritable cache root fails the smoke, not doctor
+  let smoke, dir;
+  try { // in the try: a missing or unwritable temp dir fails the smoke, not doctor
+    dir = path.join(fs.realpathSync(os.tmpdir()), 'mutagate-doctor-' + crypto.randomUUID()); // outside the owned cache subtrees: inputFiles must see the probe manifests
+    mkdir(dir);
     const put = (f, text) => atomic(path.join(dir, f), text);
     if (d.runner === 'pitest') {
       put('src/main/java/Probe.java', 'public class Probe { public boolean eligible(int n) { return n >= 18; } }');
@@ -996,7 +1018,7 @@ async function doctor(c) {
       hint: result?.error || 'Synthetic boundary test did not produce a passing score.'
     });
   } catch (e) { checks.push({ name: 'synthetic scoped mutation smoke', pass: false, hint: e.message }); } finally {
-    fs.rmSync(dir, {
+    if (dir) fs.rmSync(dir, {
       recursive: true, force: true
     });
   }

@@ -10,7 +10,7 @@ import { missing, prepare, command } from '../verify-run-history/tools.mjs';
 import { rows } from './rows.mjs';
 import { mutants, mutate } from './mutants.mjs';
 
-const require = createRequire(import.meta.url), SYNC = 'db984f1', FLOOR = 9;
+const require = createRequire(import.meta.url), SYNC = '38e4f6a', FLOOR = 9;
 const manifests = new Set(['go.mod','Cargo.toml','package.json','pom.xml','pyproject.toml','build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts']);
 function outside(repo, inputs, dir = '') {
   const files = [];

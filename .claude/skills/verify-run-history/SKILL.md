@@ -30,16 +30,18 @@ Exit 1 means an unexpected outcome, a stale mutant, a bad invocation or a broken
 
 ## Baseline
 
-Measured on macOS with the fixture dependencies installed. No row was skipped in these runs.
+Measured at `6129b81` on macOS with Node 22.17.1, JDK 21.0.2, the fixture dependencies installed and other checks running on the host. No row was skipped in these runs.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 5 | 5 hold | 65.3 s |
-| Full | 21 | 19 hold, 2 known gaps (18 hold, 1 skipped on a case-sensitive filesystem) | 259.1 s |
-| Mutants | 10 | 10 reproducible mismatches across 8 mutants (M8 skipped on a case-sensitive filesystem) | 88.1 s |
-| Anchors | 9 citations | All resolve | <1 s |
+| Default | 5 | 5 hold | 42.6 s |
+| Full | 21 | 20 hold, 1 known gap (19 hold, 1 skipped on a case-sensitive filesystem) | 205.2 s |
+| Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 115.1 s |
+| Anchors | 12 citations | All resolve | <1 s |
 
-## Coverage at sync commit `f939b07`
+## Coverage at sync commit `38e4f6a`
+
+This sync changes only directory identity in the PIT write walk: BigInt stats keep large Windows inode IDs distinct, including link targets. The native and large-ID depth tests require the bound constant. The affected linked-directory and build-output-race rows hold (2 rows, 0 skipped, 20.3 s); M7 and M9 are caught (2 rows, 0 skipped, 14.0 s). The full baseline above is from the prior sync.
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.
@@ -55,14 +57,14 @@ It receives the same final file edits and deletions. The comparison selects the 
 | project-jar | Gradle multi-module | Rebuild a dependency JAR with another method, equal size and equal mtime. Restore the source and rerun. |
 | aliased-project-jar | Gradle multi-module | Load the rebuilt JAR through a directory alias outside the repo. Its contents determine whether the test runs its assertions. |
 | case-aliased-project-jar | Gradle multi-module | Repeat aliased-project-jar with an alias to the repo path in other letter case. A case-sensitive filesystem gives SKIPPED. |
-| build output written during a run | Gradle multi-module | Replace the JAR after validation. Compare the racing run and a forced rerun with clean builds. |
+| build output written during a run | Gradle multi-module | Replace the JAR during validation. Require no false pass, then compare the quiet forced rerun with two clean builds. |
 | linked-class, linked-directory | Maven | Run build-undo with the class file or its enclosing directory linked to the agent build output. |
 | undo-keep-mtime | Maven | Repeat build-undo with the original source mtime. |
 
 The default covers Vitest/helper, Maven/helper and build-undo, and both Go rows. Use `--full` for the other rows.
 The JVM build-undo rows send the synchronous production-write hook on restore.
 This invalidates the first Result even when its Fingerprint matches again.
-The checker requires a new start time on every rerun. An error, pending Target or missing Result fails the row.
+The checker requires a new start time on every rerun. An error, pending Target or missing Result fails the row, except the specified infrastructure error after a repeated classpath race. The race row always requires two equal clean Results and a matching quiet rerun.
 
 ## Mutants
 
@@ -80,6 +82,7 @@ A missing or duplicated edit marker fails with STALE MUTANT.
 | M6 | Ignore the build-file hash. | Maven/build-file keeps the old classpath and its kills. |
 | M7 | Reuse two incomplete classpath stamps. | Maven/linked-directory reports survivors in the deleted method. |
 | M8 | Resolve the JAR and repo paths with the realpath that keeps the given letter case. | Gradle/case-aliased-project-jar gives a false pass. |
+| M9 | Remove the stamp check after PIT. | Gradle/build output written during a run gives a false pass. |
 
 ## Known gaps
 
@@ -88,20 +91,18 @@ The history run reported five survivors in `extra`. Both clean runs reported onl
 The checker accepts this gap only when the score, status and all other survivor IDs match.
 Repair would require forcing recompilation in the agent's build directory or isolating the Maven build.
 
-**build output written during a run.** The replay publishes a peer build after the Worker reads the JAR for validation and before PIT opens it.
-The racing run scored 1.00. Two clean runs scored 0.00 with five survivors.
-A cache hit preserves the stored stamp. The next forced rerun must agree with the clean run.
+**Compiled bytes and stamp restored during PIT.** A build that changes bytes and restores them with the same write stamp is not detected. The stamp uses size, mtime, ctime and inode. The deterministic Runner tests cover restored bytes with a changed stamp. The stamp cannot see changes behind unreadable entries or beyond its walk limits.
 
 ## Scope
 
 - Session base discovery selects a Registration. The marked Worker checks the mark before publication. These rows start a synchronous run for a named test and compare its Result.
 - JVM resolution uses languages.cjs#jvm:"targets: (file, read, want)" and kotlin-source.cjs#kotlinCode to find top-level declarations. The Java rows keep the same Target across the edit and the clean build.
-- JVM compile reuse lives in runners.cjs#pit:"cpStamp". JavaScript and Go exercise runners.cjs#stryker and runners.cjs#goRunner.
+- JVM compile reuse lives in runners.cjs#pit:"cpStamp". The write stamp at runners.cjs#pit:"let runStamp" precedes validation; runners.cjs#pit:"runStamp !== classpathStamp" checks it after PIT. The file keys come from inputs.cjs#statKey. JavaScript and Go exercise runners.cjs#stryker and runners.cjs#goRunner.
 - The CLI reaches mutagate.mjs#runTarget and consults mutagate.mjs#loadResult before invoking a Runner.
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.
 - Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Neither has a row here.
-- See Known gaps for Maven source mtime restoration and build output written during a run.
-- A stamp read failure forces a compile. PIT can still fail if a directory on its classpath stays unreadable.
+- See Known gaps for Maven source mtime restoration and compiled bytes restored with their stamp.
+- A byte stamp read failure forces a compile. The write stamp follows linked directories. An entry it cannot follow or read (including a link cycle or special file) counts by its own lstat key, or a constant if lstat fails too. The whole write stamp is constant when the walk exceeds 200,000 entries in all roots or 64 levels. Only unequal stamps discard an attempt. The deterministic Runner tests require one PIT call and a scored Result for each quiet case, and check both walk limits. Linked directories remain ineligible for compile reuse.
 - The matrix excludes gremlins and Kotlin. Kotlin shares the PIT runner.
 - The check assumes content-correct host tool caches. It covers sequential edits and one concurrent replacement of a project JAR.
 - Files outside the Fingerprint input set belong to fingerprint-closure verification.

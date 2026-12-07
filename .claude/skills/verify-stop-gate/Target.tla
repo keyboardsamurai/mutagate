@@ -34,13 +34,13 @@ None == -1  \* no bytes, no fingerprint
 NextContent(c) == IF Revert THEN 1 - c ELSE c + 1
 NoRun == [by |-> "none", phase |-> "idle", generation |-> 0, fp |-> None, stamp |-> 0, ranOn |-> None,
           attempt |-> 0, cachedAttempts |-> 0, cachedFp |-> None, marked |-> TRUE]
-NoResult == [id |-> 0, status |-> "none", attempts |-> 0, agentCaused |-> FALSE, ranOn |-> None, late |-> FALSE]
+NoResult == [id |-> 0, status |-> "none", total |-> 0, attempts |-> 0, agentCaused |-> FALSE, ranOn |-> None, late |-> FALSE]
 IdleGate == [phase |-> "idle", retry |-> 0, had |-> FALSE, worked |-> FALSE]
 
 Init ==
   /\ content = [i \in Targets |-> 0]
   /\ target = [i \in Targets |-> [registered |-> FALSE, found |-> FALSE, generation |-> 0, resultGeneration |-> 0, fingerprint |-> None,
-               blocks |-> 0, pendingBlocked |-> FALSE, errorBlocked |-> FALSE, belowBlocks |-> 0, allBlocks |-> 0]]
+               blocks |-> 0, pendingBlocked |-> FALSE, errorBlocked |-> FALSE, dropped |-> 0, carried |-> FALSE, belowLast |-> FALSE, fewerAfterBelow |-> FALSE, dropBlocks |-> 0, belowBlocks |-> 0, allBlocks |-> 0]]
   /\ result = [i \in Targets |-> NoResult]
   /\ lock = [i \in Targets |-> "free"]
   /\ run = [i \in Targets |-> NoRun]
@@ -51,7 +51,7 @@ Init ==
   /\ worker = [i \in Targets |-> FALSE]
   /\ gate = IdleGate
   /\ stop = "working"
-  /\ judged = [i \in Targets |-> [kind |-> "none", ranOn |-> None, content |-> None, limited |-> FALSE]]
+  /\ judged = [i \in Targets |-> [kind |-> "none", ranOn |-> None, content |-> None, limited |-> FALSE, dropDue |-> FALSE]]
   /\ edits = [i \in Targets |-> 0]
   /\ stops = 0
   /\ cur = 1
@@ -67,7 +67,9 @@ Usable(i) == /\ target[i].registered
 \* retryable, mutagate.mjs#retryable
 Retryable(i) == result[i].status = "error" /\ result[i].attempts < 2
 \* verdict, mutagate.mjs#verdict:"pendingBlocked"
-Kind(i) == IF ~Usable(i) THEN "pending" ELSE IF Retryable(i) THEN "retry" ELSE result[i].status
+\* dropped 0/1/2 is mutantsDropped absent/positive/0: no drop, block due, block consumed (mutagate.mjs#newTarget, mutagate.mjs#claimBlock).
+View(t, r) == IF t.dropped = 1 /\ r.status = "pass" /\ r.total = 0 THEN "dropped" ELSE r.status
+Kind(i) == IF ~Usable(i) THEN "pending" ELSE IF Retryable(i) THEN "retry" ELSE View(target[i], result[i])
 Open(i) == Kind(i) \in {"pending", "retry"}  \* mutagate.mjs#situation:"open:"
 \* The agent can act: no Stop hook runs, and the last Stop did not let it stop.
 Working == cp.drain = 0 /\ gate.phase = "idle" /\ stop \in {"working", "blocked"}
@@ -181,14 +183,22 @@ Fresh(i) == target[i].generation = run[i].generation /\ content[i] = run[i].fp /
 
 Publishable(i) == Fresh(i) /\ (run[i].by = "foundWorker" => target[i].found)  \* mutagate.mjs#publish:"latest.found"
 
-Outcomes == {"pass", "below", "errorAgent", "errorInfra"}
+Outcomes == {"pass", "fewer", "below", "errorAgent", "errorInfra"}
 NewResult(i, o) ==
-  [id |-> IF Copilot THEN result[i].id + 1 ELSE 0, status |-> IF o \in {"pass", "below"} THEN o ELSE "error",
-   attempts |-> IF o \in {"pass", "below"} THEN 0
+  [id |-> IF Copilot THEN result[i].id + 1 ELSE 0, status |-> IF o = "fewer" THEN "pass" ELSE IF o \in {"pass", "below"} THEN o ELSE "error", total |-> IF o = "fewer" THEN 0 ELSE 1,
+   attempts |-> IF o \in {"pass", "fewer", "below"} THEN 0
                 ELSE IF run[i].cachedAttempts > 0 /\ run[i].cachedFp = run[i].fp THEN run[i].cachedAttempts + 1 ELSE 1,  \* mutagate.mjs#runTarget:"cached.attempts"
    agentCaused |-> o = "errorAgent",
    ranOn |-> run[i].ranOn, late |-> (run[i].by = "foundWorker" /\ ~target[i].found)]
-Published(i) == [target[i] EXCEPT !.fingerprint = run[i].fp, !.resultGeneration = run[i].generation]  \* mutagate.mjs#publish:"resultGeneration ="
+\* The last below Result supplies the total: the stored Result, or carried (belowMutants) while error Results replace it; a drop stores one fact
+\* (mutagate.mjs#publish:"latest.belowMutants", mutagate.mjs#dropResult). Ghosts: belowLast, the last pass or below publication was below;
+\* fewerAfterBelow, the current fewer pass came after it.
+Published(i, o) == LET below == result[i].status = "below" \/ target[i].carried IN
+                   [target[i] EXCEPT !.fingerprint = run[i].fp, !.resultGeneration = run[i].generation,
+                    !.dropped = IF @ = 0 /\ below /\ o = "fewer" THEN 1 ELSE @,
+                    !.carried = target[i].dropped = 0 /\ below /\ o \in {"errorAgent", "errorInfra"},
+                    !.belowLast = IF o \in {"pass", "fewer", "below"} THEN o = "below" ELSE @,
+                    !.fewerAfterBelow = o = "fewer" /\ target[i].belowLast]  \* mutagate.mjs#publish:"resultGeneration ="
 
 \* The files changed during attempt 1: the result is not published, and runTarget runs again (mutagate.mjs#runTarget:"attempt < 2").
 RunStartsOver(i) ==
@@ -227,7 +237,7 @@ HandlerPublishes(i, o) ==
   /\ run[i].phase = "measured"
   /\ Publishable(i)  \* mutagate.mjs#publish:"now === fp && unwritten"
   /\ result' = At(result, i, NewResult(i, o))
-  /\ target' = At(target, i, Published(i))
+  /\ target' = At(target, i, Published(i, o))
   /\ lock' = At(lock, i, "free")
   /\ run' = At(run, i, NoRun)
   /\ UNCHANGED <<content, queued, gate, stop, judged, edits, stops, test, base, worker>>
@@ -263,12 +273,13 @@ WorkerQuits(i) ==
 \* verdict's obligation that can block, and its one-time flag (mutagate.mjs#verdict:"pendingBlocked")
 Obligation(k, r) == IF k = "pending" THEN "pending"
                     ELSE IF k \in {"error", "retry"} /\ r.agentCaused THEN "error"
-                    ELSE IF k = "below" THEN "below" ELSE "none"
+                    ELSE IF k = "dropped" THEN "dropped" ELSE IF k = "below" THEN "below" ELSE "none"
 \* claimBlock, mutagate.mjs#claimBlock:"once ? t[once] : t.blocks >= c.config.maxRounds": a one-time block only checks its flag; only a below block checks the rounds.
 Claims(t, o) == /\ o # "none"
                 /\ o = "below" => t.blocks < MaxRounds
                 /\ o = "pending" => ~t.pendingBlocked
                 /\ o = "error" => ~t.errorBlocked
+                /\ o = "dropped" => t.dropped = 1
 \* The gate answers on target record t, result r and verdict kind k (mutagate.mjs#gate:"claimBlock(c, key, v.once").
 \* A pass has obligation none: no block and no warning, so the Stop hook writes nothing (harness.cjs#stop).
 Decide(i, t, r, k) ==
@@ -284,6 +295,8 @@ Decide(i, t, r, k) ==
                THEN [t EXCEPT !.blocks = @ + (IF o = "below" THEN 1 ELSE 0),  \* mutagate.mjs#claimBlock:"t.blocks++"
                               !.pendingBlocked = @ \/ o = "pending",
                               !.errorBlocked = @ \/ o = "error",
+                              !.dropped = IF o = "dropped" THEN 2 ELSE @,
+                              !.dropBlocks = @ + (IF o = "dropped" THEN 1 ELSE 0),
                               !.belowBlocks = @ + (IF o = "below" THEN 1 ELSE 0),
                               !.allBlocks = @ + 1]
                ELSE t)
@@ -293,7 +306,7 @@ Decide(i, t, r, k) ==
   /\ cur' = IF more THEN i + 1 ELSE 1
   /\ acc' = IF more THEN answer ELSE IF revisit THEN "recheck" ELSE "allowed"
   /\ stop' = IF more \/ revisit THEN stop ELSE answer
-  /\ judged' = At(judged, i, [kind |-> k, ranOn |-> r.ranOn, content |-> content[i], limited |-> limited])
+  /\ judged' = At(judged, i, [kind |-> k, ranOn |-> r.ranOn, content |-> content[i], limited |-> limited, dropDue |-> k # "pending" /\ t.fewerAfterBelow /\ r.status = "pass" /\ r.total = 0])
   /\ gate' = IF more \/ revisit THEN [IdleGate EXCEPT !.phase = "wait", !.worked = more /\ gate.worked] ELSE IdleGate
 
 \* Report delivery after a successful claim precedes the next gate call (mutagate.mjs#reached:"if (text || pass)").
@@ -303,7 +316,7 @@ GateEffects ==
   LET answered == gate'.phase = "idle"
       claim == answered /\ stop' = "blocked"
       pending == answered /\ judged'[1].kind = "pending" /\ lock'[1] = "free"
-      pass == result'[1].status = "pass" /\ (result'[1].id # result[1].id \/ (answered /\ judged'[1].kind = "pass"))
+      pass == View(target'[1], result'[1]) = "pass" /\ ~(answered /\ judged'[1].kind = "dropped") /\ (result'[1].id # result[1].id \/ (answered /\ judged'[1].kind = "pass"))
       report == claim /\ judged'[1].kind # "pending"
   IN cp' = [cp EXCEPT !.streak = IF claim THEN @ + 1 ELSE @,
                       !.inRow = IF claim THEN @ + 1 ELSE @,
@@ -386,10 +399,10 @@ GateRunPublishes(i, o) ==
   /\ lock' = At(lock, i, "free")
   /\ run' = At(run, i, NoRun)
   /\ IF NewResult(i, o).status = "error" /\ NewResult(i, o).attempts < 2
-     THEN /\ target' = At(target, i, Published(i))
+     THEN /\ target' = At(target, i, Published(i, o))
           /\ gate' = [gate EXCEPT !.phase = "again"]
           /\ UNCHANGED <<stop, judged, cur, acc, worker>>
-     ELSE Decide(i, Published(i), NewResult(i, o), NewResult(i, o).status)
+     ELSE Decide(i, Published(i, o), NewResult(i, o), View(Published(i, o), NewResult(i, o)))
   /\ UNCHANGED <<content, queued, edits, stops, test, base>>
   /\ GateEffects
 
@@ -435,7 +448,7 @@ HandlerQueues ==
   /\ Copilot
   /\ \E id \in cp.toQueue :
        LET current == id = result[1].id /\ target[1].resultGeneration = target[1].generation
-           pass == result[1].status = "pass"
+           pass == View(target[1], result[1]) = "pass"
        IN cp' = [cp EXCEPT !.toQueue = @ \ {id}, !.outbox = IF current THEN (IF pass THEN 0 ELSE id) ELSE @,
                  !.reported = IF current /\ pass THEN 0 ELSE @]
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc, test, base, worker>>
@@ -446,20 +459,20 @@ DrainChecks ==
   /\ Copilot
   /\ Working /\ cp.outbox # 0
   /\ cp' = [cp EXCEPT !.drain = cp.outbox,
-            !.eligible = Usable(1) /\ result[1].id = cp.outbox /\ result[1].status # "pass", !.fp = content[1]]
+            !.eligible = Usable(1) /\ result[1].id = cp.outbox /\ View(target[1], result[1]) # "pass", !.fp = content[1]]
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc, test, base, worker>>
 
-\* copilot.cjs#drain:"loadResult(c, e.key, s.targets[e.key], k.fp)" checks the current Result inside the lock.
+\* copilot.cjs#drain:"loadResult(c, e.key, s.targets[e.key], k.fp, false)" checks the current Result inside the lock.
 DrainSends ==
   /\ Copilot
   /\ cp.drain # 0
   /\ LET same == cp.drain = cp.outbox
-         current == result[1].id = cp.drain /\ result[1].status # "pass"
+         current == result[1].id = cp.drain /\ View(target[1], result[1]) # "pass"
                     /\ target[1].fingerprint = cp.fp /\ target[1].resultGeneration = target[1].generation
          send == same /\ cp.eligible /\ current /\ cp.reported # cp.drain
      IN cp' = [cp EXCEPT !.drain = 0, !.eligible = FALSE, !.fp = None, !.outbox = IF same THEN 0 ELSE @,
                !.reported = IF send THEN cp.drain ELSE @, !.sent = @ \/ send,
-               !.stale = @ \/ (send /\ (result[1].id # cp.drain \/ result[1].status = "pass" \/ target[1].generation # target[1].resultGeneration))]
+               !.stale = @ \/ (send /\ (result[1].id # cp.drain \/ View(target[1], result[1]) = "pass" \/ target[1].generation # target[1].resultGeneration))]
   /\ UNCHANGED <<content, target, result, lock, run, queued, gate, stop, judged, edits, stops, cur, acc, test, base, worker>>
 
 \* The already launched CLI can retry during drain (mutagate.mjs#main:"await runTarget").
@@ -489,7 +502,7 @@ StartStop ==
 BackgroundPublish(i, o) ==
   /\ HandlerPublishes(i, o) /\ UNCHANGED <<cur, acc>>
   /\ IF ~Copilot THEN UNCHANGED cp ELSE
-     cp' = [cp EXCEPT !.reported = IF o = "pass" THEN 0 ELSE @,
+     cp' = [cp EXCEPT !.reported = IF o \in {"pass", "fewer"} THEN 0 ELSE @,
              !.toQueue = IF run[i].by # "handler" THEN @ ELSE @ \cup {result'[i].id}]
 
 Next ==
@@ -518,7 +531,11 @@ UsableResultIsOfTheseFiles == \A i \in Targets : Usable(i) => result[i].ranOn = 
 BelowBlocksBeforeStop == \A i \in Targets :
   (stop = "warned" /\ judged[i].kind = "below" /\ ~judged[i].limited) => target[i].belowBlocks > 0
 BlocksAreBounded == \A i \in Targets :
-  target[i].belowBlocks <= MaxRounds /\ target[i].allBlocks <= MaxRounds + 2
+  target[i].belowBlocks <= MaxRounds /\ target[i].dropBlocks <= 1 /\ target[i].allBlocks <= MaxRounds + 3
+  /\ target[i].allBlocks <= target[i].belowBlocks + target[i].dropBlocks + (IF target[i].pendingBlocked THEN 1 ELSE 0) + (IF target[i].errorBlocked THEN 1 ELSE 0)
+DroppedBlocksBeforeStop == \A i \in Targets :
+  (stop \in {"allowed", "warned"} /\ judged[i].kind # "deadline" /\ ~judged[i].limited /\ judged[i].dropDue) => target[i].dropBlocks > 0
+GoalNeverBlocksDrop == ~(stop = "blocked" /\ target[1].dropBlocks > 0)
 DrainSendsNoReplacedReport == ~cp.stale
 StreakBounded == cp.inRow <= StreakCap
 

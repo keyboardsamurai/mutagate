@@ -12,7 +12,7 @@ A passing test proves little. A test with no assertions passes too. mutagate fin
 
 This runs in the background each time the agent writes a test. When the agent tries to finish, mutagate checks the scores. If the tests catch fewer than 80% of the bugs, it stops the agent from ending its turn and gives it the list of bugs that got through. The agent then writes better tests. You do nothing.
 
-Works with Claude Code, Codex CLI, OpenCode, Pi and GitHub Copilot CLI, for Java, Kotlin, Python, TypeScript/JavaScript, Go and C#, on macOS and Linux (Windows is experimental: CI runs the unit and installer tests there). MIT license. From 1.0, config keys and their defaults, commands and flags, exit codes, the result format, the waiver file and the files that `install` writes change only in a major version; report text can change in a minor version ([stable surface](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)). 0.9.x is a beta: a minor version can still change them.
+Works with Claude Code, Codex CLI, OpenCode, Pi and GitHub Copilot CLI, for Java, Kotlin, Python, TypeScript/JavaScript, Go and C#, on macOS and Linux (Windows is experimental: CI runs the unit and installer tests and the `java-gradle` smoke there). MIT license. From 1.0, config keys and their defaults, commands and flags, exit codes, the result format, the waiver file and the files that `install` writes change only in a major version; report text can change in a minor version ([stable surface](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0028-the-stable-surface-from-1-0.md)). 0.9.x is a beta: a minor version can still change them.
 
 ## Why you want this
 
@@ -130,7 +130,7 @@ npx skills add keyboardsamurai/mutagate#skill -a github-copilot --copy
 .agents/skills/mutagate/scripts/mutagate doctor
 ```
 
-OpenCode and Pi have no native way to block the agent from finishing. mutagate sends the survivors as a new message instead, and the session continues.
+OpenCode and Pi have no native way to block the agent from finishing. mutagate sends the survivors as a new message instead, and the session continues. An async report first arrives as context. If it has a wake hint and the session is idle, mutagate runs the Stop gate and starts a turn only if the gate blocks; `maxRounds` and `mode: advise` apply. Each session runs one Stop gate at a time: an allow runs one follow-up gate for waiting requests, a block drops earlier requests and wake hints during its delivery, and a Stop of the harness after the block is out runs the gate at once. Busy sessions get context only. OpenCode child sessions and sessions whose parent status cannot be found within 2 s get no wake.
 </details>
 
 **Share it with your team.** Commit the skill dir, the harness config (`.claude/settings.json`, `.codex/hooks.json`, `.opencode/plugins/mutagate.js`, `.pi/extensions/mutagate.ts` or `.github/hooks/mutagate.json`) and `.mutagate/config.json`. On macOS and Linux the hook commands use paths relative to the repo, so every clone gets the same gate. Each teammate needs Node 22+ and the toolchain. Without them, the hooks do nothing and never block.
@@ -160,6 +160,8 @@ What blocks and what does not:
 Outside Git, or with more than 1,000 changed test files at session start, mutagate sees only tests written through the agent's edit tools; the agent registers the others with `mutagate run <test>`. A Stop registers at most 20 such tests and names the rest; when the run of such a test does not fit in the gate's time, it runs in the background, as for an edit-tool write. Without a SessionStart hook (CLI only), the first Stop or `check` records the session start and registers nothing. If a write hook stops before Registration, the next root Stop or `check` uses the Session base from SessionStart to register an eligible changed test, or you can register it with `mutagate run <test> --sync` if the session has no early base.
 
 Some survivors are **equivalent mutants**: the change makes no difference any test could see, so no test can kill them. Waive those ([Waivers](#waivers)). For Kotlin, a filter drops mutants in code the compiler generated ([Kotlin](#kotlin)).
+
+When a below-threshold Result is followed by a pass or “no mutants to test” with fewer total mutants, also with error Results between them, the gate blocks once for that target in the session. This applies to every runner and to both exclusions and code deletion. The report names both counts: after a code deletion, stop again; for an exclusion, have a person record the reason with `mutagate waive`. Until that Stop, `check` and `run --sync` exit 1 and `status` shows the reason as unscored. The block uses no round; the next Stop applies the Result normally. An opt-out before the first Result, waivers, and more kills with an equal or higher total do not trigger it. `mode: advise` warns instead.
 
 ## Eval results
 
@@ -230,7 +232,8 @@ A test edit starts a background run; its report reaches the agent with its next 
 - `-p` and text mode show nothing while the gate waits. When the gate allows, its messages (round cap, warnings, `advise` reports) are progress lines that the model does not see; `status` shows the scores.
 - Subagent edits are gated when the root agent stops. CLI calls in a subagent's shell do not join the root session.
 - `install` refuses a second scope. A blocking `agentStop` hook of another tool that runs after mutagate's replaces mutagate's reason.
-- Not supported: Copilot sandbox sessions (`mutagate inactive: cannot write …`) and Windows (experimental). The cloud coding agent is inert unless `"copilotCloud": true` (experimental). VS Code is not claimed until it has a smoke record.
+- Copilot sandbox sessions are not supported (`mutagate inactive: cannot write …`). VS Code is not supported.
+- Copilot on Windows is experimental. The cloud coding agent is inert unless `"copilotCloud": true` (experimental).
 
 Details: [docs/copilot.md](https://github.com/keyboardsamurai/mutagate/blob/main/docs/copilot.md).
 
@@ -300,7 +303,7 @@ An equivalent mutant can never be killed, so it would hold the score down foreve
 
 - The agent proposes: `mutagate waive <id> --reason "<why no test can see this>"`. `status` lists the ids.
 - A person approves: run the same command with `--apply`, or edit `.mutagate/waivers.json`.
-- Agents cannot approve their own waivers. `--apply` is refused in an agent session, and a hook stops the agent from editing `waivers.json` (Claude Code asks you; the other harnesses deny it). `allowAgentWaivers: true` turns this off. This guards the workflow; it is not a security sandbox.
+- Agents cannot approve their own waivers. `--apply` is refused in an agent session, and a hook stops the agent from editing `waivers.json` (Claude Code asks you; the other harnesses deny it). The hook compares real paths, so it also stops a write through a symlink, and on macOS and Windows it ignores case. `allowAgentWaivers: true` turns this off. This guards the workflow; it is not a security sandbox.
 - A waiver is tied to the file, line, method and kind of change. If the code moves, the waiver no longer applies, and the report says so.
 - If `waivers.json` is invalid, no waivers apply and the report warns about it.
 
@@ -314,7 +317,8 @@ All languages: your build files and mutation-tool configs are never changed, and
 - mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it.
 - If JUnit 5's `junit-platform-launcher` is not declared, mutagate resolves the version that matches your JUnit.
 - Only one Maven or Gradle compile per repo runs at a time, so mutagate's own runs never compile over each other.
-- Maven caveat: PIT's compile step writes `target/`. If the agent runs its own Maven build at the same moment, one of them can read half-written classes ("Extra bytes at the end of class file"). Run it again, or use `mvn clean test`.
+- PIT checks classpath write stamps before and after the mutation run. If a build changes them, mutagate checks the build and tries once more within the same deadline. A second change gives an infrastructure error: run it again when no build runs. An entry the stamp cannot read counts by its own file metadata, or a constant if that also fails. The write walk stops at 200,000 entries (all classpath files and directories together) or 64 levels and uses a constant for the whole stamp; past that limit a build during the run is not detected. Changes behind unreadable entries, beyond those limits, or writes that restore both the bytes and their stamp (size, mtime, ctime and inode) cannot be detected.
+- Maven caveat: the compile step writes `target/`. Concurrent builds can still read half-written classes during compilation. Run it again when no other build runs, or use `mvn clean test`. Maven can also accept stale classes when source timestamps are restored.
 - PIT does not change a non-null Kotlin return value to null. So a Kotlin function that only returns an object or an array (a typical controller) has few mutants.
 
 **Python**
@@ -361,7 +365,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 - Time grows with the mutant count: each job builds the dependencies once (a cold build), then needs about 1 to 2 s per mutant. mutagate passes `--jobs min(4, CPUs/4)`. At one job, about 175 mutants fill 300 s; `doctor` prints the estimate for your host. Raise `runBudgetSec` for larger files.
 - cargo-mutants copies the workspace and builds the copy. mutagate never passes `--in-place`, keeps the copy and the output in its cache, and does not touch `target/`. At the run deadline it stops cargo-mutants with SIGTERM 5 s early, so no cargo or test process is left.
 - Failing tests in the unmutated tree block once and name the failing test. A build failure blocks once only when a compiler error (`--> path:line:col` of the error or of its `note:` or `help:`) is in a file of the session or a test file, by its exact path. A failing `build.rs` or dependency fails open.
-- Limits: an opt-out that the agent writes (`exclude_globs`, `#[mutants::skip]`) clears a block ([#73](https://github.com/keyboardsamurai/mutagate/issues/73)), and a test of a file whose code comes from `pub use`, `include!` or a macro passes with no mutant.
+- Limits: a test of a file whose code comes from `pub use`, `include!` or a macro passes with no mutant.
 - Not supported: nextest, `--test-workspace`, and cargo features other than what `.cargo/mutants.toml` sets. An edit to a path dependency of a workspace member does not make a result stale, and a `build.target-dir` in `.cargo/config.toml` stays in effect, so all jobs build in it.
 
 **Property-based tests** (Hypothesis, jqwik, fast-check, rapid, FsCheck) work as they are. Pin the seed and cap the number of examples in the test: results are cached per fingerprint, a mutant that times out counts as killed, and the run budget must cover every example for every mutant. Name the file after the module (`test_<module>_props.py`, `FooPropertyTest`) or pass `--target`. `status --json` shows `timed_out`.
@@ -385,7 +389,7 @@ The Kotlin compiler generates code you never wrote, and mutants in that code wou
 
 **Tier B** (default, free) uses PIT with a filter for these mutants: PIT's own Kotlin filter, source-aware checks and the rules in `references/kotlin-junk.yaml`. For example, it drops mutants in the generated `equals`, `hashCode`, `toString`, `componentN` and `copy` of a `data class`, but only when it can prove the class is a top-level data class. Explicit overrides and unclear cases stay in the score. Mutants at the call sites of inline functions are not filtered. [Measurements](https://github.com/keyboardsamurai/mutagate/blob/main/docs/validation.md#kotlin-filter-corpus).
 
-**Tier A** uses the licensed Arcmutate Kotlin plugin instead. mutagate switches to it when `arcmutate-licence.txt` is in the repo root, `ARCMUTATE_LICENCE` is set, or `kotlinTier` is `"A"`. You bring the license; the plugin is not bundled.
+**Tier A** uses the licensed Arcmutate Kotlin plugin instead; it is not validated. mutagate switches to it when `arcmutate-licence.txt` is in the repo root, `ARCMUTATE_LICENCE` is set, or `kotlinTier` is `"A"`. You bring the license; the plugin is not bundled.
 
 ## Sessions
 

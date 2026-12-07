@@ -46,7 +46,34 @@ test('doctor --json keeps its shape plus version; progress goes to stderr',t=>{
  const d=JSON.parse(r.stdout);assert.equal(r.status,3);assert.deepEqual(Object.keys(d).sort(),['checks','versions','version'].sort());assert.equal(d.version,m.VERSION);assert.equal(d.versions.schema,1);
  assert.match(r.stderr,/^checking runner detected…$/m);
  const text=cli('mutagate.mjs',['doctor','--repo',repo],{env:{...env,PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data')}});
- assert.equal(text.stdout.split('\n')[0],`mutagate ${m.VERSION}`);assert.doesNotMatch(text.stdout,/Tested versions/);assert.match(text.stdout,/^FAIL runner detected/m);});
+ assert.equal(text.stdout.split('\n')[0],`mutagate ${m.VERSION}`);assert.doesNotMatch(text.stdout,/Tested versions/);assert.match(text.stdout,/^FAIL runner detected/m);
+ // a missing temp dir fails the smoke check only: doctor still gives all its checks (#108)
+ const gone=path.join(repo,'no-tmp'),noTmp=cli('mutagate.mjs',['doctor','--json','--repo',repo],{env:{...env,PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data'),TMPDIR:gone,TMP:gone,TEMP:gone}});
+ assert.equal(noTmp.status,3,noTmp.stderr);assert.deepEqual(JSON.parse(noTmp.stdout).checks.map(x=>x.name),d.checks.map(x=>x.name));assert.equal(JSON.parse(noTmp.stdout).checks.find(x=>x.name==='synthetic scoped mutation smoke').pass,false);});
+for(const entry of ['mutagate.mjs','mutagate-hook.cjs'])test(`${entry} doctor copies both C# probe projects into its scratch copy (#108)`,t=>{
+ const repo=tmp(t),cache=tmp(t),capture=path.join(repo,'probe.json'),e={...env,HOME:repo,USERPROFILE:repo,XDG_CONFIG_HOME:path.join(repo,'.config'),CLAUDE_PLUGIN_DATA:cache,PATH:path.dirname(process.execPath)};
+ fs.writeFileSync(path.join(repo,'Marker.cs'),'class Marker {}');
+ const installed=cli(entry,['install','--agent','pi','--repo',repo],{env:e});assert.equal(installed.status,0,installed.stderr);
+ // Only the external tool is a stand-in: doctor creates and resolves the probe, and scratch uses the real input walk.
+ const r=spawnSync(process.execPath,['--input-type=module','-e',`
+  import * as m from ${JSON.stringify(new URL('../scripts/'+entry,import.meta.url).href)};
+  import fs from 'node:fs'; import path from 'node:path';
+  import doctor from ${JSON.stringify(new URL('../scripts/doctor.cjs',import.meta.url).href)};
+  import net from ${JSON.stringify(new URL('../scripts/dotnet.cjs',import.meta.url).href)};
+  import {inputFiles} from ${JSON.stringify(new URL('../scripts/inputs.cjs',import.meta.url).href)};
+  const runners=m.runners();doctor.harnessChecks=async()=>[];
+  runners.command=async()=>({output:'Microsoft.NETCore.App 10.0.0'});runners.tool=async()=>'dotnet-stryker';
+  runners.dotnetRunner=async(c,t)=>{
+   const dir=net.scratch(c,t,inputFiles),files=['Probe/Probe.cs','Probe/Probe.csproj','Probe.Tests/ProbeTests.cs','Probe.Tests/Probe.Tests.csproj'];
+   fs.writeFileSync(${JSON.stringify(capture)},JSON.stringify({repo:c.repo,files:files.map(f=>[f,fs.readFileSync(path.join(c.repo,f),'utf8'),fs.existsSync(path.join(dir,f))?fs.readFileSync(path.join(dir,f),'utf8'):null])}));
+   return {raw:[{file:t.file,line:1,method:'Eligible',mutator:'Equality',description:'changed boundary',status:'KILLED'}]};
+  };
+  process.exitCode=await m.main(['doctor','--json','--repo',${JSON.stringify(repo)}]);
+ `],{encoding:'utf8',env:e,timeout:10000});
+ assert.equal(r.status,0,r.stdout+r.stderr);assert.equal(JSON.parse(r.stdout).checks.find(x=>x.name==='synthetic scoped mutation smoke').pass,true);
+ const probe=JSON.parse(fs.readFileSync(capture,'utf8'));for(const [file,source,copied] of probe.files)assert.equal(copied,source,`${file} must reach the scratch copy`);
+ assert.equal(fs.existsSync(probe.repo),false,'doctor removes its probe and scratch copy');
+});
 test('SessionStart and doctor name the install command to rerun when an install stamp is missing or differs',t=>{
  const repo=tmp(t),home=tmp(t),run=(args,p={},cwd=repo)=>cli('mutagate.mjs',[...args,'--repo',cwd],{env:{...env,HOME:home,USERPROFILE:home,XDG_CONFIG_HOME:path.join(home,'.config'),PATH:path.dirname(process.execPath),CLAUDE_PLUGIN_DATA:path.join(repo,'.data')},input:JSON.stringify({cwd,session_id:'s',...p})});
  const checks=cwd=>JSON.parse(run(['doctor','--json'],{},cwd).stdout).checks,adapter=cwd=>checks(cwd).find(x=>x.name==='adapter installed').pass,other=tmp(t);

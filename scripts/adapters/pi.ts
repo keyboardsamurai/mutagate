@@ -17,9 +17,20 @@ export default function mutagate(pi) {
     child.stdin.on('error', () => {});
     child.stdin.end(JSON.stringify({ cwd: ctx.cwd, session_id: ctx.sessionManager.getSessionId(), harness: 'pi', installed: "__MUTAGATE_INSTALLED__", hook_event_name: event, tool_name: tool === 'write' ? 'Write' : tool === 'edit' ? 'Edit' : tool, tool_input: input ? {...input, file_path: input.path} : undefined }));
   });
-  // steer: Pi puts the report into the running turn; when idle, triggerTurn starts a turn (#34); nextTurn waits for the next prompt.
+  // steer puts context into the running turn or stores it when idle; nextTurn waits for the next prompt.
   const inject = (text, deliverAs = 'steer', triggerTurn = false) => pi.sendMessage({ customType: 'mutagate', content: text, display: false }, { deliverAs, triggerTurn });
-  let stopping = false; // the Stop gate runs: it waits for the result and blocks with the same survivors, so a report that comes now starts no turn of its own
+  const stopping = new Map(), resuming = new Set(); // one gate per session; a block stays busy through prompt setup
+  const stop = async (ctx, wake = false) => {
+    const session = ctx.sessionManager.getSessionId(), active = stopping.get(session);
+    if (active) { active.again = true; active.wake &&= wake; return active.done; }
+    if (!wake) resuming.delete(session); else if (resuming.has(session) || !ctx.isIdle()) return; // a Stop of the harness always reaches the gate
+    const s = { again: false, wake: true, blocked: false }; stopping.set(session, s);
+    return s.done = (async () => {
+      try { const r = await call('Stop', ctx); if (r.decision === 'block') { s.blocked = true; resuming.add(session); pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); } else if (r.systemMessage) inject(r.systemMessage, 'nextTurn'); }
+      finally { stopping.delete(session); if (s.again && !s.blocked && ctx.sessionManager.getSessionId() === session) await stop(ctx, s.wake); }
+    })();
+  };
+  pi.on('agent_start', (_, ctx) => { resuming.delete(ctx.sessionManager.getSessionId()); });
   pi.on('session_start', async (_, ctx) => {
     process.env.MUTAGATE_HOOK_SESSION = ctx.sessionManager.getSessionId(); process.env.MUTAGATE_HARNESS = 'pi'; // ponytail: one session per pi process; the bash tool copies process.env per call
     const r = await call('SessionStart', ctx);
@@ -32,15 +43,12 @@ export default function mutagate(pi) {
   });
   pi.on('tool_result', async (event, ctx) => {
     if (event.isError || !EDITS.has(event.toolName)) return;
+    const session = ctx.sessionManager.getSessionId();
     const r = await call('PostToolUse', ctx, event.toolName, event.input);
     if (r.hookSpecificOutput?.additionalContext) inject(r.hookSpecificOutput.additionalContext);
     void call('PostToolUse', ctx, event.toolName, event.input, true).then(r => {
-      if (r.hookSpecificOutput?.additionalContext) inject(r.hookSpecificOutput.additionalContext, 'steer', r.wake === true && !stopping); // wake: below or agent-caused, as Claude
+      if (r.hookSpecificOutput?.additionalContext) { inject(r.hookSpecificOutput.additionalContext); if (r.wake === true && ctx.sessionManager.getSessionId() === session) return stop(ctx, true); }
     }).catch(() => {});
   });
-  pi.on('agent_end', async (_, ctx) => {
-    stopping = true; const r = await call('Stop', ctx).finally(() => { stopping = false; });
-    if (r.decision === 'block') pi.sendUserMessage(r.reason, { deliverAs: 'followUp' }); // idle: starts a turn; in a turn (a user prompt) Pi rejects a prompt without deliverAs
-    else if (r.systemMessage) inject(r.systemMessage, 'nextTurn');
-  });
+  pi.on('agent_end', (_, ctx) => stop(ctx));
 }

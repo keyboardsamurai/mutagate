@@ -36,14 +36,18 @@ An unexpected difference, missing Result or surviving mutant exits 1. Inspect th
 
 ## Baseline
 
+Default and anchors measured at `6129b81` with Node 22.17.1. Full and mutants retain their prior outcomes at `99d8272`; they were not rerun at this sync.
+
 | Mode | Outcome on macOS | SKIPPED | Time |
 | --- | --- | ---: | ---: |
-| Default | 3 closed, 7 with no file to blank | 0 | 69.0 s |
-| Full | 4 closed, 11 with no file to blank | 0 | 97.2 s |
-| Mutants | 9 single-file witnesses across all 6 mutants | 0 | 62.6 s |
+| Default | 3 closed, 7 with no file to blank | 0 | 70.5 s |
+| Full | Prior result: 4 closed, 11 with no file to blank | — | Not rerun |
+| Mutants | Prior result: 9 single-file witnesses across all 6 mutants | — | Not rerun |
 | Anchors | 9 resolve | 0 | <1 s |
 
-## Coverage at sync commit `db984f1`
+## Coverage at sync commit `38e4f6a`
+
+This sync changes only directory identity in the PIT write walk; input selection is unchanged. The Maven and Gradle multi-module controls match (2 rows with no file to blank, 0 skipped, 9.8 s). The full baseline and input-selection mutant witnesses above are from the prior sync.
 
 | Row | File whose bytes changed the pre-fix outcome | Mutant required to open the row |
 | --- | --- | --- |

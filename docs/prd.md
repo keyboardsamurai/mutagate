@@ -36,7 +36,7 @@ When an agent is asked to "add tests for `UserService`", it typically produces a
 
 ### 2.3 What makes it possible now
 
-All four target harnesses expose lifecycle hooks or plugin events that can (a) observe file writes, (b) inject text into the model's context, and (c) refuse or re-prompt when the agent tries to stop. Claude Code and Codex share a nearly identical JSON hook schema. OpenCode and Pi expose TypeScript plugin APIs that can shell out. The Agent Skills standard (agentskills.io) gives a single distribution format that all four discover.
+All five target harnesses expose lifecycle hooks or plugin events that can (a) observe file writes, (b) inject text into the model's context, and (c) refuse or re-prompt when the agent tries to stop. Claude Code and Codex share a nearly identical JSON hook schema. OpenCode and Pi expose TypeScript plugin APIs that can shell out. The Agent Skills standard (agentskills.io) gives a single distribution format that all five discover.
 
 ---
 
@@ -46,7 +46,7 @@ All four target harnesses expose lifecycle hooks or plugin events that can (a) o
 
 - G1. When an agent writes or edits a test file, a scoped mutation run happens automatically and its survivors are shown to the agent as concrete, actionable lines.
 - G2. The agent cannot finish a task, subagent, or turn while any target it touched is below the configured mutation score threshold, on harnesses that support hard gating. On other harnesses it is re-prompted until the score passes or a round cap is reached.
-- G3. One codebase serves all four harnesses. Adapters contain no business logic.
+- G3. One codebase serves all five harnesses. Adapters contain no business logic.
 - G4. Zero runtime dependencies beyond Node 22+ and the language toolchain the project already has (JDK, Python, Node).
 - G5. No modification of the user's build files. mutagate runs mutation tools out-of-band.
 - G6. Kotlin scores are usable on plain open-source pitest through a maintained junk filter.
@@ -66,7 +66,7 @@ All four target harnesses expose lifecycle hooks or plugin events that can (a) o
 
 ## 4. Users and scenarios
 
-**Primary user:** a developer using one of the four harnesses on a JVM, Python or TS codebase who wants agent-written tests to be real tests.
+**Primary user:** a developer using one of the five harnesses on a JVM, Python or TS codebase who wants agent-written tests to be real tests.
 
 **Secondary user:** a team lead who commits `.mutagate/config.json` to a repo so every contributor's agent is gated the same way.
 
@@ -484,7 +484,7 @@ Every runner implements: `detect(repo) -> bool`, `prepare(repo) -> env`, `run(ta
 | FR-9.2 | `install --agent codex` writes `.codex/hooks.json` (or merges into an existing one) using shell-form commands, no `args`, no `if`, no `asyncRewake`, `additionalContextLimit: 2500`. Ends by printing the trust instruction. | P0 |
 | FR-9.3 | `install --agent opencode` copies `adapters/opencode.js` to `.opencode/plugin/mutagate.js` with the CLI path baked in. VERIFY directory name (`plugin` vs `plugins`) against pinned OpenCode. | P0 |
 | FR-9.4 | `install --agent pi` copies `adapters/pi.ts` to `.pi/extensions/mutagate.ts` (project) or `~/.pi/agent/extensions/` (user). Also documents the package route: adding the repo to `packages` in Pi settings. VERIFY. | P0 |
-| FR-9.5 | `install --agent auto` detects: `CLAUDE_PLUGIN_ROOT` or `CLAUDE_PROJECT_DIR` implies claude, `CODEX_HOME` or `.codex/` implies codex, `.opencode/` or `opencode.json` implies opencode, `.pi/` implies pi. Multiple matches install all. None: print the four manual commands and exit 2. | P0 |
+| FR-9.5 | `install --agent auto` detects: `CLAUDE_PLUGIN_ROOT` or `CLAUDE_PROJECT_DIR` implies claude, `CODEX_HOME` or `.codex/` implies codex, `.opencode/` or `opencode.json` implies opencode, `.pi/` implies pi. Multiple matches install all. None: print the five manual commands and exit 2. | P0 |
 | FR-9.6 | `uninstall --agent <x>` reverses the above. | P1 |
 | FR-9.7 | `doctor` output is a checklist with pass/fail per item and one remediation line per failure. Exit 0 only when every P0 item passes. | P0 |
 
@@ -528,7 +528,7 @@ Codex requires the user to review and trust hooks via `/hooks`. Trust is recorde
 | OpenCode hook | Maps to | Reaction |
 |---|---|---|
 | `tool.execute.before` for `edit`/`write` | PreToolUse | throw on deny |
-| `tool.execute.after` for `edit`/`write` | PostToolUse | append `additionalContext` to `output.output`, spawn detached mutate, on completion `client.session.prompt(report)` with `noReply: !wake`; `noReply` is true while the Stop gate of the session runs (idle: starts a reply; busy: the running loop reads it at its next step, #71) |
+| `tool.execute.after` for `edit`/`write` | PostToolUse | append `additionalContext` to `output.output`, spawn detached mutate, on completion `client.session.prompt(report)` with `noReply: true`; with `wake`, an idle root session (no `parentID`) then runs the `session.idle` Stop path once, and only a block starts a reply; during a Stop of the session the wake waits and runs Stop once more if no Stop blocked; a busy session (`session.status`) gets context only (#71, #79) |
 | `event` `session.created` | SessionStart | buffer banner, deliver with first message |
 | `event` `session.idle` | Stop | on block, re-prompt with `reason`, honoring round cap in the CLI |
 
@@ -540,7 +540,7 @@ Known behaviors to test: `tool.execute.after` fires only for successful tool cal
 |---|---|---|
 | `session_start` | SessionStart | `pi.sendMessage` with `display: false` or system-prompt injection at `before_agent_start` (VERIFY best channel) |
 | `tool_call` for edit/write tools | PreToolUse | return `{ block: true, reason }` |
-| `tool_result` for edit/write tools | PostToolUse | spawn mutate, on completion `pi.sendMessage(report, { deliverAs: "steer", triggerTurn })`; `triggerTurn` is `wake` and false while the Stop gate runs (idle: starts a turn, #34) |
+| `tool_result` for edit/write tools | PostToolUse | spawn mutate, on completion `pi.sendMessage(report, { deliverAs: "steer" })` (no turn); with `wake` and `ctx.isIdle()`, run the `agent_end` Stop path once, and only a block starts a turn; during a Stop the wake waits and runs Stop once more if no Stop blocked (#34, #79) |
 | `agent_end` | Stop | on block `pi.sendUserMessage(reason, { deliverAs: "followUp" })`, round cap in the CLI |
 
 Pi has no permission system, so waiver protection is a hard block in `tool_call`. Pi loads project extensions from `.pi/extensions/` and user extensions from `~/.pi/agent/extensions/`, and can install a git repo as a package that provides `extensions/` and `skills/`. VERIFY current package manifest conventions.
@@ -744,7 +744,7 @@ Not required for 1.0: Windows beyond the smoke run, licensed Kotlin Tier A valid
 | M0 Skeleton (week 1 to 2) | CLI dispatch, protocol, config, state, trace, `java-gradle` runner, report format, Claude Code `hooks.json`, `install --agent claude`, L1 and L2 for Claude | driver scenario 1 passes on Claude payloads |
 | M1 Gate (week 3) | full gate logic, loop safety, waivers, Codex payloads and apply_patch parsing, `install --agent codex`, L5 scenarios 1 to 11 | L5 green on Claude and Codex payloads |
 | M2 Kotlin (week 4 to 5) | Tier B filter, labeled corpus, `kotlin-gradle` and mixed fixtures, Tier A detection, Maven and multi-module | FR-4.4 thresholds met |
-| M3 Adapters (week 6) | OpenCode and Pi adapters, `install` for both, L3, first L6 live run for all four | L6 assertions 1 to 4, 6, 7 pass once per harness |
+| M3 Adapters (week 6) | OpenCode and Pi adapters, `install` for both, L3, first L6 live run for all five | L6 assertions 1 to 4, 6, 7 pass once per harness |
 | M4 Tier 2 languages (week 7 to 8) | mutmut 2 and 3, Stryker Jest and Vitest, fixtures | L4 green for Tier 2 |
 | M5 Release (week 9) | docs, drift job, performance job, skills validator, README, tag 1.0.0 | section 12 met |
 

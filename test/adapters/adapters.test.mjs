@@ -10,13 +10,13 @@ async function setup(t,name,rel=false,prepare=()=>{}) {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-adapter-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const calls=path.join(dir,'calls.jsonl'),cli=path.join(dir,'cli.mjs');
  fs.writeFileSync(cli,`import fs from 'node:fs';const p=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(p)+'\\n');const event=p.hook_event_name;const hold=${JSON.stringify(dir)}+'/hold-'+(process.argv.includes('--mutate')?'mutate':event);if(fs.existsSync(hold+'-skip'))fs.rmSync(hold+'-skip');else while(fs.existsSync(hold))await new Promise(r=>setTimeout(r,10));console.log(JSON.stringify(event==='PreToolUse'?{hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'human approval'}}:event==='Stop'?{decision:'block',reason:'score below'}:event==='SessionStart'?{systemMessage:'active'}:process.argv.includes('--mutate')?{hookSpecificOutput:{additionalContext:'async '+p.tool_input?.file_path},...(String(p.tool_input?.file_path).startsWith('infra')?{}:{wake:true})}:{hookSpecificOutput:{additionalContext:'surviving mutant'}}));`);
- const source=fs.readFileSync(path.resolve(import.meta.dirname,'../../scripts/adapters',name==='pi'?'pi.ts':'opencode.js'),'utf8');assert.ok(source.split('\n').length<60);assert.ok([...source.matchAll(/from ['"]([^'"]+)/g)].every(m=>m[1].startsWith('node:')));
+ const source=fs.readFileSync(path.resolve(import.meta.dirname,'../../scripts/adapters',name==='pi'?'pi.ts':'opencode.js'),'utf8');assert.ok(source.trimEnd().split('\n').length <= (name==='pi'?59:70));assert.ok([...source.matchAll(/from ['"]([^'"]+)/g)].every(m=>m[1].startsWith('node:')));
  const adapter=path.join(dir,rel?'plugins/adapter.mjs':'adapter.mjs');fs.mkdirSync(path.dirname(adapter),{recursive:true});fs.writeFileSync(adapter,source.replace('"__MUTAGATE_CLI__"',JSON.stringify(rel?'../cli.mjs':cli)));
  prepare(dir);return {dir,calls,mod:await import(pathToFileURL(adapter).href)};
 }
-test('OpenCode maps arguments, blocks waivers, appends context and reprompts; an async report with wake starts a reply (noReply: false), not while the Stop gate of its session runs (#71)',async t=>{
+test('OpenCode maps arguments, blocks waivers, appends context and reprompts; an async report stays context and its wake runs Stop, except while a Stop already runs (#71, #79)',async t=>{
  const {dir,calls,mod}=await setup(t,'opencode'),prompts=[],hold=e=>path.join(dir,'hold-'+e);
- let slow;const hooks=await mod.Mutagate({directory:dir,client:{session:{prompt:async p=>{prompts.push(p);if(p.body.parts[0].text==='score below')await slow;}}}});
+ let slow;const hooks=await mod.Mutagate({directory:dir,client:{session:{get:async()=>({data:{id:'s'}}),prompt:async p=>{prompts.push(p);if(p.body.parts[0].text==='score below')await slow;}}}});
  const write=file=>hooks['tool.execute.after']({tool:'write',sessionID:'s',args:{filePath:file}},{output:''}),idle=sessionID=>hooks.event({event:{type:'session.idle',properties:{sessionID}}});
  const sent=text=>prompts.filter(p=>p.body.parts[0].text===text).map(p=>({id:p.path.id,noReply:p.body.noReply}));
  const readOutput={output:'read'};await hooks['tool.execute.after']({tool:'read',sessionID:'s',args:{filePath:'foo.test.ts'}},readOutput);
@@ -28,14 +28,14 @@ test('OpenCode maps arguments, blocks waivers, appends context and reprompts; an
  const ended=idle('s');fs.rmSync(hold('mutate'));await until(()=>sent('async foo.test.ts').length);fs.rmSync(hold('Stop'));await ended;
  assert.deepEqual(sent('async foo.test.ts'),[{id:'s',noReply:true}]); // the gate waits for this result and blocks with it
  assert.deepEqual(sent('score below'),[{id:'s',noReply:false}]);
- await write('bar.test.ts');await until(()=>sent('async bar.test.ts').length);assert.deepEqual(sent('async bar.test.ts'),[{id:'s',noReply:false}]); // after the gate: idle, a reply starts
+ await write('bar.test.ts');await until(()=>sent('async bar.test.ts').length);await until(()=>sent('score below').filter(p=>p.id==='s').length===2);assert.deepEqual(sent('async bar.test.ts'),[{id:'s',noReply:true}]); // after the gate: idle, a gate block starts the reply
  await write('infra.test.ts');await until(()=>sent('async infra.test.ts').length);assert.deepEqual(sent('async infra.test.ts'),[{id:'s',noReply:true}]); // no wake (an infrastructure error): no reply, as Claude
  fs.writeFileSync(hold('Stop'),'');const other=idle('child');await write('baz.test.ts');await until(()=>sent('async baz.test.ts').length);fs.rmSync(hold('Stop'));await other;
- assert.deepEqual(sent('async baz.test.ts'),[{id:'s',noReply:false}]); // the Stop gate of another session (a subagent) does not hold back the wake
+ await until(()=>sent('score below').filter(p=>p.id==='s').length===3);assert.deepEqual(sent('async baz.test.ts'),[{id:'s',noReply:true}]); // the Stop gate of another session (a subagent) does not hold back the wake
  const stops=()=>fs.readFileSync(calls,'utf8').split('"hook_event_name":"Stop"').length-1,n=stops();
- fs.writeFileSync(hold('Stop'),'');const long=idle('s');await until(()=>stops()===n+1);fs.writeFileSync(hold('Stop-skip'),'');await idle('s'); // a second Stop gate of the session starts and ends while the first one runs
- await write('qux.test.ts');await until(()=>sent('async qux.test.ts').length);fs.rmSync(hold('Stop'));await long;
- assert.deepEqual(sent('async qux.test.ts'),[{id:'s',noReply:true}]); // the end of one Stop gate does not release the wake while another gate of the session runs
+ fs.writeFileSync(hold('Stop'),'');const long=idle('s');await until(()=>stops()===n+1);const waiting=idle('s'); // a second Stop waits for the gate of the same session
+ await write('qux.test.ts');await until(()=>sent('async qux.test.ts').length);fs.rmSync(hold('Stop'));await Promise.all([long,waiting]);assert.equal(stops(),n+1);
+ assert.deepEqual(sent('async qux.test.ts'),[{id:'s',noReply:true}]); // the first block supplies both waiting requests
  let out;slow=new Promise(r=>out=r);const k=sent('score below').length;fs.writeFileSync(hold('mutate'),'');await write('zap.test.ts');const gate=idle('s');await until(()=>sent('score below').length===k+1);
  fs.rmSync(hold('mutate'));await until(()=>sent('async zap.test.ts').length);out();await gate;
  assert.deepEqual(sent('async zap.test.ts'),[{id:'s',noReply:true}]); // the gate ended first and its block prompt is not out yet: the report still starts no reply of its own
@@ -61,12 +61,17 @@ test('OpenCode apply_patch and patch (the patch in patchText, as OpenCode 1.18.3
    assert.equal(JSON.parse((await m.runHook(['hook','PreToolUse'],JSON.stringify(d),process.env)).stdout||'{}').hookSpecificOutput?.permissionDecision,'deny',tool+JSON.stringify(gap));
    assert.equal((await m.runHook(['hook','PostToolUse'],JSON.stringify(r),process.env)).code,0);assert.deepEqual(Object.values(m.state(m.context({},r)).targets).map(x=>x.target),['acme.Foo'],tool+JSON.stringify(gap));
   }
+  // the waiver guard also takes blanks or U+0085 before "***", a U+0085 at the end of the path, and the path in another case on macOS and Windows (#96)
+  for(const [h,deny] of [['  *** Add File: .mutagate/waivers.json',true],['\u0085*** Update File: .mutagate/waivers.json',true],['*** Add File: .mutagate/waivers.json\u0085',true],['*** Add File: .MUTAGATE/WAIVERS.JSON',/^(darwin|win32)$/.test(process.platform)]]){
+   const d=JSON.parse(sent('PreToolUse',sessionID));d.tool_input.patchText=`*** Begin Patch\n${h}\n+{}\n*** End Patch`;
+   assert.equal(JSON.parse((await m.runHook(['hook','PreToolUse'],JSON.stringify(d),process.env)).stdout||'{}').hookSpecificOutput?.permissionDecision,deny?'deny':undefined,tool+JSON.stringify(h));
+  }
  }
 });
-test('Pi maps session and tool inputs, blocks waivers, injects reports; an async report with wake starts a turn when idle, not while the Stop gate runs (#34)',async t=>{
+test('Pi maps session and tool inputs, blocks waivers, injects reports; an async report stays context and its wake runs Stop when idle (#34, #79)',async t=>{
  const {dir,calls,mod}=await setup(t,'pi'),handlers={},messages=[],prompts=[],hold=e=>path.join(dir,'hold-'+e);
  mod.default({on:(e,f)=>handlers[e]=f,sendMessage:(...p)=>messages.push(p),sendUserMessage:(...p)=>prompts.push(p)});
- const ctx={cwd:dir,sessionManager:{getSessionId:()=> 'pi-session'}},write=file=>handlers.tool_result({toolName:'write',input:{path:file}},ctx);
+ const ctx={cwd:dir,sessionManager:{getSessionId:()=> 'pi-session'},isIdle:()=>true},write=file=>handlers.tool_result({toolName:'write',input:{path:file}},ctx);
  const sent=text=>messages.filter(([m])=>m.content===text).map(([m,o])=>({display:m.display,...o}));
  await handlers.tool_result({toolName:'read',input:{path:'foo.test.ts'}},ctx);
  assert.equal(await handlers.tool_call({toolName:'read',input:{path:'foo.test.ts'}},ctx),undefined);assert.equal(fs.existsSync(calls),false);assert.deepEqual(messages,[]);
@@ -76,7 +81,8 @@ test('Pi maps session and tool inputs, blocks waivers, injects reports; an async
  assert.deepEqual(sent('active'),[{display:false,deliverAs:'nextTurn',triggerTurn:false}]);assert.deepEqual(sent('surviving mutant'),[{display:false,deliverAs:'steer',triggerTurn:false}]);
  assert.deepEqual(sent('async foo.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:false}]); // the gate waits for this result and blocks with it
  assert.deepEqual(prompts,[['score below',{deliverAs:'followUp'}]]); // idle: Pi starts a turn; in a turn (a user prompt) it rejects a prompt without deliverAs
- await write('bar.test.ts');await until(()=>sent('async bar.test.ts').length);assert.deepEqual(sent('async bar.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:true}]); // after the gate: idle, a turn starts
+ await handlers.agent_start({},ctx); // the block prompt has left setup; a later idle report can run the gate
+ await write('bar.test.ts');await until(()=>sent('async bar.test.ts').length);assert.deepEqual(sent('async bar.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:false}]);await until(()=>prompts.length===2); // after the gate: idle, the gate block starts a turn
  await write('infra.test.ts');await until(()=>sent('async infra.test.ts').length);assert.deepEqual(sent('async infra.test.ts'),[{display:false,deliverAs:'steer',triggerTurn:false}]); // no wake (an infrastructure error): no turn, as Claude
  assert.equal(JSON.parse(fs.readFileSync(calls,'utf8').split('\n')[0]).session_id,'pi-session');
 });

@@ -193,6 +193,170 @@ if (out) fs.writeFileSync(out.slice(out.indexOf('=')+1),fs.readFileSync('pom.xml
   assert.equal(fs.statSync(cache).mtimeMs,1700000000000,'a compile cache hit must not write a second stamp');
 });
 
+for (const mode of ['native','large inode IDs','linked large inode IDs']) test(`a write stamp bounds a deep directory walk without comparing a partial stamp (${mode})`, t => {
+  const {c,put} = fixture(t), root = path.join(c.repo,'build/classes'), stamp = () => m.runners().classpathStamp(c.repo,[root],true);
+  put('build/classes/Foo.class','clean');
+  if (mode === 'linked large inode IDs') {
+    const linked = path.join(c.repo,'linked'); fs.mkdirSync(linked);
+    fs.symlinkSync(linked,path.join(root,'d'),'junction');
+  }
+  const deep = path.join(root,...Array(66).fill('d')); fs.mkdirSync(deep,{recursive:true});
+  for (const method of ['lstatSync','statSync']) {
+    const stat = fs[method];
+    t.mock.method(fs,method,function(file,...args) {
+      assert.notEqual(file,deep,'the walk must stop before reaching the deepest entry');
+      const s = stat.call(this,file,...args);
+      if (mode !== 'native' && s?.isDirectory()) {
+        const ino = 2n ** 60n + BigInt(path.relative(root,file).split(path.sep).filter(Boolean).length);
+        s.ino = args[0]?.bigint ? ino : Number(ino); // Distinct Windows file IDs can round to the same Number.
+      }
+      return s;
+    });
+  }
+  const before = stamp(); assert.ok(before);
+  put('build/classes/Foo.class','raced');
+  assert.equal(stamp(),before,'a bounded walk returns one constant, not its partial file keys');
+  assert.equal(before,'bounded-classpath','the walk must reach its depth bound');
+});
+// width class files in one directory, all mocked onto one real file; the bound counts the root too.
+const wideStamp = (t, width) => {
+  const {c,put} = fixture(t), root = path.join(c.repo,'build/classes'), stamp = () => m.runners().classpathStamp(c.repo,[root],true);
+  put('build/classes/Foo.class','clean');
+  const file = path.join(root,'Foo.class'), read = fs.readdirSync, lstat = fs.lstatSync, stat = fs.statSync;
+  let visited = 0;
+  t.mock.method(fs,'readdirSync',function(dir,...args) {
+    return dir === root ? Array.from({length:width},(_,i)=>'Foo'+i+'.class') : read.call(this,dir,...args);
+  });
+  t.mock.method(fs,'lstatSync',function(p,...args) {
+    if (path.dirname(p) === root) { assert.ok(++visited <= 200000,'the walk must stop at its entry bound'); p = file; }
+    return lstat.call(this,p,...args);
+  });
+  t.mock.method(fs,'statSync',function(p,...args) { return stat.call(this,path.dirname(p) === root ? file : p,...args); });
+  const before = stamp(); assert.ok(before); visited = 0;
+  put('build/classes/Foo.class','raced!');
+  return [before, stamp()];
+};
+test('a write stamp bounds a wide directory walk without comparing a partial stamp', t => {
+  const [before, after] = wideStamp(t, 200001);
+  assert.equal(after,before,'a bounded walk returns one constant, not its partial file keys');
+  assert.equal(before,'bounded-classpath','the walk must reach its entry bound');
+});
+test('a write stamp sees a write in a classpath of a large project (#103): 12,000 class files are below the bound', t => {
+  const [before, after] = wideStamp(t, 12000);
+  assert.notEqual(after,before,'a large classpath must not hide a build during PIT');
+});
+
+// The fake tools run the real PIT adapter; only its pinned tool JAR manifest is empty.
+const pitRaceSkip = process.platform === 'win32' && 'fake tools use POSIX shebangs and filesystem fixtures (symlinks, permissions, FIFOs)';
+for (const build of ['gradle','maven']) for (const language of ['java','kotlin']) for (const changes of ['once','twice'])
+  test(`PIT ${build}/${language} discards a JAR race ${changes}`, {skip:pitRaceSkip}, async t => {
+    await pitRace(t,{build,language,changes});
+  });
+test('PIT keeps a quiet run with a link to nothing in a class directory', {skip:pitRaceSkip}, async t => {
+  await pitRace(t,{build:'gradle',language:'java',changes:'dangling'});
+});
+for (const changes of ['link-cycle','directory-cycle','unreadable-directory','fifo','unreadable-stat'])
+  test(`PIT keeps a quiet run with ${changes} in a class directory`, {skip:pitRaceSkip}, async t => {
+    await pitRace(t,{build:'gradle',language:'java',changes});
+  });
+for (const changes of ['restore','class','alias','linked-directory','failed','missing-report','dangling-target'])
+  test(`PIT detects ${changes} during the tool run`, {skip:pitRaceSkip}, async t => {
+    await pitRace(t,{build:'gradle',language:'java',changes});
+  });
+test('PIT retry and infrastructure error preserve the last below total before a smaller pass (#73, #103)', {skip:process.platform === 'win32'}, async t => {
+  for (const changes of ['once', 'twice']) await t.test(changes, t => pitRace(t, {build:'gradle',language:'java',changes,drop:true}));
+});
+async function pitRace(t,{build,language,changes,drop=false}) {
+  const {c,put} = fixture(t), calls = path.join(c.data,'pit-calls'), compiles = path.join(c.data,'compiles');
+  const test = `src/test/${language}/acme/FooTest.${language === 'java' ? 'java' : 'kt'}`;
+  if (language === 'kotlin') {
+    fs.rmSync(path.join(c.repo,'src'),{recursive:true});
+    put('src/main/kotlin/acme/Foo.kt','package acme\nclass Foo { fun value() = 1 }'); put(test,'package acme\nclass FooTest {}');
+  }
+  if (build === 'maven') { fs.rmSync(path.join(c.repo,'build.gradle')); put('pom.xml','<project/>'); }
+  const main = path.join(c.repo,build === 'maven' ? 'target/classes' : 'build/classes'), tests = path.join(c.repo,build === 'maven' ? 'target/test-classes' : 'build/test-classes'), jar = path.join(c.repo,'build/lib.jar');
+  const cls = path.join(main,'acme/Foo.class'), data = {cp:[main,tests,jar],main:[main],testClasses:[tests],source:[path.join(c.repo,'src/main',language)]};
+  put(path.relative(c.repo,cls),'clean'); fs.mkdirSync(tests,{recursive:true}); put('build/lib.jar','clean');
+  if (changes === 'alias') { fs.mkdirSync(c.data,{recursive:true}); fs.symlinkSync(c.repo,path.join(c.data,'alias'),'junction'); data.cp[2] = path.join(c.data,'alias/build/lib.jar'); }
+  if (changes === 'linked-directory') {
+    const linked = path.join(c.data,'classes'); fs.mkdirSync(c.data,{recursive:true});
+    fs.renameSync(path.dirname(cls),linked); fs.symlinkSync(linked,path.dirname(cls),'junction');
+  }
+  const quiet = ['dangling','link-cycle','directory-cycle','unreadable-directory','fifo','unreadable-stat'].includes(changes);
+  const odd = path.join(main,'acme/odd');
+  if (changes === 'link-cycle') fs.symlinkSync('odd',odd);
+  if (changes === 'directory-cycle') fs.symlinkSync(path.dirname(odd),odd);
+  if (changes === 'fifo') assert.equal(spawnSync('mkfifo',[odd]).status,0);
+  if (changes === 'unreadable-directory' || changes === 'unreadable-stat') {
+    fs.mkdirSync(odd);
+    const method = changes === 'unreadable-directory' ? 'readdirSync' : 'lstatSync', original = fs[method];
+    t.mock.method(fs,method,function(file,...args) {
+      if (file === odd) throw Object.assign(Error('permission denied'),{code:'EACCES'});
+      return original.call(this,file,...args);
+    });
+  }
+  const nowhere = path.join(c.data,'nowhere');
+  if (changes.startsWith('dangling')) fs.symlinkSync(nowhere,path.join(main,'acme/gone'));
+  put(build === 'maven' ? 'mvnw' : 'gradlew',`#!${process.execPath}
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(compiles)},'x');
+fs.writeFileSync(${JSON.stringify(jar)},'clean'); fs.writeFileSync(${JSON.stringify(cls)},'clean');
+const out = process.argv.find(s => s.startsWith('-Dmdep.outputFile='));
+if (out) fs.writeFileSync(out.slice(out.indexOf('=')+1),${JSON.stringify(jar)});
+console.log('MUTAGATE_CP='+${JSON.stringify(JSON.stringify(data))});`);
+  put('jdk/bin/java',`#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2);
+if (args.includes('-version')) { console.error('openjdk version "21"'); process.exit(0); }
+fs.appendFileSync(${JSON.stringify(calls)},'x');
+const n = fs.readFileSync(${JSON.stringify(calls)},'utf8').length, change = ${!quiet} && (n === 1 || ${changes === 'twice'} && (!${drop} || n <= 2));
+if (change && ${changes === 'dangling-target'}) fs.writeFileSync(${JSON.stringify(nowhere)},'raced');
+else if (change) {
+ const file = ${JSON.stringify(['class','linked-directory'].includes(changes) ? cls : jar)}, old = fs.readFileSync(file), stat = fs.statSync(file);
+ fs.writeFileSync(file,'raced');
+ if (${changes === 'restore'}) { fs.writeFileSync(file,old); fs.utimesSync(file,stat.atime,stat.mtime); }
+}
+if (change && ${changes === 'failed'}) { console.error('baseline failed'); process.exit(1); }
+const dir = args[args.indexOf('--reportDir')+1];
+if (!change && ${changes === 'missing-report'}) process.exit(0);
+fs.writeFileSync(path.join(dir,'mutations.xml'),'<mutations><mutation status="'+(change || ${drop}?'KILLED':'SURVIVED')+'"><sourceFile>Foo.${language === 'java' ? 'java' : 'kt'}</sourceFile><mutatedClass>acme.Foo</mutatedClass><mutatedMethod>value</mutatedMethod><methodDescription>()I</methodDescription><lineNumber>1</lineNumber><mutator>RETURNS</mutator><index>0</index><block>0</block><description>return changed</description></mutation></mutations>');`);
+  for (const file of ['jdk/bin/java',build === 'maven' ? 'mvnw' : 'gradlew']) fs.chmodSync(path.join(c.repo,file),0o755);
+  const old = process.env.JAVA_HOME; process.env.JAVA_HOME = path.join(c.repo,'jdk');
+  t.after(() => { if (old === undefined) delete process.env.JAVA_HOME; else process.env.JAVA_HOME = old; });
+  const read = fs.readFileSync, manifest = path.resolve(import.meta.dirname,'../references/jars.json');
+  t.mock.method(fs,'readFileSync',function(file,...args) { return file === manifest ? '[]' : read.call(this,file,...args); });
+  const registration = await m.register(c,test), key = m.targetKey(registration.targets[0]);
+  if (drop) {
+    await m.runTarget(c,key,async () => ({raw:Array.from({length:10},(_,i) => ({file:'Foo.java',class:'acme.Foo',line:1,method:'value',mutator:'RETURNS',description:'return changed',mutation_key:String(i),status:'SURVIVED'}))}));
+    assert.equal(m.situation(c,key).result.status,'below');
+    put(test,'package acme; public class FooTest {} // edited after below\n');
+    await m.recordWrite(c,'retry-after-below',[test]);
+  }
+  const r = await m.runTarget(c,key);
+  assert.ok(fs.existsSync(calls),r.error);
+  const tries = quiet ? 'x' : 'xx';
+  assert.equal(fs.readFileSync(calls,'utf8'),tries,'one retry, including when PIT failed');
+  assert.equal(fs.readFileSync(compiles,'utf8'),tries,'retry checks the build again');
+  assert.equal(r.status, ['twice','missing-report'].includes(changes) ? 'error' : drop ? 'unscored' : 'below',r.error);
+  if (changes === 'twice') {
+    assert.equal(r.agent_caused,false); assert.equal(r.score,null);
+    assert.match(r.error,/the compiled classes changed during the mutation run; run it again when no build runs/);
+    assert.equal(m.verdict(c,key,undefined,r).code,3);
+  }
+  if (changes === 'missing-report') assert.match(r.error,/ENOENT/,'a retry cannot read the discarded report');
+  assert.equal(m.loadResult(c,key,m.state(c).targets[key]).status,r.status,'no rejected pass was published');
+  if (drop) {
+    if (changes === 'twice') {
+      assert.equal(m.state(c).targets[key].belowMutants,10);
+      assert.equal((await m.runTarget(c,key)).status,'unscored');
+      assert.equal(fs.readFileSync(calls,'utf8'),'xxx');
+    }
+    assert.match(m.situation(c,key).result.error,/10 to 1/);
+    const stop = await m.gate(c,{hook:true}); assert.equal(stop.block,true); assert.match(stop.reason,/10 to 1/);
+    assert.equal(m.situation(c,key).blocks,0);
+    assert.equal((await m.gate(c,{hook:true})).block,false);
+  }
+}
+
 test('TypeScript inputs follow local package links, parent runner config and relative tsconfig bases', t => {
   const { c, put } = fixture(t);
   put('app/package.json','{"dependencies":{"@acme/rates":"*"}}'); put('app/x.ts','');
