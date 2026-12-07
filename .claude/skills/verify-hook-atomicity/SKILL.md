@@ -46,12 +46,14 @@ Measured at `6129b81` on macOS with Node 22.17.1: default 154.7 s, mutants 5.7 s
 
 The drop rows add 125 cuts: 113 pass, 12 retain the known claim-before-delivery gap, with no failure or skip. M13 is caught at the replacement Result.
 
+At `1d36b96`, the diff rows add 209 cuts in six order pairs: 197 pass and 12 retain the known claim-before-delivery gap. The full default run has 899 cuts in 31 pairs plus the named rows, 0 failures and 0 skips (445.1 s). All 11 mutants are caught on every named row (9.9 s); M13 now also runs on the diff replacement.
+
 Allow about five minutes for the full check and a few seconds for the mutants.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `6129b81`
+## Coverage at sync commit `1d36b96`
 
 | Scenario | What it checks |
 | --- | --- |
