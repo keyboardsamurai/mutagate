@@ -129,9 +129,12 @@ const jvm = {
     }
     return [...new Set(names.length ? names : [b])].map(target);
   },
-  main: (file, mainRoots) => /(^|\/)src\/main\//.test(file) ||
-    /(^|\/)src\/(?![^/]*test)[^/]+\/(?:java|kotlin)\//i.test(file) ||
-    /(^|\/)(?:common|jvm|jvmAndPosix)\/src\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
+  main: (file, mainRoots) => {
+    if (/(^|\/)src\/main\//.test(file)) return true;
+    const set = file.match(/(?:^|\/)src\/([^/]+)\/(?:java|kotlin)\//)?.[1];
+    return set && !/test/i.test(set) ||
+      /(^|\/)(?:common|jvm|jvmAndPosix)\/src\/(?![^/]+\/(?:java|kotlin)\/)/.test(file) || mainRoots.some(r => file.startsWith(r + '/'));
+  },
   name: (target) => target.split('.').at(-1),
   prefix: (stem, name) => stem.startsWith(name),
   guess: (stem, name) => name.startsWith(stem), // ponytail: prefix guess; exact match still wins
@@ -139,14 +142,20 @@ const jvm = {
   nameModule: true,
   nameVeto: (source, main, test) => {
     if (!/\bimport\b/.test(source)) return () => false;
-    const names = new Map(), stars = new Set(), add = (name, target) => { if (!names.has(name)) names.set(name, new Set()); names.get(name).add(target); };
+    const names = new Map(), stars = new Set(), own = pkg(source);
     // Strip comments and literals. A star import contradicts a name only when a production declaration proves it exists.
     const code = require('./kotlin-source.cjs').kotlinCode(source, test.endsWith('.java'));
-    for (const m of code.matchAll(/(?:^|;)[\t ]*import[\t ]+(?!static\b)([\w$]+(?:\.[\w$]+)*)(\.\*)?(?:[\t ]+as[\t ]+([\w$]+))?/gm)) {
-      if (m[2]) stars.add(m[1]); else add(m[3] || m[1].split('.').at(-1), m[1]);
+    for (const m of code.matchAll(/(?:^|;)[\t ]*import\s+(static\s+)?([\w$]+(?:\s*\.\s*[\w$]+)*)(\s*\.\s*\*)?(?:\s+as\s+([\w$]+))?[\t ]*(?=;|$)/gm)) {
+      const target = m[2].replace(/\s/g, ''), name = m[4] || target.split('.').at(-1);
+      if (m[3]) { if (!m[1]) stars.add(target); }
+      else { if (!names.has(name)) names.set(name, new Set()); names.get(name).add(target); }
     }
-    for (const x of main) { const i = x.target.lastIndexOf('.'); if (stars.has(x.target.slice(0, i))) add(x.target.slice(i + 1), x.target); }
-    return x => [...(names.get(x.target.split('.').at(-1)) || [])].some(target => target !== x.target);
+    const others = main.filter(x => stars.has(x.target.split('.').slice(0, -1).join('.')));
+    return x => {
+      const parts = x.target.split('.'), name = parts.pop(), explicit = names.get(name);
+      if (explicit) return !explicit.has(x.target);
+      return parts.join('.') !== own && others.some(y => y.target !== x.target && y.target.split('.').at(-1) === name);
+    };
   },
   unresolved: (main, source) => main.filter(x => x.target.split('.').slice(0, -1).join('.') === pkg(source)),
   testName: (test, source) => [pkg(source), baseName(test)].filter(Boolean).join('.')

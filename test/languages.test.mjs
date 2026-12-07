@@ -270,15 +270,98 @@ test('resolve: JVM imports veto another package with the same simple name, witho
   assert.equal(resolve(repo, behavior).targets, undefined, 'no same-package or import fallback');
 });
 
+test('resolve: JVM flat roots cannot admit test source sets', () => {
+  for (const [ext, lang] of [['java', 'java'], ['kt', 'kotlin']]) for (const flat of ['common', 'jvm', 'jvmAndPosix']) {
+    const test = `app/src/test/${lang}/a/HTest.${ext}`;
+    for (const set of ['jvmTest', 'integrationTest', 'testFixtures', 'androidTest', 'TEST', 'contest']) {
+      const target = `app/${flat}/src/${set}/${lang}/a/H.${ext}`, repo = {[test]: 'package a; class HTest {}', [target]: 'package a; class H {}'};
+      assert.deepEqual(resolve(repo, test), {candidates: []}, target);
+      assert.equal(resolve(repo, test, {config: {mainRoots: [`app/${flat}/src/${set}`]}}).targets[0].file, target, 'mainRoots remains an explicit override');
+    }
+    for (const suffix of [`a/H.${ext}`, `shared/${lang}/a/H.${ext}`]) {
+      const target = `app/${flat}/src/${suffix}`;
+      assert.equal(resolve({[test]: 'package a; class HTest {}', [target]: 'package a; class H {}'}, test).targets[0].file, target);
+    }
+  }
+});
+
+test('resolve: JVM source-set case folding applies only to the test check', () => {
+  for (const [ext, lang] of [['java', 'java'], ['kt', 'kotlin']]) {
+    const test = `src/test/${lang}/a/HTest.${ext}`;
+    for (const root of [`SRC/shared/${lang}`, `src/shared/${lang.toUpperCase()}`, `src/shared/${lang[0].toUpperCase() + lang.slice(1)}`, `src/TeStSupport/${lang}`]) {
+      const target = `${root}/a/H.${ext}`;
+      assert.deepEqual(resolve({[test]: 'package a; class HTest {}', [target]: 'package a; class H {}'}, test), {candidates: []}, root);
+    }
+  }
+});
+
+for (const [ext, lang] of [['java', 'java'], ['kt', 'kotlin']]) for (const explicit of [false, true]) {
+  test(`resolve: ${lang} ${explicit ? 'explicit import' : 'same package'} takes precedence over a wildcard`, () => {
+    const test = `src/test/${lang}/a/WidgetTest.${ext}`, repo = {
+      [`src/main/${lang}/a/Widget.${ext}`]: 'package a; class Widget {}',
+      [`src/main/${lang}/b/Widget.${ext}`]: 'package b; class Widget {}',
+      [test]: `package a;\n${explicit ? 'import a.Widget;\n' : ''}import b.*;\nclass WidgetTest {}`};
+    assert.equal(resolve(repo, test).targets[0].target, 'a.Widget');
+    if (!explicit) {
+      repo[test] = repo[test].replace('package a;', '');
+      repo[`src/main/${lang}/a/Widget.${ext}`] = 'class Widget {}';
+      assert.equal(resolve(repo, test).targets[0].target, 'Widget', 'the default package also wins over a wildcard');
+    }
+    if (explicit) {
+      repo[test] = repo[test].replace('package a;', 'package c;');
+      assert.equal(resolve(repo, test).targets[0].target, 'a.Widget', 'explicit binding also wins outside the package');
+      if (lang === 'kotlin') {
+        repo[test] = repo[test].replace('import a.Widget;', 'import a.Widget as Widget;');
+        assert.equal(resolve(repo, test).targets[0].target, 'a.Widget', 'an alias is an explicit binding');
+      }
+    }
+  });
+}
+
 test('resolve: Java import veto reads semicolon-separated imports and Java comment ends', () => {
   const test = 'src/test/java/a/WidgetTest.java', target = 'src/shared/java/a/Widget.java', repo = {[target]: 'package a; class Widget {}'};
   for (const source of ['package a; import other.Widget; class WidgetTest {}', '/* Java comments do not nest: /* */\nimport other.Widget;\nclass WidgetTest {}']) {
     repo[test] = source;
     assert.equal(resolve(repo, test).targets, undefined);
   }
-  repo[test] = 'package a;\nimport static other.Widget;\nclass WidgetTest {}';
-  assert.equal(resolve(repo, test).targets[0].file, target, 'a static member is no class import');
+  for (const imp of ['// import other.Widget;', '/* import other.Widget; */', 'class Text { String text = "import other.Widget;"; }', 'class Text { String text = """\nimport other.Widget;\n"""; }']) {
+    repo[test] = 'package a;\n' + imp + '\nclass WidgetTest {}';
+    assert.equal(resolve(repo, test).targets[0].file, target, 'comments and literals do not import');
+  }
 });
+
+test('resolve: Java single static imports veto a conflicting type or member', () => {
+  const test = 'src/test/java/a/WidgetTest.java', target = 'src/shared/java/a/Widget.java', owner = 'src/main/java/b/Outer.java';
+  // ponytail: a same-named static member vetoes; inspect the owner if this ever costs a right Target.
+  for (const member of ['public static class Widget {}', 'public static final int Widget = 1;', 'public static int Widget() { return 1; }']) {
+    const repo = {[target]: 'package a; class Widget {}', [owner]: 'package b; public class Outer { ' + member + ' }',
+      [test]: 'package a;\nimport static b.Outer.Widget;\nclass WidgetTest {}'};
+    assert.equal(resolve(repo, test).targets, undefined, member);
+    assert.equal(resolve(repo, test, {chosen: 'a.Widget'}).targets[0].file, target, '--target overrides a static member veto');
+    repo[test] = repo[test].replace('b.Outer.Widget', 'b.Outer.*');
+    assert.equal(resolve(repo, test).targets[0].file, target, 'static stars do not veto');
+    repo[test] = repo[test].replace('b.Outer.*', 'b.Outer.Other');
+    assert.equal(resolve(repo, test).targets[0].file, target, 'another static name does not veto');
+    repo[test] = repo[test].replace('static b.Outer.Other', 'b.Outer.Widget');
+    assert.equal(resolve(repo, test).targets, undefined, 'ordinary nested-type imports still veto');
+  }
+});
+
+for (const imp of ['import\nb.Outer.Widget;', 'import b . Outer . Widget;', 'import b.Outer . Widget;', 'import b./* space */Outer.Widget;', 'import\nstatic\nb . Outer . Widget;']) {
+  test(`resolve: JVM import whitespace keeps the complete binding: ${JSON.stringify(imp)}`, () => {
+    for (const [ext, lang] of [['java', 'java'], ['kt', 'kotlin']]) {
+      if (lang === 'kotlin' && imp.includes('static')) continue;
+      const test = `src/test/${lang}/a/WidgetTest.${ext}`, target = `src/shared/${lang}/a/Widget.${ext}`, repo = {
+        [target]: 'package a; class Widget {}', [`src/main/${lang}/b/Outer.${ext}`]: 'package b; class Outer { class Widget {} }',
+        [test]: 'package a;\n' + imp + '\nclass WidgetTest {}'};
+      assert.equal(resolve(repo, test).targets, undefined, lang);
+      repo[test] = repo[test].replace('class WidgetTest', 'class OuterTest');
+      const other = test.replace('WidgetTest', 'OuterTest'); repo[other] = repo[test]; delete repo[test];
+      repo[`src/shared/${lang}/a/Outer.${ext}`] = 'package a; class Outer {}';
+      assert.equal(resolve(repo, other).targets[0].target, 'a.Outer', 'an import path prefix is not a binding');
+    }
+  });
+}
 
 test('resolve: a JVM source-set scan visits the Repo file list once and reads each production file once', () => {
   const test = 'src/test/kotlin/a/WidgetTest.kt', repo = {[test]: 'package a\nclass WidgetTest', 'src/commonMain/kotlin/a/Widget.kt': 'package a\nclass Widget', 'build.gradle.kts': ''}, counts = new Map();
