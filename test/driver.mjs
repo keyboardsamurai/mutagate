@@ -18,7 +18,7 @@ try {
    harness==='opencode'?{tool_name:'patch',tool_input:{patchText:'*** Update File: '+config}}:{tool_name:'Write',tool_input:{file_path:config,content:'{"threshold":0.1}'}};
   const r=s.cli(['hook','PreToolUse',...harness==='copilot'?['--harness','copilot']:[]],{entry,input:JSON.stringify({cwd:repo,session_id:'driver',sessionId:'driver',harness,...tool})});
   assert.equal(r.status,0,r.stderr);assert.equal(r.stderr,'');const out=JSON.parse(r.stdout||'{}'),answer=out.hookSpecificOutput||out;
-  assert.equal(answer.permissionDecision,harness==='claude'?'ask':'deny',harness+' config guard');assert.match(answer.permissionDecisionReason,/person.*policy/i);assert.match(answer.permissionDecisionReason,/improve the tests/i);
+  assert.equal(answer.permissionDecision,harness==='claude'?'ask':'deny',harness+' config guard');assert.match(answer.permissionDecisionReason,/only the user changes the mutagate config/i);assert.match(answer.permissionDecisionReason,/improve the tests/i);
  }
  const hook=(event,tool,mutate=false)=>s.cli(['hook',event,...(mutate?['--mutate']:[])],{entry,timeout:300000,input:JSON.stringify({cwd:repo,session_id:'driver',hook_event_name:event,harness,tool_name:harness==='codex'?'apply_patch':'Write',tool_use_id:tool,tool_input:harness==='codex'?{command:'*** Update File: '+file}:{file_path:file}})});
  let native; // the Copilot native hook call

@@ -40,7 +40,7 @@ async function check(f,paths,headers=[],denied=true) {
     cases.push(...headers.flatMap(h=>Object.entries(tools[harness]('ordinary.json',h)).filter(([tool])=>/patch/.test(tool)).map(([tool,p])=>[`${tool} ${JSON.stringify(h)}`,p])));
     for(const [label,p] of cases) {
       const out=await guard(f,harness,p);assert.equal(out.permissionDecision,want,`${harness}: ${label}`);
-      if(denied){assert.match(out.permissionDecisionReason,/person.*policy/i);assert.match(out.permissionDecisionReason,/improve the tests/i);assert.match(out.permissionDecisionReason,/manually/);}
+      if(denied){assert.match(out.permissionDecisionReason,/only the user changes the mutagate config/i);assert.match(out.permissionDecisionReason,/improve the tests/i);assert.match(out.permissionDecisionReason,/do not change it with a tool or a shell command/);}
     }
   }
 }
