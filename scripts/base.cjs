@@ -49,7 +49,7 @@ function load(file) {
 // keep(path): a file that can carry tests. With no commit (every file is new) or more than CAP dirty files, the base keeps only the dirty
 // files that keep accepts (scope 'tests'); with more than CAP of those, none (scope 'none'). Each kept file has the SHA-1 of its bytes,
 // null when it cannot be read (deleted) or is over BIG bytes.
-function record(repo, file, keep = () => true) {
+function record(repo, file, keep = () => true, { early } = {}) {
   const old = load(file);
   if (old) return { base: old, created: false };
   const s = snapshot(repo);
@@ -58,6 +58,7 @@ function record(repo, file, keep = () => true) {
   if (!s.head || kept.length > CAP) { scope = 'tests'; kept = kept.filter(f => keep(f)); }
   if (kept.length > CAP) { scope = 'none'; kept = []; }
   const base = { schema: 1, head: s.head, scope, dirty: Object.fromEntries(kept.map(f => [f, sha1(path.join(repo, f))])) };
+  if (typeof early === 'boolean') base.early = early; // ADR-0033: true only at the first SessionStart; absent is unknown, never upgraded on resume
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
   fs.writeFileSync(tmp, JSON.stringify(base), { mode: 0o600 });

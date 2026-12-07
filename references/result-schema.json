@@ -189,6 +189,99 @@
   "error_mutants": {
    "type": "integer",
    "minimum": 0
+  },
+  "scope_empty": {
+   "type": "boolean"
+  },
+  "scope": {
+   "enum": [
+    "diff"
+   ]
+  },
+  "whole_target": {
+   "type": "object",
+   "required": [
+    "score",
+    "status",
+    "error",
+    "threshold",
+    "killed",
+    "survived",
+    "timed_out",
+    "no_coverage",
+    "filtered_junk",
+    "waived",
+    "error_mutants"
+   ],
+   "properties": {
+    "score": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 1
+    },
+    "status": {
+     "enum": [
+      "below",
+      "pass",
+      "error",
+      "unscored"
+     ]
+    },
+    "error": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "threshold": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "killed": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "survived": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "timed_out": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "no_coverage": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "filtered_junk": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "waived": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "error_mutants": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "outside_scope_survivors": {
+   "type": "array",
+   "items": {
+    "$ref": "#/properties/survivors/items"
+   }
+  },
+  "scope_fallback": {
+   "type": [
+    "string",
+    "null"
+   ]
   }
  }
 }

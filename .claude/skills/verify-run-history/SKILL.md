@@ -5,7 +5,7 @@ description: Use when changing runner history, compiled output reuse, or Result 
 
 # Verify run history
 
-For the same final input bytes, a rerun must publish the same status, score and survivor IDs as a clean run.
+For the same final input bytes and, in diff mode, the same Session base, a rerun must publish the same status, score and survivor IDs as a clean run.
 A stale kill can pass a test after its assertion helper becomes a no-op. A stale class can report survivors in a deleted method.
 
 ## Run
@@ -43,6 +43,21 @@ Full, mutants and anchors measured for the PIT classpath repair from `eca617f` o
 
 The PIT launch classpath is excluded from test JVMs. The new Maven/JUnit 4 control declares `org.apache.commons.lang3.LongRange` with a method that the bundled library lacks. Its cold, reused and clean Results must match. The reused run must leave the compile-cache stamp unchanged. The integration fixture checks weak and strong tests; with `eca617f` it reports a Red baseline and CLI 3 although Maven passes. With the repair, its scores are 0 and 1. JVM arguments from the project remain outside this change.
 
+## Diff-scope baseline
+
+Measured at `5076f12` on macOS with Node 22.17.1 and JDK 21.0.2. The host also ran other checks. No row was skipped.
+
+| Mode | Rows | Expected outcome | Measured time |
+| --- | ---: | --- | ---: |
+| Default | 8 | 8 hold | 89.8 s |
+| Full | 30 | 29 hold, 1 known Maven timestamp gap | 366.4 s |
+| Mutants | 11 | 11 reproducible mismatches across 9 mutants | 88.6 s |
+| Anchors | 15 citations | All resolve | <1 s |
+
+## Earlier Runner coverage at `38e4f6a`
+
+That change affected only directory identity in the PIT write walk: BigInt stats keep large Windows inode IDs distinct, including link targets. The native and large-ID depth tests require the bound constant. The affected linked-directory and build-output-race rows hold (2 rows, 0 skipped, 20.3 s); M7 and M9 are caught (2 rows, 0 skipped, 14.0 s). The baseline above includes these controls and the new diff histories.
+
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.
 It receives the same final file edits and deletions. The comparison selects the exact Target from the CLI output.
@@ -66,6 +81,14 @@ The default covers Vitest/helper, Maven/helper and build-undo, and both Go rows.
 The JVM build-undo rows send the synchronous production-write hook on restore.
 This invalidates the first Result even when its Fingerprint matches again.
 The checker requires a new start time on every rerun. An error, pending Target or missing Result fails the row, except the specified infrastructure error after a repeated classpath race. The race row always requires two equal clean Results and a matching quiet rerun.
+
+## Diff histories
+
+Default mode adds three Maven histories: test-only work, then a production edit, commit and revert; production work already dirty at SessionStart, then commit and revert; and a Target absent from the base, then add, edit, commit and revert. Full mode adds the first history for Kotlin, Vitest, mutmut, gomutants, Stryker.NET and inline Rust.
+
+Every checkpoint compares a reused CLI run with a clean build. The copies have equal source and test bytes and the exact same Session base record and Git objects. Compare selected and whole counters, score, status, reason, empty/fallback facts, selected IDs and outside IDs. A mismatch requires a second clean run; unequal clean runs fail as FLAKY. The commit checkpoint must reuse the previous run. Source edits must start a new one. Test-only and reverted existing Targets must be explicitly empty; a new file must stay wholly selected.
+
+The rows reach mutagate.mjs#scoreDescriptor and scope.cjs#descriptor through the normal CLI, and test mutagate.mjs#loadResult reuse. The existing runner-history mutants remain controls for unsafe tool caches; Fingerprint omissions have their own mutants in `verify-fingerprint-closure`.
 
 ## Mutants
 
@@ -102,10 +125,10 @@ Repair would require forcing recompilation in the agent's build directory or iso
 - The collision control exercises runners.cjs#pit:"--includeLaunchClasspath". PIT and its test plugin keep their launcher classpath; project tests use the project classpath.
 - The CLI reaches mutagate.mjs#runTarget and consults mutagate.mjs#loadResult before invoking a Runner.
 - The C# Runner refreshes its persistent scratch copy at dotnet.cjs#scratch:"copyFileSync". Windows copy timestamps and MSBuild reuse need separate verification.
-- Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Neither has a row here.
+- Python copies its inputs in runners.cjs#python. Cargo runs its tool in a temporary workspace. Full mode includes a diff history for each.
 - See Known gaps for Maven source mtime restoration and compiled bytes restored with their stamp.
 - A byte stamp read failure forces a compile. The write stamp follows linked directories. An entry it cannot follow or read (including a link cycle or special file) counts by its own lstat key, or a constant if lstat fails too. The whole write stamp is constant when the walk exceeds 200,000 entries in all roots or 64 levels. Only unequal stamps discard an attempt. The deterministic Runner tests require one PIT call and a scored Result for each quiet case, and check both walk limits. Linked directories remain ineligible for compile reuse.
-- The matrix excludes gremlins and Kotlin. Kotlin shares the PIT runner.
+- The older history matrix excludes gremlins and Kotlin. The diff history rows also run Kotlin through PIT.
 - The check assumes content-correct host tool caches. It covers sequential edits and one concurrent replacement of a project JAR.
 - Files outside the Fingerprint input set belong to fingerprint-closure verification.
 

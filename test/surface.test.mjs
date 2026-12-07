@@ -36,8 +36,9 @@ const CONFIG=[
  ['goTags','','--go-tags','MUTAGATE_GO_TAGS','integration'],
  ['allowAgentWaivers',false,'--allow-agent-waivers','MUTAGATE_ALLOW_AGENT_WAIVERS',true],
  ['copilotCloud',false,'--copilot-cloud','MUTAGATE_COPILOT_CLOUD',true],
+ ['scoreScope','target','--score-scope','MUTAGATE_SCORE_SCOPE','diff'],
 ];
-const PROSE={languages:'all except Rust'},OUTSIDE=['copilotCloud'],VALUES={mode:['gate','advise'],kotlinTier:['auto','A','B'],goRunner:['auto','gomutants','gremlins']}; // OUTSIDE: experimental (D8)
+const PROSE={languages:'all except Rust'},OUTSIDE=['copilotCloud'],VALUES={scoreScope:['target','diff'],mode:['gate','advise'],kotlinTier:['auto','A','B'],goRunner:['auto','gomutants','gremlins']}; // OUTSIDE: experimental (D8)
 const USAGE={ // command: its `--help` line
  run:'mutagate: run <test> [--target <target>] [--sync] [--json]',
  check:'mutagate: check [--wait seconds] [--json]',
@@ -57,8 +58,8 @@ const EXITS=[[['version'],0],[['help'],0],[[],0],[['run','-h'],0],[['nosuch'],2]
 const LONE=[[['run','test_probe.py','--languages','["java"]'],0],[['run','test_probe.py','--sync','--languages','["java"]'],0],[['run','test_probe.py'],1],[['run','test_probe.py','--sync'],1]];
 // args → exit code of the CLI in the Java repo of `java` after a below Result with one Survivor (ID) for TEST; src/test/java/FooTest.java fits three Targets
 const TEST='src/test/java/acme/FooTest.java',SCORED=[[['run',TEST],0],[['run',TEST,'--sync'],1],[['run','src/test/java/FooTest.java'],1],[['waive','ID','--reason','equivalent'],0],[['check'],1],[['status'],0]];
-// Result → verdict code: pass 0, below 1, pending 1, unscored 1 (0 with no mutants to test), error 3
-const VERDICTS=[[{status:'pass'},0],[{status:'below'},1],[null,1],[{status:'unscored',error:'no mutants to test in Foo.java'},0],[{status:'unscored',error:'budget exceeded'},1],[{status:'error',attempts:2},3],[{status:'error',attempts:2,agent_caused:true},3]];
+// Result → verdict code: pass 0, below 1, pending 1, unscored 1 (0 with no mutants to test or known empty diff scope), error 3
+const VERDICTS=[[{status:'pass'},0],[{status:'below'},1],[null,1],[{status:'unscored',error:'no mutants to test in Foo.java'},0],[{status:'unscored',scope:'diff',scope_empty:true,scope_fallback:null,error:'no mutants on lines changed since the Session base in Foo.java'},0],[{status:'unscored',error:'budget exceeded'},1],[{status:'error',attempts:2},3],[{status:'error',attempts:2,agent_caused:true},3]];
 const INSTALL={ // harness: [project file, user file, user file under its env var]
  claude:['.claude/settings.json','.claude/settings.json'],
  codex:['.codex/hooks.json','.codex/hooks.json',['CODEX_HOME','hooks.json']],
@@ -74,7 +75,7 @@ const RESULT={schema:1,title:'mutagate result v1',
  survivor:['id','file','line','method','mutator','plain','severity','in_diff','waived'],status:['below','pass','error','unscored'],
  language:['java','kotlin','python','typescript','go','csharp','rust'],runner:['pitest','mutmut','stryker','gomutants','gremlins','stryker-net','cargo-mutants']};
 // sha256 of references/result-schema.json with LF line ends: update it only on purpose, with a CHANGELOG entry (D4, D7).
-const RESULT_SHA256='2e88ae281f0dff77ef8f26bdf58d13089c71932820e9468dba5af26c741437cd';
+const RESULT_SHA256='a01620e3d7b37c07b1a81b823bc04131e2fd0ea06d0712c834bcff0c59fbff27';
 
 const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-surface-')));t.after(()=>rmTree(d));return d;};
 const put=(f,s)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s);};
@@ -230,4 +231,16 @@ test('unknown config key: check and doctor name it with the exit code they give 
  const checks=JSON.parse(after.doctor.stdout).checks.filter(x=>x.name==='configuration');
  assert.deepEqual(checks,[{name:'configuration',pass:true},{name:'configuration',pass:true,warn:true,note:line}]);
  if(posix){assert.equal(after.start.status,0);assert.doesNotMatch(after.start.stdout+after.start.stderr,/unknown config key/);assert.match(after.start.stdout,/threshold 0\.80/);}
+});
+
+test('result format: diff scope adds only the pinned optional shapes to schema 1', t => {
+ const p=JSON.parse(read('references/result-schema.json')).properties,fields=['score','status','error','threshold','killed','survived','timed_out','no_coverage','filtered_junk','waived','error_mutants'];
+ assert.deepEqual(p.scope_empty,{type:'boolean'});assert.deepEqual(p.scope,{enum:['diff']});assert.deepEqual(p.scope_fallback,{type:['string','null']});
+ assert.deepEqual(p.outside_scope_survivors,{type:'array',items:{$ref:'#/properties/survivors/items'}});
+ assert.deepEqual(p.whole_target,{type:'object',required:fields,properties:Object.fromEntries(fields.map(k=>[k,p[k]]))});
+ assert.ok(['scope','whole_target','outside_scope_survivors','scope_fallback','scope_empty'].every(k=>!RESULT.required.includes(k)));
+ const {c}=java(t),target=m.resolveTargets(c,TEST).targets[0],raw=outcome.classify({raw:RAW},target,c.repo).raw;
+ const r=m.normalize(raw,{...c,config:{...c.config,scoreScope:'diff'}},target,{},false,{kind:'lines',file:target.file,head:'a'.repeat(40),lines:[]});
+ assert.deepEqual(Object.keys(r.whole_target).sort(),[...fields].sort());assert.deepEqual([r.scope,r.scope_fallback,r.outside_scope_survivors[0].id,r.score,r.whole_target.score],['diff',null,ID,null,0]);
+ assert.deepEqual(RESULT.survivor.filter(k=>!(k in r.outside_scope_survivors[0])),[]);
 });

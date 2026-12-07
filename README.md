@@ -146,6 +146,8 @@ Pinned versions, uninstall, `--agent auto`, user-wide install and Windows: [docs
 3. **The agent tries to finish.** mutagate checks every target of the session. If a score is below the threshold (0.80), it blocks and sends a short report: the score, then up to 10 survivor lines with file, line, method and what changed. Survivors on lines changed since the last commit come first, marked `(changed in this diff)`. With Claude Code, a low score can also reach the agent as soon as the background run finishes.
 4. **The agent improves the tests** and tries again. After 2 blocks for a low score per target (`maxRounds`), mutagate warns and lets the agent finish. Set a higher `maxRounds` to keep blocking until the score passes.
 
+When Survivors in code the session did not change cause a block, a person can choose `scoreScope: "diff"` for future sessions.
+
 What blocks and what does not:
 
 | Situation | What mutagate does |
@@ -161,7 +163,7 @@ Outside Git, or with more than 1,000 changed test files at session start, mutaga
 
 Some survivors are **equivalent mutants**: the change makes no difference any test could see, so no test can kill them. Waive those ([Waivers](#waivers)). For Kotlin, a filter drops mutants in code the compiler generated ([Kotlin](#kotlin)).
 
-When a below-threshold Result is followed by a pass or “no mutants to test” with fewer total mutants, also with error Results between them, the gate blocks once for that target in the session. This applies to every runner and to both exclusions and code deletion. The report names both counts: after a code deletion, stop again; for an exclusion, have a person record the reason with `mutagate waive`. Until that Stop, `check` and `run --sync` exit 1 and `status` shows the reason as unscored. The block uses no round; the next Stop applies the Result normally. An opt-out before the first Result, waivers, and more kills with an equal or higher total do not trigger it. `mode: advise` warns instead.
+When a below-threshold Result is followed by a pass, “no mutants to test” or an empty diff scope with fewer total mutants, also with error Results between them, the gate blocks once for that target in the session. This applies to every runner and to both exclusions and code deletion. The report names both counts: after a code deletion, stop again; for an exclusion, have a person record the reason with `mutagate waive`. Until that Stop, `check` and `run --sync` exit 1 and `status` shows the reason as unscored. The block uses no round; the next Stop applies the Result normally. An opt-out before the first Result, waivers, and more kills with an equal or higher total do not trigger it. `mode: advise` warns instead.
 
 ## Eval results
 
@@ -218,7 +220,9 @@ On the sampled Kotlin, TypeScript and C# library repositories, the mutation tool
 | [Pi](https://pi.dev) | extension `.pi/extensions/mutagate.ts` | sends survivors, session continues | denied |
 | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | hooks in `.github/hooks/mutagate.json` (trusted folder) | blocks the finish | denied |
 
-Live eval results (`npm run eval`), both the `natural` and the `forced` scenario. These records come from the eval tasks, with whole-Target scores; they do not measure existing-repository coverage:
+Live eval results (`npm run eval`), both the `natural` and the `forced` scenario. These records come from the eval tasks, with whole-Target scores; they do not measure existing-repository coverage.
+
+These records are evidence for `scoreScope: "target"`. Diff scope is checked by real-tool integrations for all six Runner families (including Kotlin and Rust); live diff eval scenarios are [deferred to 1.1](https://github.com/keyboardsamurai/mutagate/issues/139):
 
 | Harness | Java | Kotlin | Python | TypeScript | Go | C# |
 |---|---|---|---|---|---|---|
@@ -262,6 +266,7 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `schema` | `1` | Version of the config format. Only `1` is valid. |
 | `mode` | `"gate"` | `"advise"` reports scores but never blocks. |
 | `threshold` | `0.8` | Minimum score per target, from 0 to 1. |
+| `scoreScope` | `"target"` | `target` scores the whole Target; `diff` selects mutants on lines changed against the Session base commit. |
 | `maxRounds` | `2` | Blocks for a score below the threshold per target before mutagate warns and lets the agent finish. The one-time pending and failing-tests blocks do not count. With `0`, a low score never blocks; `mode: "advise"` turns every block off. |
 | `maxSurvivors` | `10` | Survivor lines per report. Reports also stop at 1,800 characters. |
 | `countNoCoverage` | `true` | Counts mutants on lines no registered test runs. With `false`, the score covers only lines the tests reach, so it measures how well the tests check what they run. Uncovered mutants are still listed. |
@@ -283,6 +288,18 @@ Where settings come from, strongest first: command-line flags (`--run-budget-sec
 
 A person sets the policy by editing these config files manually. The PreToolUse hook guards the whole project and user config files that mutagate reads, including a project file selected by `MUTAGATE_CONFIG` and the user file in a relocated cache root. Claude Code asks you for permission; Codex, OpenCode, Pi and Copilot deny the edit and tell the agent to improve the tests. The guard follows symlinks and ignores case on macOS and Windows, as the Waiver guard does. `allowAgentWaivers` does not turn config protection off. Shell writes stay outside this guard; it is not a security sandbox. `install` and `uninstall` still write harness hook config and adapters. A threshold flag or environment override on one `run` does not change the config of the next Stop: a Result made with different config is Stale there.
 
+### Score scope
+
+`scoreScope: "target"` is the default: every eligible mutant in the Target counts. With `"diff"`, the score counts mutants on current lines changed against the commit that was HEAD at the first SessionStart. Commits during the session do not move that base. Work uncommitted at SessionStart counts as changed; a file absent from the base commit has all lines in scope. A mutant whose reported span includes a changed line is in scope. Mutants whose locations are unknown stay in scope with a warning.
+
+The report lists in-scope Survivors first. `Whole Target: <score> (<killed>/<total>)` gives whole-Target figures for a complete normalized outcome, and `Outside scope (information only)` lists other Survivors. The threshold applies to the selected score. The raw mutant inventory, Waiver IDs and the one-time mutant-drop check remain whole-Target. Every Runner still mutates the whole Target, so diff scope does not make runs faster.
+
+A complete run with no eligible mutant on changed lines gives `unscored: no mutants on lines changed since the Session base commit`, with no obligation and exit 0. Thus a test-only session has no obligation in diff mode, including edits to inline Rust tests. This is not a scored pass or evidence of whole-Target test quality. A failed or incomplete run cannot become empty. Every diff Result carries `scope: "diff"`; only complete normalized outcomes carry `whole_target`. An incomplete in-scope pass becomes unscored; an in-scope below Result still blocks.
+
+When the comparison is unavailable, the report says `diff unavailable: <reason>; scoring the whole Target`. Reasons include an absent, late, disabled, invalid or unknown-provenance Session base, no Git or no base commit, a missing commit object, and an unreadable or unsuitable Target or Git diff. Start a session with the SessionStart hook to record an early base; switching an existing target-mode session to diff cannot establish its earlier provenance. A missing base at resume or compact is late. A fallback Result is not retried by itself when Git recovers; it stays until a Fingerprint input changes. Cached diff Results use the comparison stored by their run, so reading their score starts no Git process.
+
+A person sets the policy in config, with `--score-scope diff`, or with `MUTAGATE_SCORE_SCOPE=diff`. Install location still uses `install --scope project|user`. Agents improve tests for in-scope Survivors and leave the score policy to the person.
+
 ## Commands
 
 The agent runs these through the skill; you can run them too. `<skill>` is the skill dir from the Quick start. Every command takes `--repo <dir>` and `--help`.
@@ -303,7 +320,7 @@ Exit codes of `run --sync` and `check`:
 
 | Exit | Meaning |
 |---|---|
-| 0 | Pass, including a target with nothing to mutate. `run`, also without `--sync`: the config turns off the language of the test |
+| 0 | Pass or no obligation: a target with nothing to mutate, or a complete known empty diff scope after any mutant-drop block. `run`, also without `--sync`: the config turns off the language of the test |
 | 1 | Below the threshold, still pending, unscored, or no targets in the session. `run`, also without `--sync`: the test has no single target (no candidate, or more than one) |
 | 2 | Wrong usage |
 | 3 | A run ended in an error, or the infrastructure failed |

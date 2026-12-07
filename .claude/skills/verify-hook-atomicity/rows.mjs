@@ -11,9 +11,9 @@ const src = 'package acme; public class Foo { public int price(int n) { return n
 const suite = strong => 'package acme; public class FooTest {' + (strong ? 'void check() { assert true; }' : '') + '}';
 export const javaSurvivor = {file:'Foo.java',class:'acme.Foo',line:1,method:'price',mutator:'CONDITIONALS_BOUNDARY',description:'changed boundary',status:'SURVIVED'};
 const calls = ['sync', 'twin', 'Stop', 'Stop', 'Stop'];
-export const scenarios = ['claude-new-weak','claude-test-edit-weak','claude-target-edit-weak','claude-new-strong','copilot-new-weak','copilot-redelivery','copilot-inline-weak','claude-mutants-dropped','copilot-mutants-dropped'];
+export const scenarios = ['claude-new-weak','claude-test-edit-weak','claude-target-edit-weak','claude-new-strong','copilot-new-weak','copilot-redelivery','copilot-inline-weak','claude-mutants-dropped','copilot-mutants-dropped','claude-diff-empty','copilot-diff-empty','claude-diff-mutants-dropped','copilot-diff-mutants-dropped'];
 export const orders = name => name.startsWith('copilot') ? [calls] : [calls, ['twin','sync',...calls.slice(2)]];
-export async function withWriteRepo(m, tmp, {native, inline, strong, git = native, commit = inline, realWait}, exercise) {
+export async function withWriteRepo(m, tmp, {native, inline, strong, git = native, commit = inline, realWait, diff = false}, exercise) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(tmp,'row-'))), repo = path.join(dir,'repo');
   const harness = native ? 'copilot' : 'claude', env = {...scrubEnv(), CLAUDE_PLUGIN_DATA:path.join(dir,'cache')};
   const recorded = f => recordedPayload(path.join(import.meta.dirname,'../../../test/payloads/copilot/cli-native',f),repo);
@@ -35,6 +35,7 @@ export async function withWriteRepo(m, tmp, {native, inline, strong, git = nativ
         return {raw:[{file, class:file, line:1, method:'one', mutator:'cargo-mutants:FnValue', description:'replace one with 0', status:'SURVIVED'}]};
       };
     }
+    if (diff) put('.mutagate/config.json','{"scoreScope":"diff"}');
     if (commit) {
       cp.execFileSync('git',['add','.'],{cwd:repo});
       cp.execFileSync('git',['-c','user.name=row','-c','user.email=row@example.org','-c','commit.gpgsign=false','commit','-qm','base'],{cwd:repo});
@@ -83,9 +84,10 @@ export async function withWriteRepo(m, tmp, {native, inline, strong, git = nativ
 
 export async function drive(m, tmp, name, order, fault) {
   const native = name.startsWith('copilot'), inline = name === 'copilot-inline-weak';
-  const dropped = name.endsWith('mutants-dropped'), strong = name.endsWith('strong'), prior = dropped || name.includes('edit') || name.endsWith('redelivery');
-  return withWriteRepo(m,tmp,{native,inline,strong:strong || prior && !native && !dropped,realWait:fault?.kind === 'contention'},async f => {
+  const diff = name.includes('-diff-'), empty = name.endsWith('diff-empty'), dropped = name.endsWith('mutants-dropped'), strong = name.endsWith('strong'), prior = dropped || name.includes('edit') || name.endsWith('redelivery');
+  return withWriteRepo(m,tmp,{native,inline,diff,...diff ? {git:true,commit:true} : {},strong:strong || prior && !native && !dropped,realWait:fault?.kind === 'contention'},async f => {
     const {c,handler,harness,put,post,invoke,payload,target} = f, file = name.includes('target-edit') || dropped ? source : f.file;
+    if (diff) { await f.hook('SessionStart'); if (dropped) put(source,src+' // NEW'); else put(test,suite(false)+' // edited'); }
     if (inline) f.addInline();
     if (prior) {
       await invoke(handler,JSON.stringify(post(test,'seed')),null,[]);
@@ -120,7 +122,7 @@ export async function drive(m, tmp, name, order, fault) {
       const {answer} = result, blocked = answer.decision === 'block', reason = answer.reason || answer.systemMessage || answer.message || '';
       previousBlocked = blocked; shown += Number(blocked);
       scope = (name === 'copilot-new-weak' || inline) && fault?.i === 0 && fault.kind === 'kill' && fault.n === 0;
-      if (!cut && !scope && !strong && !dropped && !(reason.includes(target) && /score 0\.00/.test(reason))) failures.push('weak Stop lacked below Result: '+JSON.stringify(answer));
+      if (!cut && !scope && !strong && !empty && !dropped && !(reason.includes(target) && /score 0\.00/.test(reason))) failures.push('weak Stop lacked below Result: '+JSON.stringify(answer));
       if (strong && blocked && /score/.test(reason)) failures.push('strong test blocked: '+reason);
       const t = Object.values(m.state(c).targets).find(t => t.file === (inline ? file : source));
       if (dropped && !cut && !(blocked && /went from 1 to 0/.test(reason)) && t?.mutantsDropped !== 0) failures.push('mutant drop lost its block');
@@ -131,6 +133,7 @@ export async function drive(m, tmp, name, order, fault) {
       }
     }
     if (!fault && native) assert.ok(trace[1].commits.length,'native hook missed handler');
+    if (empty) { const v = m.situation(c,m.hash('acme.Foo')); if (v?.code !== 0 || !v?.result?.scope_empty) failures.push('known empty diff scope did not allow'); }
     if (strong && m.situation(c,m.hash('acme.Foo'))?.result?.status !== 'pass') failures.push('strong test lost its pass');
     if (scope && (shown || Object.keys(m.state(c).targets).length)) throw Error('native pre-registration scope changed');
     return {trace:trace.slice(0,-1),failures,knownGap,scope,missing: !Object.keys(m.state(c).targets).length};

@@ -9,8 +9,9 @@ import { report } from '../verify-stop-gate/anchors.mjs';
 import { missing, prepare, command } from '../verify-run-history/tools.mjs';
 import { rows } from './rows.mjs';
 import { mutants, mutate } from './mutants.mjs';
+import { scopeRows, scopeMutants, mutateScope, compareScope } from './scope-inputs.mjs';
 
-const require = createRequire(import.meta.url), SYNC = 'eca617f', FLOOR = 10;
+const require = createRequire(import.meta.url), SYNC = '5076f12', FLOOR = 13;
 const manifests = new Set(['go.mod','Cargo.toml','package.json','pom.xml','pyproject.toml','build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts']);
 function outside(repo, inputs, dir = '') {
   const files = [];
@@ -62,12 +63,12 @@ function compare(row, inputFiles) {
   }
   return { state:'OPEN', causes, detail:detail + ' => ' + restricted.result.status + ': ' + (causes.join(', ') || 'no single-file witness') };
 }
-function main() {
+async function main() {
   const args = process.argv.slice(2);
   if (args.length > 1 || args.some(a => !['--mutants','--anchors','--full'].includes(a))) throw Error('use [--full | --mutants | --anchors]');
   if (args.includes('--anchors')) {
     const errors = report(root,[path.relative(root,path.join(import.meta.dirname,'SKILL.md'))],FLOOR);
-    console.log(command('git',['diff','-U0',SYNC,'--','scripts/inputs.cjs','scripts/runners.cjs','scripts/languages.cjs','scripts/kotlin-source.cjs'],root).trim() || 'covered files unchanged since ' + SYNC);
+    console.log(command('git',['diff','-U0',SYNC,'--','scripts/inputs.cjs','scripts/runners.cjs','scripts/languages.cjs','scripts/kotlin-source.cjs','scripts/mutagate.mjs','scripts/scope.cjs','scripts/base.cjs'],root).trim() || 'covered files unchanged since ' + SYNC);
     return Number(!!errors);
   }
   const start = Date.now(), filter = new RegExp(process.env.ROWS || '.'), killing = args.includes('--mutants');
@@ -93,9 +94,27 @@ function main() {
       }
     } finally { if (tmp) fs.rmSync(tmp,{recursive:true,force:true}); }
   }
+  for (const mutant of killing ? scopeMutants : [null]) {
+    const selected = scopeRows.filter(r => filter.test(r.id) && (!mutant || mutant.rows.includes(r.id)));
+    if (!selected.length) continue;
+    const skill = mutant ? fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-scope-mutant-')) : root;
+    try {
+      if (mutant) mutateScope(root,skill,mutant);
+      for (const row of selected) {
+        count++; const label = [mutant?.id,row.id].filter(Boolean).join(' / ');
+        try {
+          const why = missing(row,root);
+          if (why) { skips++; console.log('SKIPPED ' + label + ': ' + why); continue; }
+          const r = await compareScope(row,skill), caught = mutant && r.state === 'OPEN';
+          console.log(r.state + (caught ? ' (mutant caught) ' : ' ') + label + ': ' + r.detail);
+          if (mutant ? !caught : r.state !== 'CLOSED') failed++;
+        } catch (e) { failed++; console.error('ERROR ' + label + ': ' + e.message); }
+      }
+    } finally { if (mutant) fs.rmSync(skill,{recursive:true,force:true}); }
+  }
   if (!count) throw Error('ROWS selected no rows');
   const passed = count - skips - failed - noFile;
   console.log(`${count} rows, ${passed} ${killing ? 'mutant witnesses' : 'closed, ' + noFile + ' with no file to blank'}, ${skips} skipped, ${failed} failed (${((Date.now()-start)/1000).toFixed(1)} s)`);
   return Number(failed > 0);
 }
-try { process.exitCode = main(); } catch (e) { console.error(e.message); process.exitCode = 1; }
+try { process.exitCode = await main(); } catch (e) { console.error(e.message); process.exitCode = 1; }

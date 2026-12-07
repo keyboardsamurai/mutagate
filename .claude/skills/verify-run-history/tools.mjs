@@ -40,7 +40,7 @@ export function missing(row, skill) {
     return absent && 'fixture has no installed ' + absent;
   }
   try {
-    if (row.fixture.startsWith('java-')) {
+    if (row.fixture.startsWith('java-') || row.fixture === 'kotlin-gradle') {
       const version = command(runners().javaExe(src), ['-version'], src).match(/version "(?:1\.)?(\d+)/)?.[1];
       if (!(Number(version) >= 11)) return 'requires Java 11+';
       if (row.fixture.startsWith('java-maven')) {
@@ -56,7 +56,7 @@ export function missing(row, skill) {
       for (const jar of JSON.parse(read(path.join(skill,'references/jars.json'))).filter(j => !j.optional)) {
         if (!fs.existsSync(path.join(host,'jars',path.basename(jar.path)))) return 'missing cached jar ' + jar.artifact;
       }
-    } else if (row.fixture === 'rust-workspace') {
+    } else if (row.fixture.startsWith('rust-')) {
       command('cargo', ['--version'], src);
       const dir = 'cargo-mutants@' + runners().TOOLS['cargo-mutants'];
       if (!fs.existsSync(path.join(host,'tools',dir,'bin','cargo-mutants' + suffix))) return 'missing cached ' + dir;
@@ -75,7 +75,7 @@ export function prepare(s, src, row) {
   if (row.fixture.startsWith('ts-')) fs.cpSync(path.join(src,'node_modules'),path.join(s.repo,'node_modules'),{ recursive: true, verbatimSymlinks: true });
   if (row.fixture === 'python-uv') s.env.UV_PROJECT_ENVIRONMENT = path.join(src,'.venv');
   if (row.fixture.startsWith('java-maven')) write(s.repo, '.mvn/maven.config', '-o\n');
-  if (row.fixture.startsWith('java-gradle')) {
+  if (row.fixture.startsWith('java-gradle') || row.fixture === 'kotlin-gradle') {
     s.env.RUN_HISTORY_GRADLE = gradleBin(src);
     write(s.repo, win ? 'gradlew.bat' : 'gradlew', win ? '@call "%RUN_HISTORY_GRADLE%" --offline %*\r\n' : '#!/bin/sh\nexec "$RUN_HISTORY_GRADLE" --offline "$@"\n');
   }
@@ -84,4 +84,12 @@ export function prepare(s, src, row) {
     fs.mkdirSync(s.env.RestoreSources);
     s.env.NuGetAudit = 'false';
   }
+}
+
+// Diff rows share the real integration fixtures but keep verification runs offline.
+export function prepareDiff(s,row) {
+  Object.assign(s.env,{MUTAGATE_OFFLINE:'1',GOPROXY:'off',GOTOOLCHAIN:'local',CARGO_NET_OFFLINE:'true',UV_OFFLINE:'1',npm_config_offline:'true',DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE:'true'});
+  // fixture() already copied node_modules into this private repository.
+  if(!row.fixture.startsWith('ts-'))prepare(s,path.join(fixtures,row.fixture),row);
+  return s;
 }
