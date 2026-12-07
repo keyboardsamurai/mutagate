@@ -196,6 +196,18 @@ uv add --dev mutmut pytest && uv sync                              # Python with
 npm i -D @stryker-mutator/core@9 @stryker-mutator/jest-runner@9    # TS/JS with Jest (Vitest: @stryker-mutator/vitest-runner@9)
 ```
 
+### Existing repositories
+
+In the [12-repository sample](https://github.com/keyboardsamurai/mutagate/blob/main/docs/validation.md#existing-repository-sample), default name matching produced scores for Java with Maven, Go, and Python tests named after their modules. Java with Gradle is covered by the fixtures. Behavior-named tests often need an explicit Target: **34 of 40 Python files** in the sample had no Target. The message is, for example:
+
+```text
+mutagate: target unresolved for tests/test_types/test_convert_type.py. Candidates: none. Select with mutagate run tests/test_types/test_convert_type.py --target <target>.
+```
+
+For that Click test, use `mutagate run tests/test_types/test_convert_type.py --target src/click/types.py`. The choice lasts for the Session; there is no persistent target map. Each choice scores one file, so a behavior test that covers several modules needs deliberate Target choices.
+
+On the sampled Kotlin, TypeScript and C# library repositories, the mutation tool did not reach mutation execution: unresolved tests or Runner/build failures prevented a score. See the [failure families and sample limits](https://github.com/keyboardsamurai/mutagate/blob/main/docs/validation.md#existing-repository-sample).
+
 ### Harnesses
 
 | Harness | Connected through | When the score is too low | If the agent tries to edit a waiver or mutagate config file |
@@ -206,7 +218,7 @@ npm i -D @stryker-mutator/core@9 @stryker-mutator/jest-runner@9    # TS/JS with 
 | [Pi](https://pi.dev) | extension `.pi/extensions/mutagate.ts` | sends survivors, session continues | denied |
 | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | hooks in `.github/hooks/mutagate.json` (trusted folder) | blocks the finish | denied |
 
-Live eval results (`npm run eval`), both the `natural` and the `forced` scenario:
+Live eval results (`npm run eval`), both the `natural` and the `forced` scenario. These records come from the eval tasks, with whole-Target scores; they do not measure existing-repository coverage:
 
 | Harness | Java | Kotlin | Python | TypeScript | Go | C# |
 |---|---|---|---|---|---|---|
