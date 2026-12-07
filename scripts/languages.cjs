@@ -34,6 +34,7 @@
 //   guess          optional (stem, name) => true when the name may be the Target although it only starts with the stem
 //   local          'directory', 'package' or 'module' (the same module root, from the `module` files of the profile in
 //                  the Repo file list): which candidates count as local to the test
+//   nameModule     true when name matches must be in the test's module; other modules stay candidates and explicit choices
 //   unresolved     (main, source, siblings) => the candidates listed when no Target resolves; siblings are the candidates
 //                  in the directory of the test, or in its module for local 'module'
 //   packageScoped  true when a lone source file of the siblings is the Target; with local 'directory', a name match in another
@@ -132,6 +133,7 @@ const jvm = {
   prefix: (stem, name) => stem.startsWith(name),
   guess: (stem, name) => name.startsWith(stem), // ponytail: prefix guess; exact match still wins
   local: 'package',
+  nameModule: true,
   unresolved: (main, source) => main.filter(x => x.target.split('.').slice(0, -1).join('.') === pkg(source)),
   testName: (test, source) => [pkg(source), baseName(test)].filter(Boolean).join('.')
 };
@@ -295,8 +297,9 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   // A file with only inline test code (src/foo_test.rs) is no Target and no candidate.
   const own = ownTarget(test, () => src, testGlobs), stem = r.stem(test, files, read);
   // The module of a candidate: the nearest directory above it with a `module` file of the profile in the file list.
-  const roots = r.local === 'module' && new Set(files.filter(f => p.module.includes(posix.basename(f))).map(f => posix.dirname(f))),
-    inModule = x => { let d = x.file; do d = posix.dirname(d); while (d !== '.' && !roots.has(d)); return (d === '.' ? '' : d) === module; };
+  const roots = (r.local === 'module' || r.nameModule) && new Set(files.filter(f => p.module.includes(posix.basename(f))).map(f => posix.dirname(f))),
+    moduleOf = file => { let d = file; do d = posix.dirname(d); while (d !== '.' && !roots.has(d)); return d === '.' ? '' : d; },
+    testModule = r.nameModule ? moduleOf(test) : module, inModule = x => moduleOf(x.file) === testModule;
   const name = x => r.name(x.target);
   const readable = x => r.local !== 'module' || inModule(x) || x.file === chosen || x.target === chosen;
   // The Targets (package q, plain name n) that a step below can use (JVM targets): in the package of the test, by a name rule, or
@@ -314,12 +317,16 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
     local = { package: near, module: inModule }[r.local] ?? alongside;
   // The name matches. packageScoped with local 'directory' (Go): only in the directory of the test, as the Runner runs only the
   // tests of the package of the Target; with none, the lone source file of the package or the candidates follow.
-  const scoped = r.packageScoped && r.local === 'directory', byName = scoped ? main.filter(alongside) : main;
-  let primary = own ? r.targets(test, read).map(target => ({ file: test, target })) : byName.filter(x => name(x) === stem && ok(x));
-  if (!primary.length && r.guess && stem) primary = byName.filter(x => r.guess(stem, name(x)) && ok(x));
-  // FooSmokeTest -> Foo: longest local prefix.
-  const pre = !primary.length && byName.filter(x => r.prefix(stem, name(x)) && ok(x));
-  if (pre.length) { const set = [local, near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => name(x).length)); primary = set.filter(x => name(x).length === max); }
+  const scoped = r.packageScoped && r.local === 'directory', byName = scoped ? main.filter(alongside) : r.nameModule ? main.filter(inModule) : main;
+  const matching = list => {
+    let found = list.filter(x => name(x) === stem && ok(x));
+    if (!found.length && r.guess && stem) found = list.filter(x => r.guess(stem, name(x)) && ok(x));
+    // FooSmokeTest -> Foo: longest local prefix.
+    const pre = !found.length && list.filter(x => r.prefix(stem, name(x)) && ok(x));
+    if (pre.length) { const set = [local, near].map(f => pre.filter(f)).find(s => s.length) || pre, max = Math.max(...set.map(x => name(x).length)); found = set.filter(x => name(x).length === max); }
+    return found;
+  };
+  let primary = own ? r.targets(test, read).map(target => ({ file: test, target })) : matching(byName);
   // A name match only in another module (crate) is dropped for local 'module': cargo-mutants tests the package of the test.
   const narrowed = primary.filter(local), foreign = r.local === 'module' && primary.length > 0 && !narrowed.length;
   if (narrowed.length || foreign) primary = narrowed;
@@ -330,7 +337,9 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   if (chosen && !primary.length) return { unmatched: true };
   // scoped: a chosen Target out of the directory of the test is no match, as its Runner does not run the test.
   if (chosen && scoped && !primary.every(alongside)) return { unmatched: true, inPackage: true };
-  if (primary.length !== 1) { const candidates = (primary.length ? primary : take(r.unresolved(main, src, take(siblings, 10)), 10)).map(x => x.target);
+  // A JVM name match in another module is only a hint: the test module may not have that class on its classpath.
+  const hints = r.nameModule && !primary.length ? matching(main) : [];
+  if (primary.length !== 1) { const candidates = (primary.length ? primary : take(hints.length ? hints : r.unresolved(main, src, take(siblings, 10)), 10)).map(x => x.target);
     return scoped && !candidates.length ? { candidates, inPackage: true } : { candidates }; }
   const secondary = main.filter(x => x.file !== primary[0].file && imports.some(i => i === x.target || r.imports?.(i, x.file, test)) && ok(x)), testName = r.testName(test, src);
   return {
