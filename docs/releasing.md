@@ -206,6 +206,8 @@ No Show HN for 0.9.0; it waits for 1.0.
 
 ## 1.0 gate
 
+The nightly `performance` artifact keeps ordered hook samples, paired startup controls and a separate internal timing pass. See [performance measurements](performance.md) for the fields and limits of this diagnostic. The job still decides each hook budget by its plain p95. A failed night stays red.
+
 The criteria are in [docs/prd.md §12](prd.md#12-acceptance-criteria-release-gate-for-v10), and only there. The open work is the GitHub milestone `1.0`; the release steps are in [#60](https://github.com/keyboardsamurai/mutagate/issues/60). 1.0 goes out in two steps:
 
 1. `1.0.0-rc.1` when the release candidate criteria hold. It is a prerelease, announced on the soft-launch channels above.

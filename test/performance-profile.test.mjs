@@ -1,0 +1,38 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {scrubEnv,rmTree} from './scratch.mjs';
+
+test('performance profile keeps hook output and records Registration, state writes and loading',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mutagate-profile-'));t.after(()=>rmTree(dir));
+ const repo=path.join(dir,'repo'),traces=path.join(dir,'traces'),root=path.resolve(import.meta.dirname,'..');
+ for(const [f,text] of [['pom.xml','<project/>'],['src/main/java/acme/C.java','package acme; public class C {}'],['src/test/java/acme/CTest.java','package acme; public class CTest {}']]){
+  fs.mkdirSync(path.dirname(path.join(repo,f)),{recursive:true});fs.writeFileSync(path.join(repo,f),text);
+ }
+ fs.mkdirSync(traces);
+ const engine=path.join(root,'scripts/mutagate-hook.cjs'),preload=path.join(root,'test/performance-profile.cjs');
+ const payload={cwd:repo,session_id:'profile',harness:'claude',tool_name:'Edit',tool_input:{file_path:'src/test/java/acme/CTest.java'},tool_use_id:'edit'};
+ const calls=[];
+ for(const profiled of [false,true]){
+  const cache=path.join(dir,profiled?'observed':'plain');
+  const r=spawnSync(process.execPath,[...profiled?['--require',preload]:[],engine,'hook','PostToolUse'],{
+   cwd:root,input:JSON.stringify(payload),encoding:'utf8',env:{...scrubEnv(),CLAUDE_PLUGIN_DATA:cache,MUTAGATE_PERF_TRACE:traces,MUTAGATE_PERF_SAMPLE:'test:0'}
+  });
+  assert.equal(r.status,0,r.stderr);calls.push({stdout:r.stdout,stderr:r.stderr});
+  const repos=path.join(cache,'repos'),data=path.join(repos,fs.readdirSync(repos)[0]);
+  const states=path.join(data,'state'),state=JSON.parse(fs.readFileSync(path.join(states,fs.readdirSync(states).find(f=>f.endsWith('.json'))),'utf8'));
+  assert.ok(Object.values(state.targets).some(v=>v.target==='acme.C'));
+  if(profiled){
+   const record=JSON.parse(fs.readFileSync(path.join(traces,r.pid+'.json'),'utf8'));
+   for(const name of ['engine_load','context','register','lock','state_write','handleHook']){
+    assert.ok(record.counts[name]>0,name);assert.ok(record.values[name]>=0,name);
+   }
+   assert.equal(record.kind,'hook');assert.equal(record.sample,'test:0');
+   assert.ok(record.events.some(e=>e.name==='state_write'&&e.start_ms>0));
+  }
+ }
+ assert.deepEqual(calls[1],calls[0]);
+});
