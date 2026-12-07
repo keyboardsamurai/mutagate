@@ -206,6 +206,20 @@ No Show HN for 0.9.0; it waits for 1.0.
 
 ## 1.0 gate
 
+The nightly `performance` artifact keeps ordered hook samples and a separate disk profile. CI puts only the gated hook cache root on `/dev/shm`; the scratch repositories and Git stay on disk. Fixture Outbox and payload preparation precede the timer. The disk profile gives state-write count, p50, p99, max and count above 80 ms, with the CPU model and filesystems. Replacing the state file can stall on some disks: up to 396 ms on one CI runner class, with 33 of 12,800 writes over 80 ms and none on the other classes. A user whose cache is on such a disk pays this cost. The artifact reports it; the job does not gate it. [#135](https://github.com/keyboardsamurai/mutagate/issues/135) tracks its reduction.
+
+The job requires the exact count of successful state and Result replaces per synchronous hook in the repository's literal table. This counts successful renames onto session state (including the Outbox) and Results. It does not count direct writes without a rename, renames outside `state/` and `results/`, lock-file operations, failed rename attempts or detached handlers. An extra or missing replace fails, including a write hook that fails open with zero replaces. The job writes the gated figures before the disk pass; if that pass fails, the artifact keeps those figures and the failure reason, and the job fails. Paired startup controls remain available with `MUTAGATE_PERF_CONTROLS=1`, off by default. See [performance measurements](performance.md).
+
+For criterion 12.7, use the seven most recent scheduled runs of `nightly.yml` on `main` before the tag commit's date, including failed jobs. They must cover seven consecutive nights; the latest must be on the tag commit's UTC day or the preceding day. Do not retry nightly runs: each run attempt must be 1. Do not select only green nights, substitute dispatches or replace a missing night with an older run.
+
+For each fixed hook budget, the median of exactly seven nightly p95 values must fit. Each nightly job still checks plain p95 and stays red on a bad night. All seven replace guards must pass. JVM Runner cold, warm and report times are single measurements, not p95 samples; take their seven-night medians with the existing limits. The script reads budgets from repository code shared with the nightly job, validates every required path and finite figure, and names the night and path on invalid evidence. It reads neither `legacy` nor the on-disk pass; the count guard is a separate top-level field. Keep the old drain figure in `legacy` for at least seven scheduled nights after the timer correction lands.
+
+Run this from the commit to be tagged (`HEAD`, or replace it with that commit). The script uses its Git commit date, fetches the selected runs and artifacts through `gh`, prints each night and median, and exits nonzero on missing, incomplete, retried or invalid evidence, a failed count guard, or a failed median. It prints the temporary evidence directory for inspection:
+
+```sh
+node test/release-performance.mjs HEAD
+```
+
 The criteria are in [docs/prd.md §12](prd.md#12-acceptance-criteria-release-gate-for-v10), and only there. The open work is the GitHub milestone `1.0`; the release steps are in [#60](https://github.com/keyboardsamurai/mutagate/issues/60). 1.0 goes out in two steps:
 
 1. `1.0.0-rc.1` when the release candidate criteria hold. It is a prerelease, announced on the soft-launch channels above.
