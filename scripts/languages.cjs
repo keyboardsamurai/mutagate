@@ -35,6 +35,7 @@
 //   local          'directory', 'package' or 'module' (the same module root, from the `module` files of the profile in
 //                  the Repo file list): which candidates count as local to the test
 //   nameModule     true when name matches must be in the test's module; other modules stay candidates and explicit choices
+//   nameVeto       optional (source, main, test) => predicate: a name match contradicted by the test's imports
 //   unresolved     (main, source, siblings) => the candidates listed when no Target resolves; siblings are the candidates
 //                  in the directory of the test, or in its module for local 'module'
 //   packageScoped  true when a lone source file of the siblings is the Target; with local 'directory', a name match in another
@@ -128,12 +129,34 @@ const jvm = {
     }
     return [...new Set(names.length ? names : [b])].map(target);
   },
-  main: (file, mainRoots) => /(^|\/)src\/main\//.test(file) || mainRoots.some(r => file.startsWith(r + '/')),
+  main: (file, mainRoots) => {
+    if (/(^|\/)src\/main\//.test(file)) return true;
+    const set = file.match(/(?:^|\/)src\/([^/]+)\/(?:java|kotlin)\//)?.[1];
+    return set && !/test/i.test(set) ||
+      /(^|\/)(?:common|jvm|jvmAndPosix)\/src\/(?![^/]+\/(?:java|kotlin)\/)/.test(file) || mainRoots.some(r => file.startsWith(r + '/'));
+  },
   name: (target) => target.split('.').at(-1),
   prefix: (stem, name) => stem.startsWith(name),
   guess: (stem, name) => name.startsWith(stem), // ponytail: prefix guess; exact match still wins
   local: 'package',
   nameModule: true,
+  nameVeto: (source, main, test) => {
+    if (!/\bimport\b/.test(source)) return () => false;
+    const names = new Map(), stars = new Set(), own = pkg(source);
+    // Strip comments and literals. A star import contradicts a name only when a production declaration proves it exists.
+    const code = require('./kotlin-source.cjs').kotlinCode(source, test.endsWith('.java'));
+    for (const m of code.matchAll(/(?:^|;)[\t ]*import\s+(static\s+)?([\w$]+(?:\s*\.\s*[\w$]+)*)(\s*\.\s*\*)?(?:\s+as\s+([\w$]+))?[\t ]*(?=;|$)/gm)) {
+      const target = m[2].replace(/\s/g, ''), name = m[4] || target.split('.').at(-1);
+      if (m[3]) { if (!m[1]) stars.add(target); }
+      else { if (!names.has(name)) names.set(name, new Set()); names.get(name).add(target); }
+    }
+    const others = main.filter(x => stars.has(x.target.split('.').slice(0, -1).join('.')));
+    return x => {
+      const parts = x.target.split('.'), name = parts.pop(), explicit = names.get(name);
+      if (explicit) return !explicit.has(x.target);
+      return parts.join('.') !== own && others.some(y => y.target !== x.target && y.target.split('.').at(-1) === name);
+    };
+  },
   unresolved: (main, source) => main.filter(x => x.target.split('.').slice(0, -1).join('.') === pkg(source)),
   testName: (test, source) => [pkg(source), baseName(test)].filter(Boolean).join('.')
 };
@@ -297,23 +320,28 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
   // A file with only inline test code (src/foo_test.rs) is no Target and no candidate.
   const own = ownTarget(test, () => src, testGlobs), stem = r.stem(test, files, read);
   // The module of a candidate: the nearest directory above it with a `module` file of the profile in the file list.
-  const roots = (r.local === 'module' || r.nameModule) && new Set(files.filter(f => p.module.includes(posix.basename(f))).map(f => posix.dirname(f))),
-    moduleOf = file => { let d = file; do d = posix.dirname(d); while (d !== '.' && !roots.has(d)); return d === '.' ? '' : d; },
-    testModule = r.nameModule ? moduleOf(test) : module, inModule = x => moduleOf(x.file) === testModule;
+  const roots = (r.local === 'module' || r.nameModule) && new Set(),
+    moduleOf = file => { let d = file; do d = posix.dirname(d); while (d !== '.' && !roots.has(d)); return d === '.' ? '' : d; };
   const name = x => r.name(x.target);
   const readable = x => r.local !== 'module' || inModule(x) || x.file === chosen || x.target === chosen;
   // The Targets (package q, plain name n) that a step below can use (JVM targets): in the package of the test, by a name rule, or
   // as the chosen Target or an import (picked).
   const imports = r.secondary ? importsOf(src) : [], own0 = pkg(src), picked = new Set([...imports, chosen].filter(Boolean)), ends = new Set([...picked].map(r.name));
   const want = (q, n) => q === own0 || n === stem || ends.has(n) && picked.has(q ? q + '.' + n : n) || r.prefix(stem, n) || !!(r.guess && stem && r.guess(stem, n));
-  const main = files.filter(f => PROFILES[language(f)]?.runner === p.runner && !isTest(f, testGlobs) && !matches(f, 'generated') && !exclude(f) && r.main(f, mainRoots))
-    .flatMap(file => r.targets(file, read, file !== chosen && want).map(target => ({ file, target })));
+  const main = [];
+  // Collect module boundaries and production declarations in one pass over the Repo file list.
+  for (const file of files) {
+    if (roots && p.module.includes(file.slice(file.lastIndexOf('/') + 1))) roots.add(posix.dirname(file));
+    if (PROFILES[language(file)]?.runner === p.runner && !isTest(file, testGlobs) && !matches(file, 'generated') && !exclude(file) && r.main(file, mainRoots))
+      for (const target of r.targets(file, read, file !== chosen && want)) main.push({ file, target });
+  }
+  const testModule = r.nameModule ? moduleOf(test) : module, inModule = x => moduleOf(x.file) === testModule;
   // The test-code check (inline only) reads a file: once, only when a step needs it, and for local 'module' only in the module of the test or chosen.
   const code = new Map(), ok = x => x.file === test ? own : !readable(x) ||
     (code.has(x.file) ? code.get(x.file) : code.set(x.file, !inline(x.file, read)?.only).get(x.file));
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length === n) break; if (ok(x)) out.push(x); } return out; };
   const alongside = x => posix.dirname(x.file) === dir,
-    near = x => pkg(read(x.file)) === pkg(src) && (!module || x.file.startsWith(module + '/')),
+    near = x => (r.local === 'package' ? x.target.split('.').slice(0, -1).join('.') : pkg(read(x.file))) === own0 && (!module || x.file.startsWith(module + '/')),
     local = { package: near, module: inModule }[r.local] ?? alongside;
   // The name matches. packageScoped with local 'directory' (Go): only in the directory of the test, as the Runner runs only the
   // tests of the package of the Target; with none, the lone source file of the package or the candidates follow.
@@ -327,6 +355,7 @@ function resolve({ test, files, read, config = {}, chosen, module = '', exclude 
     return found;
   };
   let primary = own ? r.targets(test, read).map(target => ({ file: test, target })) : matching(byName);
+  if (primary.length && r.nameVeto && !chosen) { const veto = r.nameVeto(src, main, test); primary = primary.filter(x => !veto(x)); }
   // A name match only in another module (crate) is dropped for local 'module': cargo-mutants tests the package of the test.
   const narrowed = primary.filter(local), foreign = r.local === 'module' && primary.length > 0 && !narrowed.length;
   if (narrowed.length || foreign) primary = narrowed;
