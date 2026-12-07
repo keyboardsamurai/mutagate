@@ -121,14 +121,23 @@ test('the base dirty-file cap does not limit score scope against its commit', t 
 });
 
 for (const file of ['src/a b ü.js', 'src/[ab]*?.js', 'src/:(glob)*.js', 'src/a\tline\n.js', '-a,b.js']) test(`literal path below the Git top: ${JSON.stringify(file)}`, t => {
-  const f = fixture(t, { subdir: 'nested project/é', file }); f.put(source, 'src/neighbor.js'); f.commit(); const b = f.record();
+  // Windows cannot create *, ?, :, tab or newline names. Still exercise a literal glob path there, and assert the unavailable path's fallback.
+  const forbidden = process.platform === 'win32' && /[<>:"|?*\x00-\x1f]/.test(file);
+  const f = fixture(t, { subdir: 'nested project/é', file: forbidden ? 'src/[ab] (literal).js' : file }); f.put(source, 'src/neighbor.js'); f.commit(); const b = f.record();
   f.put(source.replace('two', 'TWO')); f.put(source.replace('five', 'FIVE'), 'src/neighbor.js'); ranges(f, b, [[2, 2]]);
+  if (forbidden) { assert.throws(() => f.put(source, file), { code: 'ENOENT' }); unavailable(f.descriptor(b, file), /Target file is unavailable/); }
 });
 
 test('CRLF line numbers and a final line without a newline', t => {
   const f = fixture(t, { content: source.replaceAll('\n', '\r\n') }); f.commit(); const b = f.record();
   f.put(source.replace('two', 'TWO').replaceAll('\n', '\r\n')); ranges(f, b, [[2, 2]]);
   f.put(source.replaceAll('\n', '\r\n').trimEnd()); ranges(f, b, [[8, 8]]);
+});
+
+for (const autocrlf of ['true', 'input']) test(`private index retains Git line-ending conversion with core.autocrlf=${autocrlf}`, t => {
+  const f = fixture(t); f.git('config', 'core.autocrlf', autocrlf); f.commit(); const b = f.record();
+  f.put(source.replaceAll('\n', '\r\n')); ranges(f, b, []);
+  f.put(source.replace('two', 'TWO').replaceAll('\n', '\r\n')); ranges(f, b, [[2, 2]]);
 });
 
 test('Git color, diff driver, rename, algorithm and hunk config cannot change line selection', t => {
