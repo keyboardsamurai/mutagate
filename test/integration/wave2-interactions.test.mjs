@@ -1,0 +1,24 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {cases,fixture,git,start,run} from '../diff-integration.mjs';
+import {hash} from '../../scripts/mutagate.mjs';
+
+const selected=(process.env.MUTAGATE_FIXTURES||'java-maven').split(',');
+if(selected.includes('java-maven'))test('Maven diff scope keeps the test module and excludes the PIT launch classpath (#116, #122, #30)',{timeout:180000},t=>{
+  const row=cases.find(r=>r.fixture==='java-maven'),s=fixture(row);t.after(()=>s.rm());
+  const foreign=path.join(s.repo,'other-module');fs.mkdirSync(path.join(foreign,path.dirname(row.file)),{recursive:true});
+  fs.writeFileSync(path.join(foreign,'pom.xml'),'<project/>');
+  fs.writeFileSync(path.join(foreign,row.file),s.source);
+  git(s,'add','.');git(s,'commit','-qm','same class name in another module');
+  start(s,'module-diff');fs.writeFileSync(path.join(s.repo,row.file),s.changed);
+  const {r,code}=run(s,'module-diff');assert.equal(code,1);assert.equal(r.target,'acme.UserService');
+  assert.equal(r.scope,'diff');assert.equal(r.scope_fallback,null);assert.ok(r.survived>0);assert.ok(r.outside_scope_survivors.length>0);
+  const data=path.join(s.env.CLAUDE_PLUGIN_DATA,'repos',hash(s.repo));
+  const state=JSON.parse(fs.readFileSync(path.join(data,'state',hash('module-diff')+'.json')));
+  assert.deepEqual(Object.values(state.targets).map(t=>t.file),[row.file]);
+  const calls=fs.readFileSync(path.join(data,'logs',hash(r.target)+'.log'),'utf8').trim().split('\n').map(JSON.parse);
+  const pit=calls.filter(c=>c.args.includes('--targetTests'));assert.ok(pit.length);
+  for(const call of pit)assert.equal(call.args[call.args.indexOf('--includeLaunchClasspath')+1],'false');
+});

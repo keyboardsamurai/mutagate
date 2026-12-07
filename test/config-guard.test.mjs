@@ -81,6 +81,19 @@ test('config guard resolves file and directory aliases, including user config ou
   await check(f,[f.user,path.join(root,'config.json')]);f.put(f.user,'{}');await check(f,[f.user,path.join(root,'config.json')]);
 });
 
+test('config guard protects scoreScope in the project and user policy files (#124, #30)',async t=>{
+  const f=fixture(t);hookEnv(t,f);const before='{"scoreScope":"diff"}',content='{"scoreScope":"target"}';
+  f.put(f.project,before);f.put(f.user,before);
+  assert.equal(m.configFor(f.repo,f.root).config.scoreScope,'diff');
+  for(const file of [f.project,f.user])for(const harness of Object.keys(tools)) {
+    const p=harness==='copilot'?{toolName:'create',toolArgs:{path:file,file_text:content}}:{tool_name:'Write',tool_input:{file_path:file,content}};
+    const out=await guard(f,harness,p);
+    assert.equal(out.permissionDecision,harness==='claude'?'ask':'deny');
+    assert.match(out.permissionDecisionReason,/Only the user changes the mutagate config file/);
+    assert.equal(fs.readFileSync(file,'utf8'),before);
+  }
+});
+
 test('config guard uses the project file selected by MUTAGATE_CONFIG, relative or absolute (#124)',async t=>{
   const f=fixture(t);f.env.MUTAGATE_CONFIG='policy.json';hookEnv(t,f);
   for(const selected of ['policy.json',path.join(f.dir,'external-policy.json')]) {

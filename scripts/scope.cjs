@@ -83,7 +83,7 @@ function summaries(raw, target, config, d, waivers = []) {
   for (const w of waivers) if (w.target === target.target && !ids.has(w.id)) warnings.add(`waiver ${w.id} no longer matches`);
   const whole = summary(all, target, config, waivers), chosen = summary(selected, target, config, waivers);
   const incomplete = raw.some(m => m.status === 'PENDING');
-  const scope_empty = d.kind !== 'unavailable' && !incomplete && !selected.some(m => !m.rule);
+  const scope_empty = raw.length > 0 && d.kind !== 'unavailable' && !incomplete && !selected.some(m => !m.rule);
   if (scope_empty) chosen.error = `no mutants on lines changed since the Session base commit in ${target.file}${chosen.filtered_junk ? ` (${chosen.filtered_junk} filtered as junk)` : ''}`;
   if (incomplete) for (const r of [whole, chosen]) if (r.status !== 'below') { r.status = 'unscored'; r.error = 'mutation run is incomplete'; }
   return { selected: chosen, whole, outside: summary(outside, target, config, waivers).survivors, warnings: [...warnings], scope_empty };
@@ -117,7 +117,7 @@ function report(r, cfg, { ids = false, flags = '' } = {}) {
   const footer = r.status === 'below' && r.survived > 0 ? '\n' + FOOTER : '';
   const figures = s => `${s.score === null ? 'unscored' : s.score.toFixed(2)} (${s.killed}/${s.killed + s.survived})`;
   const heading = shown => {
-    const score = r.status === 'error' ? `could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}` : r.status === 'unscored' && r.error ? `unscored: ${clean(r.error)}.` : `${r.scope_fallback ? 'whole-Target score (diff unavailable)' : 'diff score'} ${figures(r)}, threshold ${r.threshold.toFixed(2)}.`;
+    const score = r.status === 'error' ? `could not be scored: ${clean(r.error)}. ${r.agent_caused ? require('./errors.cjs').TEST_ADVICE : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}` : r.status === 'unscored' && r.error ? `unscored: ${clean(r.error)}.` : `${r.scope_fallback ? 'whole-Target score (diff unavailable)' : 'diff score'} ${figures(r)}, threshold ${r.threshold.toFixed(2)}.`;
     return `mutagate: ${clean(r.target)}${flags} ${score} ${shown} ${r.scope_fallback ? 'whole-Target' : 'in-scope'} survivors shown of ${r.survived}; ${outside.length} outside scope.${r.whole_target ? ` Whole Target: ${figures(r.whole_target)}.` : ''}`;
   };
   const fallback = r.scope_fallback ? [`diff unavailable: ${clean(r.scope_fallback)}; scoring the whole Target`] : [];

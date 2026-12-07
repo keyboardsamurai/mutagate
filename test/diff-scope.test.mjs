@@ -82,7 +82,8 @@ test('normalization selects counts, preserves IDs and whole raw, and takes all W
 
 test('empty is distinct from excluded no coverage, Waivers, errors and unknown locations; only a known empty scope has no obligation', t => {
   const f = fixture(t), empty = { kind: 'lines', file: source, head: 'a'.repeat(40), lines: [] };
-  for (const raw of [[], [mu()], [mu('SURVIVED', 3, { rule: 'junk' })], [mu('SURVIVED', 3, { ignored: true })]]) {
+  const none = normalize(f, [], empty); assert.equal(none.scope_empty, false); assert.match(none.error, /^no mutants to test/);
+  for (const raw of [[mu()], [mu('SURVIVED', 3, { rule: 'junk' })], [mu('SURVIVED', 3, { ignored: true })]]) {
     const r = normalize(f, raw, empty); assert.deepEqual([r.scope_empty, r.score, r.status, r.no_mutants], [true, null, 'unscored', undefined]); assert.match(r.error, /^no mutants on lines changed/); assert.deepEqual((v => [v.code, v.obligation, v.kind])(m.verdict(f.c, f.key, f.target, r)), [0, 'none', 'unscored']);
   }
   for (const [raw, cfg] of [[[mu('NO_COVERAGE')], { countNoCoverage: false }], [[mu('RUN_ERROR')], {}]]) assert.equal(normalize(f, raw, undefined, cfg).scope_empty, false);

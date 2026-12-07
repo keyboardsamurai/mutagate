@@ -15,6 +15,7 @@ function of(named) {
   return patterns.get(key);
 }
 const BASELINE_RED = of([]).red;
+const TEST_ADVICE = "Fix the failing or non-compiling tests; mutation testing needs them green. If these tests pass in the project's own test command, the mutation tool could not run them as the build does; leave the tests as they are, tell the user, and see README: Runner limits.";
 
 // Returns the line that shows the cause, or '' when the error is not agent-caused. The runner log holds one JSON entry
 // per command; only failing commands count, and only their output, since arguments name the tests anyway.
@@ -44,4 +45,4 @@ function gateAdvice(budget, cap, ms, elapsed, cli) {
   if (budget >= cap || budget * 1000 >= (ms || 0)) return '';
   return ms >= cap * 1000 ? '; raise runBudgetSec or split the test' : `; needs about ${Math.ceil(ms / 1000)} s; run ${cli} check --wait ${Math.ceil(elapsed / 1000) + cap + 1}`;
 }
-module.exports = { agentCause, BASELINE_RED, gateAdvice };
+module.exports = { agentCause, BASELINE_RED, TEST_ADVICE, gateAdvice };
