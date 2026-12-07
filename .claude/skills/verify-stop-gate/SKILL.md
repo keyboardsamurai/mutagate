@@ -44,6 +44,8 @@ Measured at `1d36b96` with the five default configurations and `--mutants` in on
 | two | 2 | 3 / 2 | P1–P4, P8 | — | 1,110,313 | 63.7 s |
 | copilot | 1 | 2 / 3 | P1–P6, P8 | — | 1,439,392 | 76.1 s |
 
+Rechecked at `95d5d3d` after the diff-scope review repairs: the five default configurations and `--mutants` pass in 596.2 s, with the same safety-state counts, all 27 expected mutant outcomes and all 32 real-code replays. The model transitions and verdicts are unchanged. Resume or compact without a base uses the existing late-base case. Incomplete selections keep the existing below or unscored verdicts. The Target claim still lasts through publication; the coverage row below now states the lock lifetime correctly.
+
 The combined configuration remains opt-in and was not rerun for the mutant-drop change. Each configuration reaches a clean Stop. Copilot also reaches a streak-limit warning, a delivery and an ordinary worker run. `revert` and `lateBase` permit a write to restore earlier bytes. All other configurations give each edit new bytes. `BOUNDS` sets the bounds for the three single-Target discovery configurations, `TWO_BOUNDS` for both pair configurations and `COPILOT_BOUNDS` for native Copilot. `ONLY=combined` runs the combined check alone.
 
 M1–M6 change freshness and block guards, including F1 and F2. M7 removes the final pass and brings back F3. M8–M12 change Copilot delivery, streak, watchdog or scheduling. M13 changes the block on a newly low score in the final pass. M14 changes the generation check in drain. M15–M21 disable discovery, base recording, mark clearing on a Target edit, the worker’s initial check, its retry check, its publication check and mark clearing on an unrelated write, respectively. M22 omits the drop obligation; M23 leaves its claim unconsumed; M24 loses the below total at an error Result. Each must fail. `--mutants` lists each expected property outcome and the TLC trace directory.
@@ -63,11 +65,11 @@ Read every TLC result with the pstack `/statechart` skill: it tells each violati
 - **F3.** Fixed in `bdfd14f`. After a wait or run, the gate rechecks passing Targets before allowing completion. A changed pass goes through the same gate rules. The replays cover the gate deadline, an in-flight wait and an edit during a recheck. They count reads of unchanged passes and check run identity, Waiver edits, a pass with no mutants to test and the Copilot block count.
 - **F4.** A retry published a pass while Copilot drain waited for the state lock. Drain sent the older error and set the Delivered report again. The replay holds only the drain waiter. The retry commits through the real publish path. Mutant 8 trusts the old snapshot. Mutant 14 omits the generation check. Queue-order replays require delivery of the current error exactly once. A replay uses the same start time in two generations during queue, drain and CLI report delivery.
 
-## Coverage at sync commit `1d36b96`
+## Coverage at sync commit `95d5d3d`
 
 Move this commit forward (here and `SYNC` in `check.mjs`) only after you confirmed that the model describes the code at the new commit.
 
-| Code at `1d36b96` | Model |
+| Code at `95d5d3d` | Model |
 | --- | --- |
 | `fingerprint` mutagate.mjs#fingerprint, `inputFiles` inputs.cjs#inputFiles | `content`: one value for every byte that the fingerprint hashes |
 | `stamp` mutagate.mjs#stamp, inputs.cjs#stamp (stat keys of the same files) | `edits`: raised by every write (`WriteTest`, `ShellWriteTest`, `EditTarget`, `OutsideEdit`), also one that restores the bytes |

@@ -48,12 +48,14 @@ The drop rows add 125 cuts: 113 pass, 12 retain the known claim-before-delivery 
 
 At `1d36b96`, the diff rows add 209 cuts in six order pairs: 197 pass and 12 retain the known claim-before-delivery gap. The full default run has 899 cuts in 31 pairs plus the named rows, 0 failures and 0 skips (445.1 s). All 11 mutants are caught on every named row (9.9 s); M13 now also runs on the diff replacement.
 
+Rechecked at `95d5d3d` after the diff-scope review repairs: the sweep covers 899 cuts in 31 scenario/order pairs and the named rows, with 0 failures and 0 skips (386.9 s). All 11 mutants are caught on every named row (8.6 s). The repairs add no durable write boundary or new recovery transition.
+
 Allow about five minutes for the full check and a few seconds for the mutants.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `1d36b96`
+## Coverage at sync commit `95d5d3d`
 
 | Scenario | What it checks |
 | --- | --- |
