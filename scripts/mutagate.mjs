@@ -817,7 +817,7 @@ export async function handleHook(c, p, event, raw = p) {
     const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = f => fold(realPath(f) || '\0');
     const written = extractPaths(p, true).filter(f => f && !f.includes('\0')).map(f => file(path.resolve(c.repo, f))).filter(f => f !== '\0');
     if (configPaths(c.repo, c.root).some(f => written.includes(file(f))))
-      return { confirm: 'A person sets the mutagate policy. Edit the mutagate config file manually; improve the tests instead of changing the policy to clear a block.' };
+      return { confirm: 'Only the user changes the mutagate config file; do not change it with a tool or a shell command. Improve the tests instead of changing the policy to clear a block.' };
     const waiver = written.includes(file(path.join(c.repo, '.mutagate/waivers.json')));
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
