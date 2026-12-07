@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {cases,fixture,git,start,run,counts,ids,selected,snapshot,testOnly} from '../diff-integration.mjs';
+import {cases,fixture,git,start,run,counts,ids,selected,covers,snapshot,testOnly} from '../diff-integration.mjs';
 const chosen=(process.env.MUTAGATE_FIXTURES||cases.map(r=>r.fixture).filter(n=>n!=='python-pip').join(',')).split(',');
 for(const row of cases.filter(r=>chosen.includes(r.fixture)))test(row.fixture+' diff score uses the early commit and keeps the whole run',{timeout:1200000},t=>{
   const began=Date.now(),s=fixture(row);t.after(()=>s.rm());
@@ -17,8 +17,9 @@ for(const row of cases.filter(r=>chosen.includes(r.fixture)))test(row.fixture+' 
   assert.deepEqual(counts(diff.whole_target),counts(whole));assert.equal(diff.whole_target.score,whole.score);assert.equal(diff.whole_target.status,whole.status);
   assert.deepEqual(ids([...diff.survivors,...diff.outside_scope_survivors]),ids(whole.survivors));
   assert.deepEqual(counts(diff),selected(whole.raw,s.line));
-  assert.deepEqual(ids(diff.survivors),ids(whole.survivors.filter(m=>m.line===s.line)));
-  assert.deepEqual(ids(diff.outside_scope_survivors),ids(whole.survivors.filter(m=>m.line!==s.line)));
+  const inScope = m => whole.raw.some(r=>r.line===m.line&&r.method===m.method&&r.mutator===m.mutator&&r.mutation_key===m.mutation_key&&covers(r,s.line));
+  assert.deepEqual(ids(diff.survivors),ids(whole.survivors.filter(inScope)));
+  assert.deepEqual(ids(diff.outside_scope_survivors),ids(whole.survivors.filter(m=>!inScope(m))));
   assert.ok(diff.survived>0,'changed line needs a known Survivor');
   if(row.fixture!=='dotnet-xunit')assert.ok(diff.outside_scope_survivors.length>0,'fixture needs an outside Survivor');
   assert.equal(diff.score,diff.killed/(diff.killed+diff.survived));assert.equal(diff.status,'below');assert.equal(diff.error,null);assert.equal(code,1);
@@ -39,7 +40,7 @@ for(const row of cases.filter(r=>chosen.includes(r.fixture)))test(row.fixture+' 
   fs.writeFileSync(testFile,testOnly(s));
   const testBefore=snapshot(s.repo),{r:empty,code:emptyCode}=run(s,'tests-only');
   assert.equal(empty.scope_empty,true);assert.equal(empty.status,'unscored');assert.equal(empty.score,null);assert.equal(emptyCode,0);
-  assert.equal(empty.scope_fallback,null);assert.equal(empty.error,`no mutants on lines changed since the Session base in ${row.file}`);
+  assert.equal(empty.scope_fallback,null);assert.equal(empty.error,`no mutants on lines changed since the Session base commit in ${row.file}`);
   assert.deepEqual(counts(empty),Object.fromEntries(Object.keys(counts(whole)).map(k=>[k,0])));
   assert.deepEqual(counts(empty.whole_target),counts(whole));assert.deepEqual(ids(empty.outside_scope_survivors),ids(whole.survivors));
   assert.deepEqual(empty.survivors,[]);assert.deepEqual(snapshot(s.repo),testBefore);
