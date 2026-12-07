@@ -19,7 +19,8 @@ function descriptor(repo, file, base, { disabled = false } = {}) {
   if (!head || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) return unavailable('Session base has no commit');
   if (!file || path.isAbsolute(file) || /^[A-Za-z]:/.test(file) || file.split('/').some(s => !s || s === '.' || s === '..') || file.includes('\0')) return unavailable('Target path is invalid');
   const git = (args, { cwd = repo, index } = {}) => {
-    const r = spawnSync('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', '-c', 'core.ignoreStat=false', ...args], { cwd, encoding: 'utf8', timeout: 3000, maxBuffer: 16 * 2 ** 20, env: { ...process.env, LC_ALL: 'C', ...index ? { GIT_INDEX_FILE: index } : {} } });
+    const env = { ...process.env, LC_ALL: 'C', GIT_NO_LAZY_FETCH: '1', ...index ? { GIT_INDEX_FILE: index } : {} }; delete env.GIT_DIFF_OPTS;
+    const r = spawnSync('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', '-c', 'core.ignoreStat=false', '-c', 'core.splitIndex=false', ...args], { cwd, encoding: 'utf8', timeout: 3000, maxBuffer: 16 * 2 ** 20, env });
     if (r.error || r.status !== 0) throw new Error(r.error?.code === 'ENOENT' ? 'Git is unavailable' : r.error?.code === 'ETIMEDOUT' ? 'Git did not answer in 3 s' : `Git ${args[0]} failed`);
     return r.stdout;
   };

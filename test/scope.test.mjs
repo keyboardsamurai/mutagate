@@ -140,6 +140,28 @@ test('Git color, diff driver, rename, algorithm and hunk config cannot change li
   f.put(source.replace('two', 'TWO').replace('seven', 'SEVEN')); ranges(f, b, [[2, 2], [7, 7]]);
 });
 
+test('A-N: a split-index user config cannot make descriptor write a shared index in the repo', t => {
+  const f = fixture(t); f.commit(); const b = f.record(); f.git('config', 'core.splitIndex', 'true');
+  f.put(source.replace('five', 'FIVE'));
+  const names = () => fs.readdirSync(path.join(f.top, '.git')).filter(n => n.startsWith('sharedindex.')).sort();
+  const before = names(); ranges(f, b, [[5, 5]]); assert.deepEqual(names(), before);
+});
+
+test('A-N: descriptor drops diff context from the environment and disables lazy fetch for each Git call', t => {
+  const f = fixture(t); f.commit(); const b = f.record(); f.put(source.replace('five', 'FIVE'));
+  const trace = path.join(f.dir, 'git.jsonl'), env = { GIT_DIFF_OPTS: '--unified=3', GIT_NO_LAZY_FETCH: '0', GIT_TRACE2_EVENT: trace, GIT_TRACE2_ENV_VARS: 'GIT_DIFF_OPTS,GIT_NO_LAZY_FETCH' };
+  const old = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  try { Object.assign(process.env, env); ranges(f, b, [[5, 5]]); }
+  finally { for (const [k, value] of Object.entries(old)) if (value === undefined) delete process.env[k]; else process.env[k] = value; }
+  const events = fs.readFileSync(trace, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const calls = events.filter(e => e.event === 'start'); assert.equal(calls.length, 5);
+  for (const { sid } of calls) {
+    const vars = events.filter(e => e.sid === sid && e.event === 'def_param');
+    assert.ok(vars.some(e => e.param === 'GIT_NO_LAZY_FETCH' && e.value === '1'));
+    assert.ok(!vars.some(e => e.param === 'GIT_DIFF_OPTS'));
+  }
+});
+
 test('binary, special and external linked files fall back; a non-commit base does too', t => {
   const f = fixture(t); f.commit(); const b = f.record();
   unavailable(f.descriptor({ ...b, head: f.git('rev-parse', 'HEAD^{tree}') }), /commit is unavailable/);

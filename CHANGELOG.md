@@ -34,6 +34,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Diff scope disables split indexes and lazy fetching in its Git calls and ignores `GIT_DIFF_OPTS`. User Git settings cannot write a shared index or widen the changed-line hunks.
 - Diff fallback headings state that the score covers the whole Target. Empty-scope reasons name the Session base commit and say that outside Survivors need no action.
 - Incomplete diff runs keep diff scoring: an in-scope pass becomes unscored with an incomplete-run reason, and an in-scope below Result still blocks. Failures and incomplete Results carry `scope: "diff"` without `whole_target` or an empty-scope allow.
 - Diff runs keep the Target lock until publication completes. A competing Clipped run cannot start in that wait and invalidate the fresh Result.
