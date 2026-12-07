@@ -58,8 +58,8 @@ const EXITS=[[['version'],0],[['help'],0],[[],0],[['run','-h'],0],[['nosuch'],2]
 const LONE=[[['run','test_probe.py','--languages','["java"]'],0],[['run','test_probe.py','--sync','--languages','["java"]'],0],[['run','test_probe.py'],1],[['run','test_probe.py','--sync'],1]];
 // args → exit code of the CLI in the Java repo of `java` after a below Result with one Survivor (ID) for TEST; src/test/java/FooTest.java fits three Targets
 const TEST='src/test/java/acme/FooTest.java',SCORED=[[['run',TEST],0],[['run',TEST,'--sync'],1],[['run','src/test/java/FooTest.java'],1],[['waive','ID','--reason','equivalent'],0],[['check'],1],[['status'],0]];
-// Result → verdict code: pass 0, below 1, pending 1, unscored 1 (0 with no mutants to test), error 3
-const VERDICTS=[[{status:'pass'},0],[{status:'below'},1],[null,1],[{status:'unscored',error:'no mutants to test in Foo.java'},0],[{status:'unscored',error:'budget exceeded'},1],[{status:'error',attempts:2},3],[{status:'error',attempts:2,agent_caused:true},3]];
+// Result → verdict code: pass 0, below 1, pending 1, unscored 1 (0 with no mutants to test or known empty diff scope), error 3
+const VERDICTS=[[{status:'pass'},0],[{status:'below'},1],[null,1],[{status:'unscored',error:'no mutants to test in Foo.java'},0],[{status:'unscored',scope:'diff',scope_empty:true,scope_fallback:null,error:'no mutants on lines changed since the Session base in Foo.java'},0],[{status:'unscored',error:'budget exceeded'},1],[{status:'error',attempts:2},3],[{status:'error',attempts:2,agent_caused:true},3]];
 const INSTALL={ // harness: [project file, user file, user file under its env var]
  claude:['.claude/settings.json','.claude/settings.json'],
  codex:['.codex/hooks.json','.codex/hooks.json',['CODEX_HOME','hooks.json']],

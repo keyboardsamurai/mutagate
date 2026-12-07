@@ -108,19 +108,20 @@ function summary(mutants, target, config, waivers) {
 
 // A diff Result, with whole_target, outside_scope_survivors, scope_fallback and optional private scope_empty.
 // One group budget across both sections; the heading counts mutants, not groups. Never gives target-mode advice.
-function report(r, cfg) {
+function report(r, cfg, { ids = false, flags = '' } = {}) {
+  const limit = ids ? Infinity : 1800, max = ids ? Infinity : cfg.maxSurvivors;
   const outside = r.outside_scope_survivors || [], warnings = (r.warnings || []).map(clean);
-  const footer = r.status !== 'error' && !r.scope_empty && r.survived > 0 ? '\n' + FOOTER : '';
+  const footer = r.status === 'below' && r.survived > 0 ? '\n' + FOOTER : '';
   const figures = s => `${s.score === null ? 'unscored' : s.score.toFixed(2)} (${s.killed}/${s.killed + s.survived})`;
   const heading = shown => {
     const score = r.status === 'error' ? `could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}` : r.status === 'unscored' && r.error ? `unscored: ${clean(r.error)}.` : `diff score ${figures(r)}, threshold ${r.threshold.toFixed(2)}.`;
-    return `mutagate: ${clean(r.target)} ${score} ${shown} in-scope survivors shown of ${r.survived}; ${outside.length} outside scope.${r.whole_target ? ` Whole Target: ${figures(r.whole_target)}.` : ''}`;
+    return `mutagate: ${clean(r.target)}${flags} ${score} ${shown} in-scope survivors shown of ${r.survived}; ${outside.length} outside scope.${r.whole_target ? ` Whole Target: ${figures(r.whole_target)}.` : ''}`;
   };
   const fallback = r.scope_fallback ? [`diff unavailable: ${clean(r.scope_fallback)}; scoring the whole Target`] : [];
   const group = list => {
     const groups = new Map();
     for (const m of list) {
-      const key = `${clean(m.file)}:${m.line} ${clean(m.method)}: ${clean(m.plain)} [${clean(m.short)}]${m.in_diff ? ' (changed in this diff)' : ''}`;
+      const key = `${clean(m.file)}:${m.line} ${clean(m.method)}: ${clean(m.plain)} [${clean(m.short)}]${m.in_diff ? ' (changed in this diff)' : ''}${ids ? ` id ${m.id}` : ''}`;
       groups.set(key, (groups.get(key) || 0) + 1);
     }
     return [...groups].map(([key, n]) => ({ text: n > 1 ? `${key} ×${n}` : key, n }));
@@ -129,14 +130,14 @@ function report(r, cfg) {
   let shown = 0, count = 0, outsideHeading = false;
   for (const [groups, information] of [[inside, false], [other, true]]) {
     for (const g of groups) {
-      if (count >= cfg.maxSurvivors) break;
+      if (count >= max) break;
       const next = [...lines, ...information && !outsideHeading ? ['Outside scope (information only):'] : [], g.text], n = shown + (information ? 0 : g.n);
-      if ([heading(n), ...fallback, ...next, ...warnings].join('\n').length + footer.length > 1800) break;
+      if ([heading(n), ...fallback, ...next, ...warnings].join('\n').length + footer.length > limit) break;
       lines.splice(0, lines.length, ...next); shown = n; count++; if (information) outsideHeading = true;
     }
     if (!information && count < inside.length) break; // an outside example never displaces an in-scope group
   }
-  return [heading(shown), ...fallback, ...lines, ...warnings].join('\n').slice(0, 1800 - footer.length) + footer;
+  return [heading(shown), ...fallback, ...lines, ...warnings].join('\n').slice(0, limit - footer.length) + footer;
 }
 
 module.exports = { descriptor, membership, summaries, report };

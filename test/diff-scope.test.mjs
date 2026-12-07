@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
@@ -10,23 +9,10 @@ import * as m from '../scripts/mutagate.mjs';
 import scope from '../scripts/scope.cjs';
 import outcome from '../scripts/outcome.cjs';
 
-const source = 'src/main/java/acme/Foo.java', testFile = 'src/test/java/acme/FooTest.java';
-const text = 'package acme;\npublic class Foo {\n  public int price(int n) { return n >= 5 ? 10 : 20; }\n  public int other(int n) { return n + 1; }\n}\n';
-const mu = (status = 'SURVIVED', line = 3, extra = {}) => ({ file: 'Foo.java', class: 'acme.Foo', line, method: 'price', mutator: 'ConditionalsBoundaryMutator', status, ...extra });
-const counts = r => [r.killed, r.survived, r.timed_out, r.no_coverage, r.filtered_junk, r.waived, r.error_mutants];
-const meta = { started_at: '2026-12-07T00:00:00.000Z', duration_ms: 10 };
-function fixture(t, config = { scoreScope: 'diff' }) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-diff-engine-'))), repo = path.join(dir, 'repo');
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true })); fs.mkdirSync(repo);
-  const put = (f, s) => { const p = path.join(repo, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
-  const git = (...a) => { const r = cp.spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
-  put(source, text); put(testFile, 'package acme; public class FooTest {}'); put('build.gradle', "plugins { id 'java' }");
-  git('init', '-q'); git('config', 'core.autocrlf', 'false'); git('add', '.'); git('commit', '-qm', 'base');
-  const root = path.join(dir, 'cache'), data = path.join(root, 'repos', m.hash(repo)), session = 'test';
-  const c = { repo, root, data, session, sid: session, harness: 'claude', profile: m.harness().profiles.claude, args: {}, config: { ...structuredClone(m.DEFAULTS), ...config }, errors: [], unknown: [], stateFile: path.join(data, 'state/test.json'), spawn: () => ({ on() { return this; }, unref() {} }) };
-  const baseFile = path.join(data, 'base/test.json'), target = m.resolveTargets(c, testFile).targets[0], key = m.targetKey(target);
-  return { c, put, git, target, key, baseFile, start: () => m.handleHook(c, {}, 'SessionStart'), record: () => m.state(c).targets[key], loaded: () => m.loadResult(c, key, m.state(c).targets[key]) };
-}
+import { source, testFile, text, mu, counts, meta, fixture } from './diff-support.mjs';
+import { diffStops } from './diff-stop.mjs';
+diffStops();
+
 const normalize = (f, raw, d = { kind: 'lines', file: source, head: 'a'.repeat(40), lines: [[3, 3]] }, config = {}) => m.normalize(raw, { ...f.c, config: { ...f.c.config, ...config } }, f.target, meta, false, d);
 
 test('scoreScope has ordinary file/env/flag precedence and does not consume install scope', t => {
@@ -94,10 +80,10 @@ test('normalization selects counts, preserves IDs and whole raw, and takes all W
   assert.deepEqual(counts(normalize(f, classified, undefined, { countNoCoverage: false })), [2, 1, 1, 1, 1, 0, 1]);
 });
 
-test('empty is distinct from excluded no coverage, Waivers, errors and unknown locations; verdict remains for D3b', t => {
+test('empty is distinct from excluded no coverage, Waivers, errors and unknown locations; only a known empty scope has no obligation', t => {
   const f = fixture(t), empty = { kind: 'lines', file: source, head: 'a'.repeat(40), lines: [] };
   for (const raw of [[], [mu()], [mu('SURVIVED', 3, { rule: 'junk' })], [mu('SURVIVED', 3, { ignored: true })]]) {
-    const r = normalize(f, raw, empty); assert.deepEqual([r.scope_empty, r.score, r.status, r.no_mutants], [true, null, 'unscored', undefined]); assert.match(r.error, /^no mutants on lines changed/); assert.equal(m.verdict(f.c, f.key, f.target, r).code, 1);
+    const r = normalize(f, raw, empty); assert.deepEqual([r.scope_empty, r.score, r.status, r.no_mutants], [true, null, 'unscored', undefined]); assert.match(r.error, /^no mutants on lines changed/); assert.deepEqual((v => [v.code, v.obligation, v.kind])(m.verdict(f.c, f.key, f.target, r)), [0, 'none', 'unscored']);
   }
   for (const [raw, cfg] of [[[mu('NO_COVERAGE')], { countNoCoverage: false }], [[mu('RUN_ERROR')], {}]]) assert.equal(normalize(f, raw, undefined, cfg).scope_empty, false);
   const id = normalize(f, [mu()]).survivors[0].id; f.put('.mutagate/waivers.json', JSON.stringify({ waivers: [{ id, target: f.target.target, reason: 'same' }] }));
@@ -185,4 +171,111 @@ test('loadResult never projects old raw onto a new descriptor when a caller reta
   const r = await m.runTarget(f.c, f.key, async () => ({ raw: [mu('KILLED'), mu('SURVIVED', 4)] })), record = f.record(), fp = m.fingerprint(f.c, record); assert.equal(r.score, 0);
   f.put(source, text.replace('>= 5', '>= 6'));
   assert.equal(m.loadResult(f.c, f.key, record, fp, false), null, 'the new selected set needs a new run, even while a caller holds an earlier Fingerprint');
+});
+
+test('shrinking selection with an equal whole raw count has no drop, and growing it restores the obligation', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile);
+  const raw = [mu('KILLED'), mu('SURVIVED', 4)], run = () => m.runTarget(f.c, f.key, async () => ({ raw }));
+  f.put(source, text.replace('n + 1', 'n + 2')); assert.equal((await run()).status, 'below');
+  f.put(source, text.replace('>= 5', '>= 6')); assert.equal((await run()).status, 'pass');
+  assert.equal(f.record().mutantsDropped, undefined); assert.equal((await m.gate(f.c, { hook: true })).block, false);
+  f.put(source, text.replace('n + 1', 'n + 2')); await run(); assert.equal((await m.gate(f.c, { hook: true })).block, true);
+  f.put(source, text); assert.equal((await run()).scope_empty, true);
+  assert.equal(f.record().mutantsDropped, undefined); assert.equal((await m.gate(f.c, { hook: true })).code, 0);
+});
+
+test('advise retains a raw-drop warning before empty scope without consuming its Stop block', async t => {
+  const f = fixture(t, { scoreScope: 'diff', mode: 'advise' }); await f.start(); await m.register(f.c, testFile);
+  f.put(source, text.replace('>= 5', '>= 6')); await m.runTarget(f.c, f.key, async () => ({ raw: [mu(), mu('SURVIVED', 4)] }));
+  f.put(source, text); await m.runTarget(f.c, f.key, async () => ({ raw: [mu()] }));
+  const g = await m.gate(f.c, { hook: true }); assert.equal(g.block, false); assert.equal(g.code, 1); assert.match(g.reason, /went from 2 to 1/);
+  assert.equal(f.record().mutantsDropped, 2);
+});
+
+test('deleted tests precede the empty-scope fact; errors, fallback and incomplete Results cannot use it', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile);
+  const r = await m.runTarget(f.c, f.key, async () => ({ raw: [mu()] })); assert.equal(r.scope_empty, true);
+  for (const [extra, expected] of [[{ tests_deleted: true }, [1, 'block']], [{ status: 'error' }, [3, 'warn']], [{ scope_fallback: 'unknown base' }, [1, 'warn']]]) {
+    const v = m.verdict(f.c, f.key, f.target, { ...r, ...extra }); assert.deepEqual([v.code, v.obligation], expected);
+  }
+  assert.equal(m.verdict(f.c, f.key, f.target, null).code, 1, 'pending means no usable Result');
+  fs.rmSync(path.join(f.c.repo, testFile));
+  const g = await m.gate(f.c, { hook: true }); assert.equal(g.block, true); assert.equal(g.code, 1); assert.match(g.reason, /test.*deleted|no registered tests/);
+});
+
+test('a diff-empty Rust own Target keeps its self Registration even when another Target was chosen', async t => {
+  const f = fixture(t, { scoreScope: 'diff', languages: ['rust'] }), own = 'src/lib.rs';
+  f.put('Cargo.toml', '[package]\nname="a"\nversion="0.1.0"\nedition="2021"\n');
+  f.put(own, 'pub mod calc;\npub fn one() -> u32 { 1 }\n#[cfg(test)]\nmod tests { #[test] fn weak() { let _ = super::one(); } }\n');
+  f.put('src/calc.rs', 'pub fn f() -> u32 { 2 }\n'); f.put('tests/lib.rs', '#[test]\nfn t() {}\n');
+  f.git('add', '.'); f.git('commit', '-qm', 'rust'); await f.start();
+  await m.register(f.c, own); await m.register(f.c, 'tests/lib.rs');
+  const key = Object.keys(m.state(f.c).targets).find(k => m.state(f.c).targets[k].file === own);
+  const r = await m.runTarget(f.c, key, async () => ({ raw: [{ file: own, line: 2, method: 'one', mutator: 'cargo-mutants:FnValue', description: 'replace one with 0', status: 'SURVIVED' }] }));
+  assert.equal(r.scope_empty, true); assert.equal(r.no_mutants, undefined);
+  await m.register(f.c, own, 'src/calc.rs');
+  assert.deepEqual(m.state(f.c).targets[key].tests, [own, 'tests/lib.rs']);
+});
+
+for (const harness of ['claude', 'codex', 'opencode', 'pi', 'copilot']) test(`${harness}: diff survivor text, raw-drop block and empty allow use the harness envelope`, async t => {
+  const f = fixture(t), { c } = f; await f.start(); c.harness = harness; c.profile = m.harness().profiles[harness]; c.args.mutate = true;
+  await m.register(c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
+  const raw = [mu(), mu('SURVIVED', 4)], r = await m.runTarget(c, f.key, async () => ({ raw })), report = m.report(r, c.config);
+  assert.match(report, /1 in-scope survivors shown of 1; 1 outside scope/);
+  assert.match(report, /Outside scope \(information only\)/);
+  const intent = await c.profile.survivor(c, f.key, r, report);
+  if (harness === 'copilot') { c.args.mutate = false; assert.deepEqual(await m.copilot().drain(c, { toolName: 'bash' }), [report]); }
+  else { assert.equal(intent, report); const envelope = c.profile.write({ survivors: intent, wake: true }, 'PostToolUse'); assert.match(envelope.stdout + envelope.stderr, /diff score 0\.00/); }
+  f.put(source, text); await m.runTarget(c, f.key, async () => ({ raw: [mu()] }));
+  const stop = () => harness === 'copilot' ? m.copilot().agentStop(c, {}) : m.handleHook(c, {}, 'Stop');
+  assert.match((await stop()).block, /went from 2 to 1/); assert.equal((await stop()).block, undefined); assert.equal(m.situation(c, f.key).code, 0);
+});
+
+test('Copilot replaces a diff outbox report when the diff changes and delivers only the newest report', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
+  const run = () => m.runTarget(f.c, f.key, async () => ({ raw: [mu(), mu('SURVIVED', 4, { method: 'other' })] }));
+  const a = await run(), old = m.report(a, f.c.config); await m.harness().profiles.copilot.survivor(f.c, f.key, a, old);
+  f.put(source, text.replace('n + 1', 'n + 2')); await m.recordWrite(f.c, 'move-diff', [source]);
+  const b = await run(), current = m.report(b, f.c.config); assert.notEqual(current, old);
+  await m.harness().profiles.copilot.survivor(f.c, f.key, b, current);
+  assert.equal(m.state(f.c).outbox.length, 1); assert.equal(m.state(f.c).outbox[0].run, b.started_at);
+  assert.deepEqual(await m.copilot().drain(f.c, { toolName: 'bash' }), [current]); assert.deepEqual(await m.copilot().drain(f.c, { toolName: 'bash' }), []);
+});
+
+test('CLI text and JSON preserve diff reasons, counts and IDs, with a raw-drop exit 1 until Stop consumes it', async t => {
+  const f = fixture(t), original = process.env, output = [], log = t.mock.method(console, 'log', s => output.push(s));
+  // Use main's real context and the normal Runner seam; the same session serves all commands.
+  const { scrubEnv } = await import('./scratch.mjs');
+  process.env = { ...scrubEnv(), CLAUDE_PLUGIN_DATA: f.c.root, MUTAGATE_SESSION: 'cli-diff', MUTAGATE_SCORE_SCOPE: 'diff' };
+  try {
+    const c = m.context({ repo: f.c.repo }), key = f.key; await m.handleHook(c, {}, 'SessionStart');
+    let raw = [mu(), mu('SURVIVED', 4)]; t.mock.method(m.runners(), 'pit', async () => ({ raw }));
+    const cli = async args => { output.length = 0; const code = await m.main([...args, '--repo', f.c.repo]); return { code, text: output.join('\n') }; };
+    for (const format of [[], ['--json']]) {
+      const r = await cli(['run', testFile, '--sync', ...format]); assert.equal(r.code, 0);
+      if (format.length) { const result = JSON.parse(r.text); assert.equal(result.scope_empty, true); assert.equal(result.status, 'unscored'); assert.equal(result.whole_target.survived, 2); }
+      else assert.match(r.text, /no mutants on lines changed.*\nOutside scope/s);
+      const check = await cli(['check', ...format]); assert.equal(check.code, 0); assert.match(format.length ? JSON.parse(check.text).report : check.text, /Whole Target: 0\.00 \(0\/2\)/);
+    }
+    f.put(source, text.replace('>= 5', '>= 6')); const below = await cli(['run', testFile, '--sync', '--json']); assert.equal(below.code, 1);
+    const r = JSON.parse(below.text), status = await cli(['status']); assert.match(status.text, /diff score/);
+    assert.ok(status.text.indexOf(r.survivors[0].id) < status.text.indexOf('Outside scope'));
+    assert.ok(status.text.indexOf(r.outside_scope_survivors[0].id) > status.text.indexOf('Outside scope'));
+    const json = JSON.parse((await cli(['status', '--json'])).text)[0].result; assert.equal(json.whole_target.survived, 2); assert.equal(json.survived, 1);
+    assert.equal((await cli(['waive', r.outside_scope_survivors[0].id, '--reason', 'information only'])).code, 0, 'an outside ID remains a valid Waiver proposal');
+    f.put(source, text); raw = [mu()];
+    const dropped = await cli(['run', testFile, '--sync', '--json']); assert.equal(dropped.code, 1); assert.match(JSON.parse(dropped.text).error, /went from 2 to 1/);
+    assert.equal((await cli(['check', '--json'])).code, 1); assert.equal((await m.gate(c, { hook: true })).block, true);
+    assert.equal((await cli(['run', testFile, '--sync'])).code, 0); assert.equal((await cli(['check'])).code, 0);
+    assert.equal(m.situation(c, key).kind, 'unscored');
+  } finally { process.env = original; log.mock.restore(); }
+});
+
+test('engine reports keep the shared group and 1800-character budgets and put a footer only on an obligation', t => {
+  const f = fixture(t), raw = [mu(), mu('SURVIVED', 3, { mutation_key: 'same-group' }), mu('SURVIVED', 4), mu('SURVIVED', 5)], r = normalize(f, raw);
+  const two = m.report(r, { ...f.c.config, maxSurvivors: 2 }); assert.match(two, /2 in-scope survivors shown of 2; 2 outside scope/); assert.match(two, /×2/);
+  assert.match(two, /Outside scope \(information only\)/); assert.doesNotMatch(two, /Foo.java:5/);
+  assert.doesNotMatch(m.report(r, { ...f.c.config, maxSurvivors: 1 }), /Outside scope \(/);
+  r.warnings = ['w'.repeat(3000)]; const long = m.report(r, f.c.config); assert.ok(long.length <= 1800); assert.ok(long.endsWith('Playbook: references/survivor-playbook.md.'));
+  const pass = normalize(f, [mu(), ...Array.from({ length: 4 }, (_, i) => mu('KILLED', 3, { mutation_key: String(i) }))]); assert.equal(pass.status, 'pass'); assert.doesNotMatch(m.report(pass), /Kill survivors/);
 });

@@ -54,5 +54,16 @@ try {
   assert.equal(shell('SessionStart').status,0);generate();
   const block=shell('Stop');assert.equal(block.status,2,block.stderr);assert.match(block.stdout,/isEligible/);
  }
+ // ADR-0033: an early diff session with only a weak-test edit has no production-change obligation.
+ s.env.MUTAGATE_SCORE_SCOPE='diff';s.env.MUTAGATE_HOOK_SESSION='driver-diff';
+ const diffHook=event=>s.cli(['hook',event],{entry,timeout:300000,input:JSON.stringify({cwd:repo,session_id:'driver-diff',hook_event_name:event,harness})});
+ if(harness==='copilot') assert.match(native('sessionStart',{sessionId:'driver-diff',source:'new'})[0].additionalContext,/^mutagate \S+ active\./);
+ else assert.equal(diffHook('SessionStart').status,0);
+ const empty=s.cli(['run',file,'--sync','--json'],{entry});assert.equal(empty.status,0,empty.stdout+empty.stderr);
+ const result=JSON.parse(empty.stdout);assert.equal(result.scope,'diff');assert.equal(result.scope_empty,true);assert.equal(result.status,'unscored');assert.equal(result.score,null);assert.ok(result.whole_target.survived>0);assert.ok(result.outside_scope_survivors.length>0);
+ if(harness==='copilot') assert.deepEqual(native('agentStop',{sessionId:'driver-diff',stopReason:'end_turn',stop_hook_active:false}),[]);
+ else assert.equal(diffHook('Stop').status,0);
+ const diffCheck=s.cli(['check'],{entry});assert.equal(diffCheck.status,0,diffCheck.stdout+diffCheck.stderr);assert.match(diffCheck.stdout,/no mutants on lines changed since the Session base/);assert.match(diffCheck.stdout,/Whole Target:/);
+ console.log('PASS '+harness+' diff: early base → weak test only → Final unscored, CLI 0 → Stop allows');
  console.log('PASS '+harness+' real scripted harness: write weak → block → write strong → allow → check; a generator writes the weak test → Stop blocks');
 }finally{s.rm();fs.rmSync(path.dirname(skill),{recursive:true,force:true});}

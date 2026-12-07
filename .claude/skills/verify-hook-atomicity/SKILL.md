@@ -69,6 +69,8 @@ The checker removes its temporary repositories, caches and patched engine copies
 | copilot-discover | Native SessionStart and agentStop use recorded payloads. A pending found Target schedules an ordinary worker. The row checks the probe, Registration, claim, worker arguments and score. |
 | copilot-register | Cut a native test write after discovery. Its event preserves the mark until its ordinary Registration clears it. The original, unmarked native worker still runs. |
 | claude-mutants-dropped, copilot-mutants-dropped | A below Result is followed by No mutants to test. Cut every write, including the early drop fact at mutagate.mjs#publish:"atomic(c.stateFile, s)" and the replacement Result. The next Stop must still claim the drop once; a claim cut retains the existing kill-after-claimBlock limit. No row has an error Result between the below Result and the drop, so no cut hits the early write of the carried total (`belowMutants`). |
+| claude-diff-empty, copilot-diff-empty | Start an early diff session, edit only the test, and cut publication of the known empty Result and the existing state writes. Recovery returns code 0 without a below obligation. |
+| claude-diff-mutants-dropped, copilot-diff-mutants-dropped | Start an early diff session with a below Result on a changed production line. Cut the drop fact before replacement and the empty diff Result publication. Recovery must retain the one-time drop block. These use the existing writes; diff adds no durable write boundary. |
 | worker-publish | With a zero gate budget, Claude Stop schedules a Worker through mutagate.mjs#schedule. Run the captured `--found` worker in a child process. Cut its Result and state writes. A Result becomes usable at the state commit. |
 | worker-clear | Cut the PostToolUse of an unrelated README before the scheduled Worker wakes. mutagate.mjs#recordWrite:"delete t.found" commits the event and mark removal together. mutagate.mjs#main:"marked && !current.discovered" checks the mark when the worker wakes. |
 | worker-during | Deliver the README write inside the child’s PIT stand-in. With the mark gone, mutagate.mjs#publish:"(!c.marked || latest.found)" leaves no Result file and mutagate.mjs#runTarget:"!await c.settle()" prevents a retry. The write handler supplies the Result. |
@@ -103,7 +105,7 @@ Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cu
 | M9 | Keep the mark on a hooked write. | `worker-clear` | `found mark was not cleared` |
 | M10 | Keep the old mark on ordinary Registration. | `copilot-register` | `found mark was not cleared` |
 | M11 | Ignore the session’s `.off` marker. | `base-timeout` | `Stop recorded a Session base after the timeout marker` |
-| M13 | Save the drop fact and the carried below total only after replacing the Result. | `claude-mutants-dropped`, kill at `result` | `mutant drop lost its block` |
+| M13 | Save the drop fact and the carried below total only after replacing the Result. | `claude-mutants-dropped` and `claude-diff-mutants-dropped`, kill at `result` | `mutant drop lost its block` |
 | M12 | Skip discovery in the root gate. | The eight early-base cut rows and the three intermediate-hook rows at the subsequent root Stop. | `root Stop did not register the lost Target` |
 
 ## Known gaps

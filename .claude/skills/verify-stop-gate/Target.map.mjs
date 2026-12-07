@@ -19,7 +19,7 @@ function targetLabel(v) {
 	if (!v.target.registered) return v.test === -1 ? "No test yet" : "Test with no Registration";
 	const k = kind(v), flight = v.lock !== "free" ? ", run in flight" : "";
 	const wrong = usable(v) && v.result.ranOn !== v.content ? " (measured on other file contents)" : "";
-	const name = { pending: "Result pending", pass: "Passed", dropped: "Fewer mutants, one block due", below: "Below threshold", retry: "Error, one retry left", error: "Error, final" }[k];
+	const name = { pending: "Result pending", pass: "No obligation (pass or empty scope)", dropped: "Fewer mutants, one block due", below: "Below threshold", retry: "Error, one retry left", error: "Error, final" }[k];
 	return name + wrong + (k === "pending" ? flight : "");
 }
 const locals = v => Object.keys(v.target).map((_, n) => local(v, n + 1));
@@ -39,7 +39,7 @@ const told = (before, after) => {
   if (after.gate.phase === "wait") return after.acc === "recheck" ? "checks the earlier passing Target again" : "moves to the next Target";
   return after.stop === "blocked" ? "blocks the agent" : after.stop === "allowed" ? "lets the agent stop with no message" : "lets the agent stop with a warning";
 };
-const outcome = r => r.status === "error" ? `an error (${r.agentCaused ? "tests fail" : "infrastructure"}, attempt ${r.attempts})` : r.status === "pass" ? "a pass" : "a score below the threshold";
+const outcome = r => r.status === "error" ? `an error (${r.agentCaused ? "tests fail" : "infrastructure"}, attempt ${r.attempts})` : r.status === "pass" ? "a Result with no obligation (pass or empty scope)" : "a score below the threshold";
 export function step(action, before, after) {
 	const match = action.match(/^([A-Za-z]+)(?:\((\d+)[^)]*\))?$/);
   action = match?.[1] ?? action;
