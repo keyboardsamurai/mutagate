@@ -43,7 +43,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       MUTAGATE_TEST_ENTRY: mutagate-hook.cjs
-      MUTAGATE_FIXTURES: ${{ matrix.os == 'windows-latest' && 'java-gradle' || 'java-maven,java-gradle,java-gradle-multimodule,kotlin-gradle,kotlin-java-mixed' }}
+      MUTAGATE_FIXTURES: ${{ matrix.os == 'windows-latest' && 'java-gradle' || 'java-maven,java-maven-tool-collision,java-gradle,java-gradle-multimodule,kotlin-gradle,kotlin-java-mixed' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

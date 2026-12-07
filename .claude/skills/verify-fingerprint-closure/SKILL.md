@@ -36,18 +36,18 @@ An unexpected difference, missing Result or surviving mutant exits 1. Inspect th
 
 ## Baseline
 
-Default and anchors measured at `6129b81` with Node 22.17.1. Full and mutants retain their prior outcomes at `99d8272`; they were not rerun at this sync.
+Full and anchors measured for the PIT classpath repair from `eca617f`, with Node 22.17.1 and JDK 21.0.2. The default is covered by the full run. Input-selection mutants retain their prior outcomes at `99d8272`; input selection did not change and they were not rerun.
 
 | Mode | Outcome on macOS | SKIPPED | Time |
 | --- | --- | ---: | ---: |
-| Default | 3 closed, 7 with no file to blank | 0 | 70.5 s |
-| Full | Prior result: 4 closed, 11 with no file to blank | — | Not rerun |
+| Default | 3 closed, 7 with no file to blank | 0 | 70.5 s at `6129b81` |
+| Full | 4 closed, 12 with no file to blank | 0 | 196.0 s |
 | Mutants | Prior result: 9 single-file witnesses across all 6 mutants | — | Not rerun |
-| Anchors | 9 resolve | 0 | <1 s |
+| Anchors | 10 resolve | 0 | <1 s |
 
-## Coverage at sync commit `38e4f6a`
+## Coverage since `eca617f`
 
-This sync changes only directory identity in the PIT write walk; input selection is unchanged. The Maven and Gradle multi-module controls match (2 rows with no file to blank, 0 skipped, 9.8 s). The full baseline and input-selection mutant witnesses above are from the prior sync.
+The PIT launch classpath is excluded from test JVMs; input selection is unchanged. A new Maven/JUnit 4 control has a project class that collides with a tool dependency. It must score in the ordinary and restricted copies. It has no file to blank, so it checks the invocation but does not prove a new input rule. Effective project JVM arguments, including inherited/profile settings, remain outside this change.
 
 | Row | File whose bytes changed the pre-fix outcome | Mutant required to open the row |
 | --- | --- | --- |
@@ -63,13 +63,14 @@ This sync changes only directory identity in the PIT write walk; input selection
 Each dependency row originally scored 1.00. Blanking the listed file gave an error Result before the fix.
 Each mutant changes the real input selector in a temporary copy. Its named row must identify the required single-file witness.
 The mutation runs use the regular CLI for both copies.
-Default controls use go-module and ts-vitest. Full mode adds java-maven, java-gradle-multimodule, rust-workspace, python-uv and dotnet-xunit.
+Default controls use go-module and ts-vitest. Full mode adds java-maven, java-maven-tool-collision, java-gradle-multimodule, rust-workspace, python-uv and dotnet-xunit.
 
 ## Scope
 
 - inputs.cjs#read:"fs.fstatSync(fd).isFile()" opens paths in nonblocking mode and reads regular files through the same descriptor. The checker blanks regular files only. FIFO behavior is covered in the repository base tests.
 - JVM resolution uses languages.cjs#jvm:"targets: (file, read, want)" and kotlin-source.cjs#kotlinCode before project input selection. Both helpers contribute to the scoring digest. The Session base and its reference select Registrations and inline test changes. They are outside the scoring digest.
 - The Fingerprint hashes the selected files in mutagate.mjs#fingerprint. The matrix checks omission of file contents.
+- The collision control exercises runners.cjs#pit:"--includeLaunchClasspath". The Runner helper is in the Fingerprint, so the invocation change invalidates cached Results.
 - The Go rows exercise runners.cjs#goRunner with gomutants. They cover compact workspace and module blocks and a workspace replacement with an escaped path. The Cargo rows exercise runners.cjs#cargoRunner with a path dependency inside the workspace.
 - The TypeScript rows exercise runners.cjs#stryker with Vitest or Jest. The linked package resolves through node_modules to a source directory inside the repo.
 - The checker keeps go.mod, Cargo.toml, package.json, pom.xml, pyproject.toml, build.gradle, build.gradle.kts, settings.gradle, settings.gradle.kts, *.csproj and *.fsproj, also when they are not inputs. It also keeps .mutagate, symlinks, installed dependencies and build directories. Blanking preserves directory entries.
