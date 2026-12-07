@@ -16,6 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Cached Results run again one time after this update because `scope.cjs` and `base.cjs` now contribute to the Fingerprint.
 - Raw mutants from StrykerJS, Stryker.NET, gomutants and cargo-mutants can carry `end_line`. Diff scoring includes a mutant when any line in its span changed. This optional raw field is the only target-mode Result shape change; Survivor IDs, filtered entries and target-mode text stay the same.
 - Release tags with a suffix, such as `v1.0.0-rc.1`, are now marked prerelease, as `0.x` tags are. Release tags from `v1.0.0-rc.1` on must be SSH-signed.
 - A Git checkout has LF line ends on every OS, also with `core.autocrlf=true`, the Windows default (`.gitattributes`). Before, a Windows clone had CRLF line ends, and the tests of the generated runtime, the README and the Kotlin corpus failed there. CI runs `npm test` and `npm run test:installer` on Windows too.

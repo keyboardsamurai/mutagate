@@ -155,7 +155,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   `--harness copilot` hook calls, session commands in the Copilot root agent
   shell, an inherited SessionStart without a native hook file, `doctor` and
   `install`. `prune.cjs`: the cache prune that the internal `prune` command runs
-  (ADR-0024). `base.cjs` records the Session base at SessionStart and lists changed files (`record`, `changed`, ADR-0029). `install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs` and
+  (ADR-0024). `scope.cjs`: `descriptor`, `membership`, `summaries`, `report` and shared report text (ADR-0033). `base.cjs` records the Session base at SessionStart and lists changed files (`record`, `changed`, ADR-0029). `install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs` and
   `harness.cjs` are not hashed into `fingerprint`; every other helper affects
   results and is in its list.
 - `references/` ships with the skill: `jars.json` (SHA-256-pinned PIT jars),
@@ -213,7 +213,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
 - Hooks fail open: exceptions and malformed payloads exit 0. Hook exit 2 is only
   for deliberate blocks and Claude async survivor delivery; a native Copilot hook
   call exits 0 always. CLI `run --sync` and
-  `check` exit 0 on pass (including final unscored with no mutants to test),
+  `check` exit 0 on pass (including final unscored with no mutants to test or a complete, known empty diff Score scope, ADR-0033),
   1 when below threshold or otherwise unscored, 2 on usage errors,
   3 on error results and infrastructure errors, and 128+signo after a signal
   once a tool was started. Usage errors (errors with
