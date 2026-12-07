@@ -97,15 +97,11 @@ test('a prepared descriptor is pure input to normalize; target-only presentation
   try { const a = m.normalize(raw, f.c, f.target, meta, false, d), b = m.normalize(raw, f.c, f.target, meta, true, d); assert.deepEqual(a, b); assert.equal(a.score, 1); } finally { mock.mock.restore(); syncBuiltinESMExports(); }
 });
 
-test('Runner errors, budgets, deleted tests and PENDING use the existing path without scope summaries', async t => {
+test('Runner errors, budgets and deleted tests retain diff scope without whole summaries', async t => {
   const f = fixture(t); await f.start(); await m.register(f.c, testFile);
   const mock = t.mock.method(scope, 'summaries', () => { throw Error('scope path must not run'); });
   for (const e of [outcome.fail('budget', 'cut'), outcome.fail('unscored', 'no tests'), outcome.fail('infra', 'missing tool'), outcome.fail(undefined, 'red baseline', { located: [{ file: testFile, line: 'red baseline' }] })]) {
-    const r = await m.runTarget(f.c, f.key, async () => { throw e; }); assert.ok(['error', 'unscored'].includes(r.status)); assert.equal('scope' in r, false); assert.equal('scope_empty' in r, false);
-  }
-  for (const raw of [[mu('PENDING')], [mu('KILLED'), mu('PENDING', 4)], [mu(), mu('PENDING', 4, { ignored: true })]]) {
-    assert.deepEqual(normalize(f, raw), normalize(f, raw, undefined, { scoreScope: 'target' }));
-    const r = await m.runTarget(f.c, f.key, async () => ({ raw })); assert.equal('scope' in r, false); assert.equal('scope_empty' in r, false);
+    const r = await m.runTarget(f.c, f.key, async () => { throw e; }); assert.ok(['error', 'unscored'].includes(r.status)); assert.equal(r.scope, 'diff'); assert.equal('whole_target' in r, false); assert.equal('scope_empty' in r, false);
   }
   fs.rmSync(path.join(f.c.repo, testFile)); const r = await m.runTarget(f.c, f.key, async () => { throw Error('deleted tests must not run'); }); assert.equal(r.tests_deleted, true); assert.equal('whole_target' in r, false); assert.equal(mock.mock.calls.length, 0);
 });

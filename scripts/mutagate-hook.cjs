@@ -605,7 +605,7 @@ const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it 
 function normalize(raw, c, t, meta = {}, diff = true, scope) {
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
-  if (c.config.scoreScope === 'diff' && !raw.some(m => m.status === 'PENDING')) return normalizeScope(raw, c, t, meta, scope, invalid ? null : waivers);
+  if (c.config.scoreScope === 'diff') return normalizeScope(raw, c, t, meta, scope, invalid ? null : waivers);
   if (invalid) waivers = []; // an invalid file adds no waivers; it must not turn the gate off
   const filtered = [],
     mutants = raw.map(m => ({ ...m, file: slash(m.file === path.basename(t.file) ? t.file : m.file) }));
@@ -671,7 +671,7 @@ function normalizeScope(raw, c, t, meta, descriptor, waivers) {
     { selected, whole: { survivors, filtered, ...whole_target }, outside, warnings, scope_empty } = runtimeRequire('./scope.cjs').summaries(raw, t, c.config, d, waivers);
   return { schema: 1, target: t.target, language: t.language, runner: languages.byId(t.language)?.resultRunner, tests: t.testNames,
     started_at: meta.started_at || new Date().toISOString(), duration_ms: meta.duration_ms || 0, ...selected, warnings, ...meta,
-    scope: 'diff', whole_target, outside_scope_survivors: outside, scope_fallback: d.kind === 'unavailable' ? d.reason : null, scope_empty };
+    scope: 'diff', ...!raw.some(m => m.status === 'PENDING') ? { whole_target } : {}, outside_scope_survivors: outside, scope_fallback: d.kind === 'unavailable' ? d.reason : null, scope_empty };
 }
 const FOOTER = "Kill survivors with tests; don't weaken reachable code to pass, and tell the user about any production change made for the gate. Details: mutagate status. Playbook: references/survivor-playbook.md.";
 
@@ -740,7 +740,7 @@ async function execute(c, key, t, choices, start, attempts, runner, scope) {
         started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
         status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
         threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
-        error_mutants: 0, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts, agent_caused: !!cause } : {}
+        error_mutants: 0, ...c.config.scoreScope === 'diff' ? { scope: 'diff' } : {}, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts, agent_caused: !!cause } : {}
       };
     }
     return { result };

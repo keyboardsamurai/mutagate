@@ -34,6 +34,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Incomplete diff runs keep diff scoring: an in-scope pass becomes unscored with an incomplete-run reason, and an in-scope below Result still blocks. Failures and incomplete Results carry `scope: "diff"` without `whole_target` or an empty-scope allow.
 - Diff runs keep the Target lock until publication completes. A competing Clipped run cannot start in that wait and invalidate the fresh Result.
 - Diff scope treats a missing Session base at resume or compact as late and scores the whole Target with a reason. It keeps an existing base unchanged.
 - The waiver guard now stops four more agent writes to `.mutagate/waivers.json` ([#96](https://github.com/keyboardsamurai/mutagate/issues/96)). Before, the hook allowed them: a patch file header with blanks before `***` (Codex and Copilot apply it) or with U+0085 there (Codex applies it), a header path with U+0085 at its end (Codex removes it), the path in another case on macOS and Windows (`.MUTAGATE/WAIVERS.JSON`), and the plain path when `.mutagate` is a symlink. The hook now compares the real path of each file with the real path of the waiver file. A header with blanks before `***` still gives no Registration: in a hunk, such a line is a context line.

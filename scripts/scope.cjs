@@ -83,7 +83,7 @@ function summaries(raw, target, config, d, waivers = []) {
   const incomplete = raw.some(m => m.status === 'PENDING');
   const scope_empty = d.kind !== 'unavailable' && !incomplete && !selected.some(m => !m.rule);
   if (scope_empty) chosen.error = `no mutants on lines changed since the Session base in ${target.file}${chosen.filtered_junk ? ` (${chosen.filtered_junk} filtered as junk)` : ''}`;
-  if (incomplete) { whole.status = chosen.status = 'unscored'; whole.error = chosen.error = 'mutation run is incomplete'; }
+  if (incomplete) for (const r of [whole, chosen]) if (r.status !== 'below') { r.status = 'unscored'; r.error = 'mutation run is incomplete'; }
   return { selected: chosen, whole, outside: summary(outside, target, config, waivers).survivors, warnings: [...warnings], scope_empty };
 }
 function summary(mutants, target, config, waivers) {

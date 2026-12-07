@@ -71,3 +71,25 @@ for (const mode of ['diff', 'target']) test(`B-B1: ${mode} holds its Target clai
   assert.ok(f.loaded(), 'publication must remain usable');
   assert.equal(m.verdict(f.c, f.key, f.record()).obligation, 'none');
 });
+
+for (const inside of ['KILLED', 'SURVIVED', 'PENDING', null]) test(`B-B2: incomplete diff with ${inside} inside keeps only the selected obligation`, async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile);
+  f.put(source, text.replace('n >= 5', 'n > 5'));
+  const raw = [...inside ? [mu(inside, 3)] : [], mu('SURVIVED', 4), mu('SURVIVED', 4, { mutator: 'X' }), mu('PENDING', 4, { mutator: 'Y' })];
+  const r = await m.runTarget(f.c, f.key, async () => ({ raw })), below = inside === 'SURVIVED';
+  assert.equal(r.scope, 'diff'); assert.equal(r.scope_empty, false); assert.equal('whole_target' in r, false);
+  assert.equal(r.status, below ? 'below' : 'unscored');
+  if (!below) assert.equal(r.error, 'mutation run is incomplete');
+  assert.equal(r.outside_scope_survivors.length, 2);
+  const v = m.verdict(f.c, f.key, f.record());
+  assert.deepEqual([v.code, v.obligation], [1, below ? 'block' : 'warn']);
+  assert.doesNotMatch(m.report(r, f.c.config), /Whole Target:/);
+});
+
+test('C-N2: failed diff Results retain scope without a whole-Target summary', async t => {
+  const f = fixture(t); await f.start(); await m.register(f.c, testFile);
+  for (const kind of ['infra', 'budget', 'unscored', undefined]) {
+    const r = await m.runTarget(f.c, f.key, async () => { throw Object.assign(Error('tool failed'), { kind }); });
+    assert.equal(r.scope, 'diff'); assert.equal('whole_target' in r, false); assert.equal('scope_empty' in r, false);
+  }
+});
