@@ -50,12 +50,14 @@ At `1d36b96`, the diff rows add 209 cuts in six order pairs: 197 pass and 12 ret
 
 Rechecked at `95d5d3d` after the diff-scope review repairs: the sweep covers 899 cuts in 31 scenario/order pairs and the named rows, with 0 failures and 0 skips (386.9 s). All 11 mutants are caught on every named row (8.6 s). The repairs add no durable write boundary or new recovery transition.
 
+Rechecked at `e9a3b56` after stored diff descriptors: 899 cuts in 31 pairs plus the named rows, 0 failures or skips (314.4 s). All 11 mutants are caught on every named row (17.6 s). Storing the descriptor uses the existing Result write; no durable boundary changed.
+
 Allow about five minutes for the full check and a few seconds for the mutants.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `95d5d3d`
+## Coverage at sync commit `e9a3b56`
 
 | Scenario | What it checks |
 | --- | --- |
