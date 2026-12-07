@@ -38,3 +38,14 @@ test('A-B1: span overlap includes both endpoints and ignores invalid end lines',
   }
   assert.equal(at(7, 6).in_scope, false);
 });
+
+for (const start of ['resume', 'compact', 'startup', 'new', undefined]) test(`A-B2: SessionStart ${start} records the correct missing-base provenance`, async t => {
+  const f = fixture(t);
+  f.put(source, text.replace('>= 5', '>= 6')); f.git('commit', '-qam', 'work before the missing base');
+  await m.handleHook(f.c, { source: start }, 'SessionStart');
+  const early = !['resume', 'compact'].includes(start), bytes = fs.readFileSync(f.baseFile, 'utf8');
+  assert.equal(JSON.parse(bytes).early, early);
+  if (early) assert.deepEqual(m.scoreDescriptor(f.c, f.target).lines, []);
+  else assert.match(m.scoreDescriptor(f.c, f.target).reason, /recorded late/);
+  await f.start(); assert.equal(fs.readFileSync(f.baseFile, 'utf8'), bytes, 'a later start cannot upgrade the base');
+});

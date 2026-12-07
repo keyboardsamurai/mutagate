@@ -858,7 +858,7 @@ export async function handleHook(c, p, event, raw = p) {
     try { if (exists(c.data)) markRepo(c); schedulePrune(c); } catch {} // cache housekeeping never costs the banner; register marks new data dirs
     const off = pf.ready(c);
     if (off) return { notice: off };
-    sessionBase(c, true); // A resume or compact keeps the first Session base (ADR-0029).
+    sessionBase(c, !['resume', 'compact'].includes(p.source)); // A missing base on resume or compact is late (ADR-0033).
     const diagnostics = await configDiagnostics(c);
     const d = detect(c);
     const rerunText = rerunNotice(c, c.args.installed ?? p.installed, pf.label || c.harness), banner = // install stamp: --installed in the hook command, installed in the adapter payload
