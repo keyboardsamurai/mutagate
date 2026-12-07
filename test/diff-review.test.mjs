@@ -49,3 +49,25 @@ for (const start of ['resume', 'compact', 'startup', 'new', undefined]) test(`A-
   else assert.match(m.scoreDescriptor(f.c, f.target).reason, /recorded late/);
   await f.start(); assert.equal(fs.readFileSync(f.baseFile, 'utf8'), bytes, 'a later start cannot upgrade the base');
 });
+
+for (const mode of ['diff', 'target']) test(`B-B1: ${mode} holds its Target claim while publication waits, so a clipped competitor cannot erase the Result`, async t => {
+  const f = fixture(t, { scoreScope: mode }); await f.start(); await m.register(f.c, testFile);
+  f.put(source, text.replace('n + 1', 'n + 2'));
+  const stateLock = f.c.stateFile + '.lock'; let waiting, published, starts = 0;
+  const atPublish = new Promise(resolve => { waiting = resolve; }), didPublish = new Promise(resolve => { published = resolve; });
+  const link = fs.linkSync;
+  t.mock.method(fs, 'linkSync', (from, to) => { if (to === stateLock && fs.existsSync(stateLock)) waiting(); return link(from, to); });
+  const unlock = () => fs.rmSync(stateLock, { force: true }); t.after(unlock);
+  const worker = m.runTarget(f.c, f.key, async () => {
+    fs.writeFileSync(stateLock, JSON.stringify({ pid: process.pid, token: 'held-session' }));
+    return { raw: [mu('KILLED', 4, { method: 'other' })] };
+  }).then(r => { published(); return r; });
+  await atPublish;
+  t.mock.method(m.runners(), 'pit', async () => { starts++; unlock(); await didPublish; throw Object.assign(Error('clipped'), { kind: 'budget' }); });
+  const timer = setTimeout(unlock, 100); t.after(() => clearTimeout(timer));
+  const competitor = m.runTarget({ ...f.c, budgetSec: 1 }, f.key);
+  const [r] = await Promise.all([worker, competitor]);
+  assert.ok(r, 'worker publishes'); assert.equal(starts, 0, 'competitor must reuse the published Result');
+  assert.ok(f.loaded(), 'publication must remain usable');
+  assert.equal(m.verdict(f.c, f.key, f.record()).obligation, 'none');
+});

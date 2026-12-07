@@ -297,7 +297,7 @@ const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)
 const baseFile = c => path.join(c.data, 'base', c.session + '.json'), baseOff = c => path.join(c.data, 'base', c.session + '.off'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
 const baseError = (c, e) => { trace(c, 'base', { decision: 'error', error: clean(e.message) }); if (e.code === 'ETIMEDOUT') try { atomic(baseOff(c), e.message); } catch {} };
 const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = !exists(baseOff(c)) && b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { baseError(c, e); return 'HEAD'; } };
-// A scoring descriptor is prepared before locks; its stat witness detects writes during preparation or a lock wait.
+// A scoring descriptor is prepared outside the session lock; its stat witness detects writes during preparation or a lock wait.
 const runningScopes = new WeakMap(), scopeStamps = new WeakMap(), scopeStamp = (c, t) => runtimeRequire('./inputs.cjs').stamp([baseFile(c), baseOff(c), path.join(c.repo, t.file)]);
 export function scoreDescriptor(c, t) {
   if (c.config.scoreScope !== 'diff' || !t) return undefined;
@@ -483,14 +483,13 @@ export async function runTarget(c, key, runner) {
       if (attempt && c.settle && !await c.settle()) return null; // retry after edits; async settle waits for edits/builds
       const { targets, choices } = state(c), t = targets[key];
       if (!t || gone(c, t)) return null;
-      if (scope && attempt) { release?.(); release = null; scope = scoreDescriptor(c, t); release = await take(); if (!release) return null; }
+      if (scope && attempt) scope = scoreDescriptor(c, t);
       if (!scopeUnwritten(c, t, scope)) continue;
       const prior = scope && statKeyOrEmpty(resultFile(c, key));
       const start = Date.now(), files = runtimeRequire('./inputs.cjs').inputFiles(c, t), seen = stamp(c, files), // the stat keys first, then the fingerprint
         fp = fingerprint(c, t, files, scope), attempts = cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1; // ADR-0003
       const { result, clipped } = await execute(c, key, t, choices, start, attempts, runner, scope);
       if (clipped) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: clipped.message }); return null; }
-      if (scope) { release(); release = null; } // Recompute the descriptor without a Target lock, before the state lock.
       const published = await publish(c, key, t, result, fp, seen, prior);
       trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
       if (published) return identify(dropResult(c, state(c).targets[key], result), t.generation);

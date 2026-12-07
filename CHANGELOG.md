@@ -16,7 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
-- Raw mutants from StrykerJS, Stryker.NET and cargo-mutants can carry `end_line`. Diff scoring includes a mutant when any line in its span changed. This optional raw field is the only target-mode Result shape change; Survivor IDs, filtered entries and target-mode text stay the same.
+- Raw mutants from StrykerJS, Stryker.NET, gomutants and cargo-mutants can carry `end_line`. Diff scoring includes a mutant when any line in its span changed. This optional raw field is the only target-mode Result shape change; Survivor IDs, filtered entries and target-mode text stay the same.
 - Release tags with a suffix, such as `v1.0.0-rc.1`, are now marked prerelease, as `0.x` tags are. Release tags from `v1.0.0-rc.1` on must be SSH-signed.
 - A Git checkout has LF line ends on every OS, also with `core.autocrlf=true`, the Windows default (`.gitattributes`). Before, a Windows clone had CRLF line ends, and the tests of the generated runtime, the README and the Kotlin corpus failed there. CI runs `npm test` and `npm run test:installer` on Windows too.
 - A file whose extension no language owns now has no language. Before, mutagate took every unknown extension as TypeScript and started Stryker for it. Now hooks ignore such a file (for example, a test glob match `__tests__/data.json` registers nothing), and `mutagate run` on it is a usage error (exit 2) that names the supported languages. These extensions have a language: `.java`, `.kt`, `.py`, `.go`, `.cs`, `.ts`, `.tsx`, `.js`, `.jsx` and `.rs` (opt-in, see Added), and through a test also `.mjs`, `.cjs`, `.mts`, `.cts`, `.vue` and `.svelte`. As before, a test can register these six and resolve to them, and an edit to one of them alone gives no "not mutation-tested" hint (ADR-0025). Existing cached results run again once after the upgrade.
@@ -34,6 +34,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Diff runs keep the Target lock until publication completes. A competing Clipped run cannot start in that wait and invalidate the fresh Result.
 - Diff scope treats a missing Session base at resume or compact as late and scores the whole Target with a reason. It keeps an existing base unchanged.
 - The waiver guard now stops four more agent writes to `.mutagate/waivers.json` ([#96](https://github.com/keyboardsamurai/mutagate/issues/96)). Before, the hook allowed them: a patch file header with blanks before `***` (Codex and Copilot apply it) or with U+0085 there (Codex applies it), a header path with U+0085 at its end (Codex removes it), the path in another case on macOS and Windows (`.MUTAGATE/WAIVERS.JSON`), and the plain path when `.mutagate` is a symlink. The hook now compares the real path of each file with the real path of the waiver file. A header with blanks before `***` still gives no Registration: in a hunk, such a line is a context line.
 - `doctor` now passes its C# mutation smoke check with .NET 10 and Stryker.NET installed. The probe project now lives in a temporary directory outside the cache. Before, the input walk excluded its `.csproj` files under the cache, so Stryker.NET received a scratch copy with no project files (#108).
