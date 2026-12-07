@@ -231,6 +231,65 @@ test('resolve: a JVM test targets the class of its stem, and an imported class o
   assert.deepEqual(resolve(app, 'src/test/java/acme/FooTest.java', {config: {testGlobs: [], mainRoots: ['app']}}).targets.map(x => x.target), ['acme.Foo']);
 });
 
+test('resolve: JVM source sets include custom production names, with test sets and resources excluded', () => {
+  for (const [ext, lang] of [['java', 'java'], ['kt', 'kotlin']]) {
+    const test = `app/src/jvmTest/${lang}/a/WidgetTest.${ext}`;
+    for (const root of [`src/commonMain/${lang}`, `src/jvmMain/${lang}`, `src/commonJvmAndroid/${lang}`, `src/feature2/${lang}`, 'common/src', 'jvm/src', 'jvmAndPosix/src']) {
+      const target = `app/${root}/a/Types.${ext}`, repo = {'app/build.gradle.kts': '', [target]: 'package a;\nclass Widget {}', [test]: 'package a;\nclass WidgetTest {}'};
+      assert.equal(resolve(repo, test).targets[0].file, target, root);
+      repo['app/child/pom.xml'] = ''; repo[`app/child/${root}/a/Widget.${ext}`] = repo[target]; delete repo[target];
+      assert.deepEqual(resolve(repo, test), {candidates: ['a.Widget']}, 'source sets keep module boundaries');
+    }
+    for (const root of [`src/commonTest/${lang}`, `src/testFixtures/${lang}`, `src/integrationTest/${lang}`, `src/jvmMain/resources`, 'common/test', 'jvm/test', 'custom/src']) {
+      const target = `app/${root}/a/Widget.${ext}`, repo = {[test]: 'package a; class WidgetTest {}', [target]: 'package a; class Widget {}'};
+      assert.deepEqual(resolve(repo, test), {candidates: []}, root);
+      if (root === 'custom/src') assert.equal(resolve(repo, test, {config: {mainRoots: ['app/custom/src']}}).targets[0].file, target);
+    }
+  }
+});
+
+test('resolve: JVM imports veto another package with the same simple name, without choosing an import', () => {
+  const test = 'server/jvm/test/a/CIOHttpClientTest.kt', target = 'server/common/src/server/CIO.kt',
+    repo = {'server/build.gradle.kts': '', 'client/build.gradle.kts': '', [target]: 'package server\nobject CIO',
+      'client/common/src/client/CIOCommon.kt': 'package client\nobject CIO',
+      'server/common/src/a/HttpClient.kt': 'package a\nclass HttpClient'};
+  for (const imp of ['import client.CIO', 'import client.*', 'import external.CIO', 'import client.Other as CIO']) {
+    repo[test] = 'package a\n' + imp + '\nclass CIOHttpClientTest {}';
+    assert.equal(resolve(repo, test).targets, undefined, imp);
+    for (const chosen of [target, 'server.CIO']) assert.equal(resolve(repo, test, {chosen}).targets[0].file, target, 'explicit choice wins');
+  }
+  for (const imp of ['import server.CIO', 'import client.CIO as ClientCIO', 'import absent.*', '/*\nimport client.CIO\n*/', 'val text = """\nimport client.CIO\n"""']) {
+    repo[test] = 'package a\n' + imp + '\nclass CIOHttpClientTest {}';
+    assert.equal(resolve(repo, test).targets[0].file, target, imp);
+  }
+  repo[test] = 'package a\nimport client.CIO\nclass CIOHttpClientTest {}';
+  delete repo[target];
+  assert.equal(resolve(repo, test).targets, undefined, 'an import cannot select another module');
+  const behavior = 'server/jvm/test/a/BehaviorTest.kt';
+  repo[behavior] = 'package a\nimport a.HttpClient\nclass BehaviorTest {}';
+  assert.equal(resolve(repo, behavior).targets, undefined, 'no same-package or import fallback');
+});
+
+test('resolve: Java import veto reads semicolon-separated imports and Java comment ends', () => {
+  const test = 'src/test/java/a/WidgetTest.java', target = 'src/shared/java/a/Widget.java', repo = {[target]: 'package a; class Widget {}'};
+  for (const source of ['package a; import other.Widget; class WidgetTest {}', '/* Java comments do not nest: /* */\nimport other.Widget;\nclass WidgetTest {}']) {
+    repo[test] = source;
+    assert.equal(resolve(repo, test).targets, undefined);
+  }
+  repo[test] = 'package a;\nimport static other.Widget;\nclass WidgetTest {}';
+  assert.equal(resolve(repo, test).targets[0].file, target, 'a static member is no class import');
+});
+
+test('resolve: a JVM source-set scan visits the Repo file list once and reads each production file once', () => {
+  const test = 'src/test/kotlin/a/WidgetTest.kt', repo = {[test]: 'package a\nclass WidgetTest', 'src/commonMain/kotlin/a/Widget.kt': 'package a\nclass Widget', 'build.gradle.kts': ''}, counts = new Map();
+  let visits = 0;
+  const files = { *[Symbol.iterator]() { for (const f of Object.keys(repo)) { visits++; yield f; } } };
+  const result = languages.resolve({test, files, read: f => { counts.set(f, (counts.get(f) || 0) + 1); return repo[f]; }});
+  assert.equal(result.targets[0].target, 'a.Widget');
+  assert.equal(visits, Object.keys(repo).length);
+  assert.equal(counts.get('src/commonMain/kotlin/a/Widget.kt'), 1);
+});
+
 // #116: name matching cannot make a class of another JVM module a Target.
 test('resolve: JVM exact, prefix and guess matches in another module are only candidates; explicit choices still work', () => {
   for (const build of ['pom.xml', 'build.gradle', 'build.gradle.kts']) for (const ext of ['java', 'kt']) for (const stem of ['Widget', 'WidgetFunctional', 'Wid']) {
@@ -342,8 +401,8 @@ test('resolve: the JVM class scan strips the files of the package of the test an
     return r; };
   const strips = n => { const real = kotlin.kotlinCode; let calls = 0; kotlin.kotlinCode = (...a) => (calls++, real(...a));
     try { const r = resolve(repo(n), 'src/test/java/a/FooTest.java'); return [calls, r.targets.map(x => x.target)]; } finally { kotlin.kotlinCode = real; } };
-  // a.Foo and a.Help (package a), b.Bar (import) and c.FooImpl (guess); 0 and 500 other files strip the same 4
-  assert.deepEqual(strips(0), [4, ['a.Foo', 'b.Bar']]);
+  // Four production files: a.Foo, a.Help (package), b.Bar (import), c.FooImpl (guess), plus the test for the import veto.
+  assert.deepEqual(strips(0), [5, ['a.Foo', 'b.Bar']]);
   assert.deepEqual(strips(500), strips(0));
 });
 

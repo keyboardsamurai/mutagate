@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {cacheRoot,hash} from '../../scripts/mutagate.mjs';
 import {root,scratch} from '../scratch.mjs';
 const fixtures=path.join(root,'test/fixtures');
-const selected=(process.env.MUTAGATE_FIXTURES||'java-maven,java-gradle,java-gradle-multimodule,kotlin-gradle,kotlin-java-mixed,python-pip,python-uv,python-uv-src,python-conftest,ts-jest,ts-vitest,go-module,dotnet-xunit,rust-inline,rust-tests-dir,rust-workspace').split(',').filter(n=>!n.startsWith('eval-'));
+const selected=(process.env.MUTAGATE_FIXTURES||'java-maven,java-gradle,java-gradle-multimodule,kotlin-gradle,kotlin-java-mixed,kotlin-source-set,python-pip,python-uv,python-uv-src,python-conftest,ts-jest,ts-vitest,go-module,dotnet-xunit,rust-inline,rust-tests-dir,rust-workspace').split(',').filter(n=>!n.startsWith('eval-'));
 for(const name of selected)test(name+' weak and strong actual mutation runs',{timeout:1200000},t=>{
   // scratch() drops MUTAGATE_*; keep the runner choice (MUTAGATE_GO_RUNNER=gremlins) and the debug vars. MUTAGATE_DEBUG=1 also keeps the scratch dir (logs, reports, trace).
   const original=path.join(fixtures,name),s=scratch(original,{session:'integration-'+name,env:{...Object.fromEntries(Object.entries(process.env).filter(([k])=>/^MUTAGATE_(GO_RUNNER|DEBUG|TRACE)$/.test(k))),MUTAGATE_RUN_BUDGET_SEC:'540'}}),{repo,env}=s;
