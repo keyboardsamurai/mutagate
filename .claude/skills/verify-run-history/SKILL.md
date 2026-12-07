@@ -30,18 +30,18 @@ Exit 1 means an unexpected outcome, a stale mutant, a bad invocation or a broken
 
 ## Baseline
 
-Measured at `6129b81` on macOS with Node 22.17.1, JDK 21.0.2, the fixture dependencies installed and other checks running on the host. No row was skipped in these runs.
+Measured at `acc57ec` on macOS with Node 22.17.1 and JDK 21.0.2. The host also ran other checks. No row was skipped.
 
 | Mode | Rows | Expected outcome | Measured time |
 | --- | ---: | --- | ---: |
-| Default | 5 | 5 hold | 42.6 s |
-| Full | 21 | 20 hold, 1 known gap (19 hold, 1 skipped on a case-sensitive filesystem) | 205.2 s |
-| Mutants | 11 | 11 reproducible mismatches across 9 mutants (M8 skipped on a case-sensitive filesystem) | 115.1 s |
-| Anchors | 12 citations | All resolve | <1 s |
+| Default | 8 | 8 hold | 96.1 s |
+| Full | 30 | 29 hold, 1 known Maven timestamp gap | 370.5 s |
+| Mutants | 11 | 11 reproducible mismatches across 9 mutants | 102.0 s |
+| Anchors | 15 citations | All resolve | <1 s |
 
-## Coverage at sync commit `38e4f6a`
+## Earlier Runner coverage at `38e4f6a`
 
-This sync changes only directory identity in the PIT write walk: BigInt stats keep large Windows inode IDs distinct, including link targets. The native and large-ID depth tests require the bound constant. The affected linked-directory and build-output-race rows hold (2 rows, 0 skipped, 20.3 s); M7 and M9 are caught (2 rows, 0 skipped, 14.0 s). The full baseline above is from the prior sync.
+That change affected only directory identity in the PIT write walk: BigInt stats keep large Windows inode IDs distinct, including link targets. The native and large-ID depth tests require the bound constant. The affected linked-directory and build-output-race rows hold (2 rows, 0 skipped, 20.3 s); M7 and M9 are caught (2 rows, 0 skipped, 14.0 s). The baseline above includes these controls and the new diff histories.
 
 Each stage writes fixture inputs inside a scratch repository. The CLI runs `run <test> --sync --json`. The project JAR row selects the dependency with `--target`.
 Each fresh comparison starts with clean build output and a separate data directory.

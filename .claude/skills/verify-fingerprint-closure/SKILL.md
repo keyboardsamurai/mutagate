@@ -36,18 +36,20 @@ An unexpected difference, missing Result or surviving mutant exits 1. Inspect th
 
 ## Baseline
 
-Default and anchors measured at `6129b81` with Node 22.17.1. Full and mutants retain their prior outcomes at `99d8272`; they were not rerun at this sync.
+Measured at `acc57ec` on macOS with Node 22.17.1 and JDK 21.0.2. The host also ran other checks. No row was skipped.
 
 | Mode | Outcome on macOS | SKIPPED | Time |
 | --- | --- | ---: | ---: |
-| Default | 3 closed, 7 with no file to blank | 0 | 70.5 s |
-| Full | Prior result: 4 closed, 11 with no file to blank | — | Not rerun |
-| Mutants | Prior result: 9 single-file witnesses across all 6 mutants | — | Not rerun |
-| Anchors | 9 resolve | 0 | <1 s |
+| Default | 6 closed, 7 with no file to blank | 0 | 78.9 s |
+| Full | 7 closed, 11 with no file to blank | 0 | 113.4 s |
+| Mutants | 9 single-file witnesses and 2 private-input witnesses across 8 mutants | 0 | 66.3 s |
+| Anchors | 12 resolve | 0 | <1 s |
 
-## Coverage at sync commit `38e4f6a`
+The two private-input mutants also passed an isolated rerun after the offline fixture setup change (6.2 s).
 
-This sync changes only directory identity in the PIT write walk; input selection is unchanged. The Maven and Gradle multi-module controls match (2 rows with no file to blank, 0 skipped, 9.8 s). The full baseline and input-selection mutant witnesses above are from the prior sync.
+## Earlier Runner coverage at `38e4f6a`
+
+That change affected only directory identity in the PIT write walk; input selection was unchanged. The Maven and Gradle multi-module controls match (2 rows with no file to blank, 0 skipped, 9.8 s). The baseline above reruns these controls, all input-selection mutants and the new private scope inputs.
 
 | Row | File whose bytes changed the pre-fix outcome | Mutant required to open the row |
 | --- | --- | --- |
