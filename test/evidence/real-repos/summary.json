@@ -1,0 +1,797 @@
+{
+  "schema": 1,
+  "measuredAt": "2026-12-07T10:08:44.152330+00:00",
+  "engine": "e114a367abc5f69740a175067e735317507b7526",
+  "packageSha256": "a1caa78fd1a3e647f108831e6d267cb3004e8e523f6ad239c2ed17af02818141",
+  "planned": 240,
+  "completed": 240,
+  "perRepository": [
+    {
+      "repo": "apache/commons-lang",
+      "language": "java",
+      "sha": "a9f5b33e867ba524118a27e87a11fe4d97387eb8",
+      "records": 20,
+      "noTarget": 1,
+      "below080": 3,
+      "pass": 5,
+      "noScore": 11,
+      "unknownResolution": 0,
+      "overRunBudget": 1,
+      "timeToFirstResultSec": {
+        "count": 19,
+        "median": 1.105,
+        "max": 300.134
+      },
+      "cliWallSec": 444.5
+    },
+    {
+      "repo": "google/gson",
+      "language": "java",
+      "sha": "e5ab9264f801b68c775091be52fe76fd5b5f7511",
+      "records": 20,
+      "noTarget": 6,
+      "below080": 9,
+      "pass": 3,
+      "noScore": 2,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 14,
+        "median": 2.0335,
+        "max": 7.434
+      },
+      "cliWallSec": 125.029
+    },
+    {
+      "repo": "square/okhttp",
+      "language": "kotlin",
+      "sha": "ab12bf257088b50989cfb887d59d0663c4dc9313",
+      "records": 20,
+      "noTarget": 15,
+      "below080": 0,
+      "pass": 0,
+      "noScore": 5,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 5,
+        "median": 0.949,
+        "max": 11.187
+      },
+      "cliWallSec": 45.52
+    },
+    {
+      "repo": "ktorio/ktor",
+      "language": "kotlin",
+      "sha": "c385467d41d3feae2d431a5220e1fd06e680ca53",
+      "records": 20,
+      "noTarget": 19,
+      "below080": 0,
+      "pass": 0,
+      "noScore": 1,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 1,
+        "median": 19.319,
+        "max": 19.319
+      },
+      "cliWallSec": 22.249
+    },
+    {
+      "repo": "pallets/click",
+      "language": "python",
+      "sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+      "records": 20,
+      "noTarget": 19,
+      "below080": 0,
+      "pass": 0,
+      "noScore": 1,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 1,
+        "median": 3.558,
+        "max": 3.558
+      },
+      "cliWallSec": 4.307
+    },
+    {
+      "repo": "pallets/flask",
+      "language": "python",
+      "sha": "49943b5a94413a530761350f04e896f76e8d620e",
+      "records": 20,
+      "noTarget": 15,
+      "below080": 3,
+      "pass": 1,
+      "noScore": 1,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 5,
+        "median": 2.735,
+        "max": 3.305
+      },
+      "cliWallSec": 11.746
+    },
+    {
+      "repo": "colinhacks/zod",
+      "language": "typescript",
+      "sha": "9758cb66f47e82328f80ca59974dad0707f9ed48",
+      "records": 20,
+      "noTarget": 18,
+      "below080": 0,
+      "pass": 0,
+      "noScore": 2,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 2,
+        "median": 1.4205,
+        "max": 1.507
+      },
+      "cliWallSec": 6.303
+    },
+    {
+      "repo": "date-fns/date-fns",
+      "language": "typescript",
+      "sha": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+      "records": 20,
+      "noTarget": 20,
+      "below080": 0,
+      "pass": 0,
+      "noScore": 0,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 0,
+        "median": null,
+        "max": null
+      },
+      "cliWallSec": 0.767
+    },
+    {
+      "repo": "go-git/go-git",
+      "language": "go",
+      "sha": "b98e2b819a12a540317f76166bc38295f28aa63d",
+      "records": 20,
+      "noTarget": 3,
+      "below080": 13,
+      "pass": 3,
+      "noScore": 1,
+      "unknownResolution": 0,
+      "overRunBudget": 1,
+      "timeToFirstResultSec": {
+        "count": 17,
+        "median": 18.547,
+        "max": 300.121
+      },
+      "cliWallSec": 1051.22
+    },
+    {
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "sha": "eb4d4b52e5a0cf794e915ac2a62f0b0e3c631fa8",
+      "records": 20,
+      "noTarget": 2,
+      "below080": 10,
+      "pass": 6,
+      "noScore": 2,
+      "unknownResolution": 0,
+      "overRunBudget": 1,
+      "timeToFirstResultSec": {
+        "count": 17,
+        "median": 14.248,
+        "max": 300.066
+      },
+      "cliWallSec": 1009.258
+    },
+    {
+      "repo": "Humanizr/Humanizer",
+      "language": "csharp",
+      "sha": "4574b93883bf48e3f0f3bca73297054537317ab2",
+      "records": 20,
+      "noTarget": 18,
+      "below080": 0,
+      "pass": 0,
+      "noScore": 2,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 2,
+        "median": 3.8694999999999995,
+        "max": 4.754
+      },
+      "cliWallSec": 9.19
+    },
+    {
+      "repo": "FluentValidation/FluentValidation",
+      "language": "csharp",
+      "sha": "5903fa65863ec66dabf10646b9c09b33130a03e8",
+      "records": 20,
+      "noTarget": 12,
+      "below080": 0,
+      "pass": 0,
+      "noScore": 8,
+      "unknownResolution": 0,
+      "overRunBudget": 0,
+      "timeToFirstResultSec": {
+        "count": 8,
+        "median": 2.733,
+        "max": 3.1
+      },
+      "cliWallSec": 22.648
+    }
+  ],
+  "totals": {
+    "records": 240,
+    "noTarget": 148,
+    "below080": 38,
+    "pass": 18,
+    "noScore": 36,
+    "unknownResolution": 0,
+    "overRunBudget": 3
+  },
+  "jvm": {
+    "sampled": 80,
+    "noTarget": 41
+  },
+  "scope": {
+    "resolved": 92,
+    "below": 38,
+    "unknown": 36,
+    "scoredResolved": 56
+  },
+  "budgets": {
+    "mutationRuns": 200,
+    "overruns": 3,
+    "fileWallOverruns": 3,
+    "resolvedCalls": 92,
+    "overrunCalls": 3
+  },
+  "decisions": {
+    "issue32": {
+      "source": "https://github.com/keyboardsamurai/mutagate/issues/32#issuecomment-6892315173",
+      "numeratorDefinition": "Sampled JVM test files without a Target, including default test-glob rejection.",
+      "denominatorDefinition": "All sampled Java and Kotlin test files.",
+      "numerator": 41,
+      "denominator": 80,
+      "percent": 51.24999999999999,
+      "strictThresholdPercent": 25,
+      "triggered": true
+    },
+    "issue30ResolvedReading": {
+      "source": "https://github.com/keyboardsamurai/mutagate/issues/29#issuecomment-6892314449",
+      "numeratorDefinition": "Resolved test files with a primary Target score below 0.80 under gateSecondaries=false.",
+      "denominatorDefinition": "All resolved sampled test files, including errors and final unscored Results.",
+      "numerator": 38,
+      "denominator": 92,
+      "percent": 41.30434782608695,
+      "unknownScores": 36,
+      "possiblePercentInterval": [
+        41.30434782608695,
+        80.43478260869566
+      ],
+      "strictThresholdPercent": 20,
+      "triggered": true
+    },
+    "issue30AllFilesReading": {
+      "source": "https://github.com/keyboardsamurai/mutagate/issues/30#issuecomment-6892314657",
+      "numeratorDefinition": "Same observed below-0.80 numerator.",
+      "denominatorDefinition": "All 240 sampled people-written test files, reading issue #30 literally.",
+      "numerator": 38,
+      "denominator": 240,
+      "percent": 15.833333333333332,
+      "unscoredResolvedFiles": 36,
+      "unresolvedFiles": 148,
+      "interpretation": "Observed fraction is below 20%; it is not evidence that unknown or unresolved files pass. The explicit resolved denominator in #29 triggers scope in 1.0; this stage does not silently select a different policy."
+    }
+  },
+  "kotlin": {
+    "sampledFiles": 40,
+    "unresolvedFiles": 34,
+    "resolvedFiles": 6,
+    "filesWithPrimaryScore": 0,
+    "targetResults": 35,
+    "resultStatuses": {
+      "error": 35
+    },
+    "survivorsAvailableForReview": 0,
+    "missedJunk": null,
+    "conclusion": "Not measurable: every resolved Kotlin call failed in the Gradle setup/classpath path before mutation; there are no survivors to inspect. This is not evidence of zero missed junk.",
+    "failures": [
+      "OkHttp: the generated allprojects init script violates Gradle Isolated Projects.",
+      "Ktor: the Runner derives a nested project name from a path although settings map the directory to a flat Gradle project name."
+    ],
+    "survivors": []
+  },
+  "missingFiles": [],
+  "swaps": [],
+  "families": [
+    {
+      "family": "Scored (control)",
+      "files": 56,
+      "repos": {
+        "apache/commons-lang": 8,
+        "google/gson": 12,
+        "pallets/flask": 4,
+        "go-git/go-git": 16,
+        "gin-gonic/gin": 16
+      },
+      "languages": {
+        "java": 20,
+        "python": 4,
+        "go": 32
+      },
+      "ids": [
+        "apache--commons-lang/01",
+        "apache--commons-lang/02",
+        "apache--commons-lang/03",
+        "apache--commons-lang/13",
+        "apache--commons-lang/14",
+        "apache--commons-lang/16",
+        "apache--commons-lang/17",
+        "apache--commons-lang/20",
+        "google--gson/01",
+        "google--gson/05",
+        "google--gson/07",
+        "google--gson/09",
+        "google--gson/11",
+        "google--gson/12",
+        "google--gson/13",
+        "google--gson/15",
+        "google--gson/16",
+        "google--gson/17",
+        "google--gson/18",
+        "google--gson/20",
+        "pallets--flask/05",
+        "pallets--flask/07",
+        "pallets--flask/10",
+        "pallets--flask/11",
+        "go-git--go-git/01",
+        "go-git--go-git/02",
+        "go-git--go-git/03",
+        "go-git--go-git/05",
+        "go-git--go-git/06",
+        "go-git--go-git/07",
+        "go-git--go-git/08",
+        "go-git--go-git/09",
+        "go-git--go-git/10",
+        "go-git--go-git/12",
+        "go-git--go-git/13",
+        "go-git--go-git/14",
+        "go-git--go-git/16",
+        "go-git--go-git/17",
+        "go-git--go-git/18",
+        "go-git--go-git/20",
+        "gin-gonic--gin/01",
+        "gin-gonic--gin/02",
+        "gin-gonic--gin/04",
+        "gin-gonic--gin/05",
+        "gin-gonic--gin/06",
+        "gin-gonic--gin/07",
+        "gin-gonic--gin/08",
+        "gin-gonic--gin/09",
+        "gin-gonic--gin/11",
+        "gin-gonic--gin/12",
+        "gin-gonic--gin/13",
+        "gin-gonic--gin/14",
+        "gin-gonic--gin/15",
+        "gin-gonic--gin/18",
+        "gin-gonic--gin/19",
+        "gin-gonic--gin/20"
+      ]
+    },
+    {
+      "family": "Run budget exceeded",
+      "files": 3,
+      "repos": {
+        "apache/commons-lang": 1,
+        "go-git/go-git": 1,
+        "gin-gonic/gin": 1
+      },
+      "languages": {
+        "java": 1,
+        "go": 2
+      },
+      "ids": [
+        "apache--commons-lang/04",
+        "go-git--go-git/04",
+        "gin-gonic--gin/16"
+      ]
+    },
+    {
+      "family": "No mutants to test",
+      "files": 5,
+      "repos": {
+        "apache/commons-lang": 3,
+        "google/gson": 2
+      },
+      "languages": {
+        "java": 5
+      },
+      "ids": [
+        "apache--commons-lang/05",
+        "apache--commons-lang/18",
+        "apache--commons-lang/19",
+        "google--gson/04",
+        "google--gson/06"
+      ]
+    },
+    {
+      "family": "Commons Lang PIT baseline family (Q2)",
+      "files": 7,
+      "repos": {
+        "apache/commons-lang": 7
+      },
+      "languages": {
+        "java": 7
+      },
+      "ids": [
+        "apache--commons-lang/06",
+        "apache--commons-lang/07",
+        "apache--commons-lang/08",
+        "apache--commons-lang/09",
+        "apache--commons-lang/11",
+        "apache--commons-lang/12",
+        "apache--commons-lang/15"
+      ]
+    },
+    {
+      "family": "JVM behavior name / no unique name",
+      "files": 17,
+      "repos": {
+        "apache/commons-lang": 1,
+        "google/gson": 4,
+        "square/okhttp": 4,
+        "ktorio/ktor": 8
+      },
+      "languages": {
+        "java": 5,
+        "kotlin": 12
+      },
+      "ids": [
+        "apache--commons-lang/10",
+        "google--gson/02",
+        "google--gson/03",
+        "google--gson/14",
+        "google--gson/19",
+        "square--okhttp/03",
+        "square--okhttp/04",
+        "square--okhttp/06",
+        "square--okhttp/17",
+        "ktorio--ktor/01",
+        "ktorio--ktor/02",
+        "ktorio--ktor/04",
+        "ktorio--ktor/07",
+        "ktorio--ktor/09",
+        "ktorio--ktor/11",
+        "ktorio--ktor/18",
+        "ktorio--ktor/19"
+      ]
+    },
+    {
+      "family": "Ambiguous name candidates",
+      "files": 5,
+      "repos": {
+        "google/gson": 2,
+        "pallets/flask": 2,
+        "colinhacks/zod": 1
+      },
+      "languages": {
+        "java": 2,
+        "python": 2,
+        "typescript": 1
+      },
+      "ids": [
+        "google--gson/08",
+        "google--gson/10",
+        "pallets--flask/01",
+        "pallets--flask/19",
+        "colinhacks--zod/15"
+      ]
+    },
+    {
+      "family": "Runner: Gradle Isolated Projects (E1)",
+      "files": 5,
+      "repos": {
+        "square/okhttp": 5
+      },
+      "languages": {
+        "kotlin": 5
+      },
+      "ids": [
+        "square--okhttp/01",
+        "square--okhttp/02",
+        "square--okhttp/05",
+        "square--okhttp/14",
+        "square--okhttp/20"
+      ]
+    },
+    {
+      "family": "JVM production roots (name match after layout)",
+      "files": 22,
+      "repos": {
+        "square/okhttp": 11,
+        "ktorio/ktor": 11
+      },
+      "languages": {
+        "kotlin": 22
+      },
+      "ids": [
+        "square--okhttp/07",
+        "square--okhttp/08",
+        "square--okhttp/09",
+        "square--okhttp/10",
+        "square--okhttp/11",
+        "square--okhttp/12",
+        "square--okhttp/13",
+        "square--okhttp/15",
+        "square--okhttp/16",
+        "square--okhttp/18",
+        "square--okhttp/19",
+        "ktorio--ktor/03",
+        "ktorio--ktor/05",
+        "ktorio--ktor/06",
+        "ktorio--ktor/08",
+        "ktorio--ktor/10",
+        "ktorio--ktor/12",
+        "ktorio--ktor/14",
+        "ktorio--ktor/15",
+        "ktorio--ktor/16",
+        "ktorio--ktor/17",
+        "ktorio--ktor/20"
+      ]
+    },
+    {
+      "family": "Runner: Gradle project path (E1)",
+      "files": 1,
+      "repos": {
+        "ktorio/ktor": 1
+      },
+      "languages": {
+        "kotlin": 1
+      },
+      "ids": [
+        "ktorio--ktor/13"
+      ]
+    },
+    {
+      "family": "Python behavior / package / nested name (Q1)",
+      "files": 32,
+      "repos": {
+        "pallets/click": 19,
+        "pallets/flask": 13
+      },
+      "languages": {
+        "python": 32
+      },
+      "ids": [
+        "pallets--click/01",
+        "pallets--click/02",
+        "pallets--click/03",
+        "pallets--click/04",
+        "pallets--click/05",
+        "pallets--click/06",
+        "pallets--click/07",
+        "pallets--click/08",
+        "pallets--click/09",
+        "pallets--click/10",
+        "pallets--click/11",
+        "pallets--click/12",
+        "pallets--click/13",
+        "pallets--click/14",
+        "pallets--click/15",
+        "pallets--click/16",
+        "pallets--click/18",
+        "pallets--click/19",
+        "pallets--click/20",
+        "pallets--flask/02",
+        "pallets--flask/03",
+        "pallets--flask/04",
+        "pallets--flask/06",
+        "pallets--flask/08",
+        "pallets--flask/09",
+        "pallets--flask/12",
+        "pallets--flask/13",
+        "pallets--flask/14",
+        "pallets--flask/15",
+        "pallets--flask/16",
+        "pallets--flask/17",
+        "pallets--flask/20"
+      ]
+    },
+    {
+      "family": "Other: pending / no test exercises Target",
+      "files": 3,
+      "repos": {
+        "pallets/click": 1,
+        "pallets/flask": 1,
+        "gin-gonic/gin": 1
+      },
+      "languages": {
+        "python": 2,
+        "go": 1
+      },
+      "ids": [
+        "pallets--click/17",
+        "pallets--flask/18",
+        "gin-gonic--gin/17"
+      ]
+    },
+    {
+      "family": "TypeScript behavior / export / case name",
+      "files": 18,
+      "repos": {
+        "colinhacks/zod": 17,
+        "date-fns/date-fns": 1
+      },
+      "languages": {
+        "typescript": 18
+      },
+      "ids": [
+        "colinhacks--zod/01",
+        "colinhacks--zod/02",
+        "colinhacks--zod/03",
+        "colinhacks--zod/04",
+        "colinhacks--zod/05",
+        "colinhacks--zod/06",
+        "colinhacks--zod/08",
+        "colinhacks--zod/09",
+        "colinhacks--zod/10",
+        "colinhacks--zod/12",
+        "colinhacks--zod/13",
+        "colinhacks--zod/14",
+        "colinhacks--zod/16",
+        "colinhacks--zod/17",
+        "colinhacks--zod/18",
+        "colinhacks--zod/19",
+        "colinhacks--zod/20",
+        "date-fns--date-fns/13"
+      ]
+    },
+    {
+      "family": "Runner: Zod directory symlink (E1)",
+      "files": 2,
+      "repos": {
+        "colinhacks/zod": 2
+      },
+      "languages": {
+        "typescript": 2
+      },
+      "ids": [
+        "colinhacks--zod/07",
+        "colinhacks--zod/11"
+      ]
+    },
+    {
+      "family": "Test glob: colocated test.ts",
+      "files": 19,
+      "repos": {
+        "date-fns/date-fns": 19
+      },
+      "languages": {
+        "typescript": 19
+      },
+      "ids": [
+        "date-fns--date-fns/01",
+        "date-fns--date-fns/02",
+        "date-fns--date-fns/03",
+        "date-fns--date-fns/04",
+        "date-fns--date-fns/05",
+        "date-fns--date-fns/06",
+        "date-fns--date-fns/07",
+        "date-fns--date-fns/08",
+        "date-fns--date-fns/09",
+        "date-fns--date-fns/10",
+        "date-fns--date-fns/11",
+        "date-fns--date-fns/12",
+        "date-fns--date-fns/14",
+        "date-fns--date-fns/15",
+        "date-fns--date-fns/16",
+        "date-fns--date-fns/17",
+        "date-fns--date-fns/18",
+        "date-fns--date-fns/19",
+        "date-fns--date-fns/20"
+      ]
+    },
+    {
+      "family": "Go behavior or foreign package",
+      "files": 5,
+      "repos": {
+        "go-git/go-git": 3,
+        "gin-gonic/gin": 2
+      },
+      "languages": {
+        "go": 5
+      },
+      "ids": [
+        "go-git--go-git/11",
+        "go-git--go-git/15",
+        "go-git--go-git/19",
+        "gin-gonic--gin/03",
+        "gin-gonic--gin/10"
+      ]
+    },
+    {
+      "family": "C# behavior / class in another file",
+      "files": 23,
+      "repos": {
+        "Humanizr/Humanizer": 18,
+        "FluentValidation/FluentValidation": 5
+      },
+      "languages": {
+        "csharp": 23
+      },
+      "ids": [
+        "Humanizr--Humanizer/01",
+        "Humanizr--Humanizer/02",
+        "Humanizr--Humanizer/03",
+        "Humanizr--Humanizer/04",
+        "Humanizr--Humanizer/05",
+        "Humanizr--Humanizer/06",
+        "Humanizr--Humanizer/07",
+        "Humanizr--Humanizer/08",
+        "Humanizr--Humanizer/09",
+        "Humanizr--Humanizer/10",
+        "Humanizr--Humanizer/11",
+        "Humanizr--Humanizer/12",
+        "Humanizr--Humanizer/13",
+        "Humanizr--Humanizer/15",
+        "Humanizr--Humanizer/17",
+        "Humanizr--Humanizer/18",
+        "Humanizr--Humanizer/19",
+        "Humanizr--Humanizer/20",
+        "FluentValidation--FluentValidation/03",
+        "FluentValidation--FluentValidation/09",
+        "FluentValidation--FluentValidation/11",
+        "FluentValidation--FluentValidation/13",
+        "FluentValidation--FluentValidation/14"
+      ]
+    },
+    {
+      "family": "Runner: linked C# Compile inputs (E1)",
+      "files": 10,
+      "repos": {
+        "Humanizr/Humanizer": 2,
+        "FluentValidation/FluentValidation": 8
+      },
+      "languages": {
+        "csharp": 10
+      },
+      "ids": [
+        "Humanizr--Humanizer/14",
+        "Humanizr--Humanizer/16",
+        "FluentValidation--FluentValidation/04",
+        "FluentValidation--FluentValidation/05",
+        "FluentValidation--FluentValidation/06",
+        "FluentValidation--FluentValidation/07",
+        "FluentValidation--FluentValidation/10",
+        "FluentValidation--FluentValidation/16",
+        "FluentValidation--FluentValidation/17",
+        "FluentValidation--FluentValidation/18"
+      ]
+    },
+    {
+      "family": "Test glob: Tester.cs",
+      "files": 7,
+      "repos": {
+        "FluentValidation/FluentValidation": 7
+      },
+      "languages": {
+        "csharp": 7
+      },
+      "ids": [
+        "FluentValidation--FluentValidation/01",
+        "FluentValidation--FluentValidation/02",
+        "FluentValidation--FluentValidation/08",
+        "FluentValidation--FluentValidation/12",
+        "FluentValidation--FluentValidation/15",
+        "FluentValidation--FluentValidation/19",
+        "FluentValidation--FluentValidation/20"
+      ]
+    }
+  ],
+  "recordCount": 240,
+  "resultCount": 200
+}

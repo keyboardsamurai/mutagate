@@ -1,0 +1,610 @@
+{
+  "schema": 1,
+  "engine": "eca617f1726cc50256f382ced6010f339c7d4b94",
+  "note": "Follow-up source reviews and selected tool probes; not replacements for the 240 frozen records. Target gains are not numeric-score gains. Q1 source/resolution probes used 01e5ac8.",
+  "pythonRules": {
+    "unresolved": 34,
+    "sampled": 40,
+    "oneFocus": 17,
+    "severalFocus": 12,
+    "noSingleFocus": 5,
+    "qualifiedName": {
+      "new": 1,
+      "correct": 1,
+      "wrongOrPartial": 0
+    },
+    "oneImportedModule": {
+      "new": 10,
+      "correct": 4,
+      "wrongOrPartial": 6
+    },
+    "hintsOnly": {
+      "new": 0,
+      "lists": 34,
+      "singleFocusIncluded": 3,
+      "singleFocusTotal": 17
+    }
+  },
+  "jvmRules": {
+    "denominator": 80,
+    "frozenResolved": 39,
+    "frozenNoTarget": 41,
+    "rules": {
+      "layout": {
+        "new": [
+          "square--okhttp/07",
+          "square--okhttp/08",
+          "square--okhttp/09",
+          "square--okhttp/10",
+          "square--okhttp/11",
+          "square--okhttp/12",
+          "square--okhttp/13",
+          "square--okhttp/15",
+          "square--okhttp/16",
+          "square--okhttp/18",
+          "square--okhttp/19",
+          "ktorio--ktor/03",
+          "ktorio--ktor/05",
+          "ktorio--ktor/06",
+          "ktorio--ktor/08",
+          "ktorio--ktor/10",
+          "ktorio--ktor/12",
+          "ktorio--ktor/14",
+          "ktorio--ktor/15",
+          "ktorio--ktor/16",
+          "ktorio--ktor/17",
+          "ktorio--ktor/20"
+        ],
+        "honest": 17,
+        "wrongOrPartial": 5,
+        "lost": [],
+        "resolved": 61
+      },
+      "layout-g1": {
+        "new": [
+          "square--okhttp/08",
+          "square--okhttp/09",
+          "square--okhttp/10",
+          "square--okhttp/11",
+          "square--okhttp/12",
+          "square--okhttp/13",
+          "square--okhttp/15",
+          "square--okhttp/16",
+          "square--okhttp/18",
+          "square--okhttp/19",
+          "ktorio--ktor/03",
+          "ktorio--ktor/05",
+          "ktorio--ktor/06",
+          "ktorio--ktor/07",
+          "ktorio--ktor/10",
+          "ktorio--ktor/15",
+          "ktorio--ktor/17"
+        ],
+        "honest": 16,
+        "wrongOrPartial": 1,
+        "lost": [
+          "google--gson/04",
+          "google--gson/06",
+          "ktorio--ktor/13"
+        ],
+        "resolved": 53
+      },
+      "layout-g1-import-conflict": {
+        "new": [
+          "square--okhttp/08",
+          "square--okhttp/09",
+          "square--okhttp/10",
+          "square--okhttp/11",
+          "square--okhttp/12",
+          "square--okhttp/13",
+          "square--okhttp/15",
+          "square--okhttp/16",
+          "square--okhttp/18",
+          "square--okhttp/19",
+          "ktorio--ktor/03",
+          "ktorio--ktor/05",
+          "ktorio--ktor/06",
+          "ktorio--ktor/10",
+          "ktorio--ktor/15",
+          "ktorio--ktor/17"
+        ],
+        "honest": 16,
+        "wrongOrPartial": 0,
+        "lost": [
+          "google--gson/04",
+          "google--gson/06",
+          "ktorio--ktor/13"
+        ],
+        "resolved": 52
+      },
+      "imports-any-unresolved": {
+        "new": [
+          "apache--commons-lang/10",
+          "google--gson/03",
+          "google--gson/10",
+          "square--okhttp/12",
+          "square--okhttp/16",
+          "square--okhttp/17"
+        ],
+        "honest": 3,
+        "wrongOrPartial": 3,
+        "multiCandidateSetsNotAutomaticallyChosen": [
+          "google--gson/02",
+          "google--gson/08",
+          "google--gson/14",
+          "google--gson/19",
+          "square--okhttp/07",
+          "square--okhttp/11",
+          "square--okhttp/13"
+        ]
+      },
+      "imports-no-name-match": {
+        "new": [
+          "apache--commons-lang/10",
+          "google--gson/03",
+          "square--okhttp/12",
+          "square--okhttp/16",
+          "square--okhttp/17"
+        ],
+        "honest": 2,
+        "wrongOrPartial": 3,
+        "multiCandidateSetsNotAutomaticallyChosen": [
+          "google--gson/02",
+          "google--gson/14",
+          "google--gson/19",
+          "square--okhttp/07",
+          "square--okhttp/11",
+          "square--okhttp/13"
+        ]
+      }
+    },
+    "afterLayoutSingletonImports": {
+      "new": [
+        "apache--commons-lang/10",
+        "google--gson/03",
+        "google--gson/10",
+        "square--okhttp/03",
+        "square--okhttp/17"
+      ],
+      "honest": 4,
+      "wrongOrPartial": 1
+    }
+  },
+  "otherRules": {
+    "typescriptColocated": {
+      "new": 19,
+      "correct": 19,
+      "wrongOrPartial": 0,
+      "newScores": 0
+    },
+    "csharpExtensionSuffix": {
+      "new": 3,
+      "correct": 3,
+      "wrongOrPartial": 0,
+      "newScores": 0
+    },
+    "csharpTester": {
+      "globAdmissions": 7,
+      "suffixOnlyNew": 0,
+      "declarationLookupNew": 1,
+      "newScores": 0
+    }
+  },
+  "probes": [
+    {
+      "label": "cs-behavior",
+      "id": "Humanizr--Humanizer/08",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 10.175,
+      "config": {
+        "mainRoots": [
+          "tests",
+          "src"
+        ]
+      },
+      "target": "src/Humanizer/MetricNumeralExtensions.cs",
+      "test": "tests/Humanizer.Tests/MetricNumeralTests.cs",
+      "prototype": null,
+      "results": [
+        {
+          "target": "src/Humanizer/MetricNumeralExtensions.cs",
+          "status": "error",
+          "score": null,
+          "duration_ms": 10019,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "cs-mainroots",
+      "id": "FluentValidation--FluentValidation/04",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 16.408,
+      "config": {
+        "mainRoots": [
+          "src"
+        ],
+        "runBudgetSec": 300
+      },
+      "target": null,
+      "test": "src/FluentValidation.Tests/MessageFormatterTests.cs",
+      "prototype": null,
+      "results": [
+        {
+          "target": "src/FluentValidation/Internal/MessageFormatter.cs",
+          "status": "error",
+          "score": null,
+          "duration_ms": 16303,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "cs-root",
+      "id": "Humanizr--Humanizer/14",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 8.391,
+      "config": {
+        "mainRoots": [
+          "."
+        ]
+      },
+      "target": null,
+      "test": "tests/Humanizer.Tests/Bytes/ByteSizeUnitSystemTests.cs",
+      "prototype": null,
+      "results": [
+        {
+          "target": "src/Humanizer/Bytes/ByteSizeUnitSystem.cs",
+          "status": "error",
+          "score": null,
+          "duration_ms": 8200,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "cs-tester",
+      "id": "FluentValidation--FluentValidation/01",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 3.816,
+      "config": {
+        "testGlobs": [
+          "**/*Test.cs",
+          "**/*Tests.cs",
+          "**/*Tester.cs"
+        ]
+      },
+      "target": "src/FluentValidation/Validators/LengthValidator.cs",
+      "test": "src/FluentValidation.Tests/ExactLengthValidatorTester.cs",
+      "prototype": null,
+      "results": [
+        {
+          "target": "src/FluentValidation/Validators/LengthValidator.cs",
+          "status": "error",
+          "score": null,
+          "duration_ms": 3740,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "date-original",
+      "id": "date-fns--date-fns/01",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 2.06,
+      "config": {
+        "testGlobs": [
+          "**/test.ts",
+          "**/*.test.ts"
+        ]
+      },
+      "target": "pkgs/core/src/differenceInMilliseconds/index.ts",
+      "test": "pkgs/core/src/differenceInMilliseconds/test.ts",
+      "prototype": null,
+      "results": [
+        {
+          "target": "pkgs/core/src/differenceInMilliseconds/index.ts",
+          "status": "error",
+          "score": null,
+          "duration_ms": 1755,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "date01",
+      "id": "date-fns--date-fns/01",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 1.306,
+      "config": {
+        "testGlobs": [
+          "**/test.ts",
+          "**/*.test.ts"
+        ]
+      },
+      "target": "pkgs/core/src/differenceInMilliseconds/index.ts",
+      "test": "pkgs/core/src/differenceInMilliseconds/test.ts",
+      "prototype": null,
+      "results": [
+        {
+          "target": "pkgs/core/src/differenceInMilliseconds/index.ts",
+          "status": "error",
+          "score": null,
+          "duration_ms": 1091,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "go-budget",
+      "id": "go-git--go-git/04",
+      "engine": "eca617f",
+      "code": 143,
+      "wallSec": 364.056,
+      "config": {
+        "runBudgetSec": 600
+      },
+      "target": null,
+      "test": "submodule_test.go",
+      "prototype": null,
+      "results": []
+    },
+    {
+      "label": "go-explicit",
+      "id": "gin-gonic--gin/10",
+      "engine": "eca617f",
+      "code": 1,
+      "wallSec": 14.659,
+      "config": {},
+      "target": "binding/default_validator.go",
+      "test": "binding/validate_test.go",
+      "prototype": null,
+      "results": [
+        {
+          "target": "binding/default_validator.go",
+          "status": "below",
+          "score": 0.42857142857142855,
+          "duration_ms": 14582,
+          "killed": 18,
+          "survived": 24,
+          "timed_out": 0,
+          "no_coverage": 20
+        }
+      ]
+    },
+    {
+      "label": "jvm-behavior",
+      "id": "square--okhttp/17",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 0.865,
+      "config": {},
+      "target": "okhttp3.sse.internal.ServerSentEventReader",
+      "test": "okhttp-sse/src/test/java/okhttp3/sse/internal/ServerSentEventIteratorTest.kt",
+      "prototype": null,
+      "results": [
+        {
+          "target": "okhttp3.sse.internal.ServerSentEventReader",
+          "status": "error",
+          "score": null,
+          "duration_ms": 762,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "kotlin-root",
+      "id": "square--okhttp/08",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 0.954,
+      "config": {
+        "mainRoots": [
+          "okhttp/src/commonJvmAndroid"
+        ]
+      },
+      "target": null,
+      "test": "okhttp/src/jvmTest/kotlin/okhttp3/internal/idn/PunycodeTest.kt",
+      "prototype": null,
+      "results": [
+        {
+          "target": "okhttp3.internal.idn.Punycode",
+          "status": "error",
+          "score": null,
+          "duration_ms": 844,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "python-name-default",
+      "id": "pallets--flask/13",
+      "engine": "eca617f",
+      "code": 0,
+      "wallSec": 2.856,
+      "config": {},
+      "target": null,
+      "test": "tests/test_json_tag.py",
+      "prototype": "mutagate-hook.cjs",
+      "results": [
+        {
+          "target": "src/flask/json/tag.py",
+          "status": "pass",
+          "score": 0.8902439024390244,
+          "duration_ms": 2690,
+          "killed": 73,
+          "survived": 9,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "python-sentinel",
+      "id": "pallets--click/03",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 0.936,
+      "config": {},
+      "target": "src/click/_utils.py",
+      "test": "tests/test_utils/test_sentinel.py",
+      "prototype": null,
+      "results": [
+        {
+          "target": "src/click/_utils.py",
+          "status": "error",
+          "score": null,
+          "duration_ms": 872,
+          "agent_caused": true,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "python-tag",
+      "id": "pallets--flask/13",
+      "engine": "eca617f",
+      "code": 0,
+      "wallSec": 2.043,
+      "config": {},
+      "target": "src/flask/json/tag.py",
+      "test": "tests/test_json_tag.py",
+      "prototype": null,
+      "results": [
+        {
+          "target": "src/flask/json/tag.py",
+          "status": "pass",
+          "score": 0.8902439024390244,
+          "duration_ms": 1954,
+          "killed": 73,
+          "survived": 9,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "python-views",
+      "id": "pallets--flask/01",
+      "engine": "eca617f",
+      "code": 0,
+      "wallSec": 1.804,
+      "config": {},
+      "target": "src/flask/views.py",
+      "test": "tests/test_views.py",
+      "prototype": null,
+      "results": [
+        {
+          "target": "src/flask/views.py",
+          "status": "pass",
+          "score": 0.847457627118644,
+          "duration_ms": 1720,
+          "killed": 50,
+          "survived": 9,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "zod-behavior",
+      "id": "colinhacks--zod/05",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 2.442,
+      "config": {},
+      "target": "packages/zod/src/v4/core/util.ts",
+      "test": "packages/zod/src/v4/core/tests/cached.test.ts",
+      "prototype": null,
+      "results": [
+        {
+          "target": "packages/zod/src/v4/core/util.ts",
+          "status": "error",
+          "score": null,
+          "duration_ms": 2284,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    },
+    {
+      "label": "zod-symlink-patch",
+      "id": "colinhacks--zod/07",
+      "engine": "eca617f",
+      "code": 3,
+      "wallSec": 3.225,
+      "config": {},
+      "target": null,
+      "test": "packages/zod/src/v4/core/tests/locales/el.test.ts",
+      "prototype": "mutagate-hook.cjs",
+      "results": [
+        {
+          "target": "packages/zod/src/index.ts",
+          "status": "error",
+          "score": null,
+          "duration_ms": 1344,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        },
+        {
+          "target": "packages/zod/src/v4/locales/el.ts",
+          "status": "error",
+          "score": null,
+          "duration_ms": 1612,
+          "agent_caused": false,
+          "killed": 0,
+          "survived": 0,
+          "timed_out": 0,
+          "no_coverage": 0
+        }
+      ]
+    }
+  ]
+}
