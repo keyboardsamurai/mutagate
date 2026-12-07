@@ -9,6 +9,7 @@ const records = JSON.parse(fs.readFileSync(new URL('./recordings/python-inventor
 // the Runner, Result publication and gate use the same path as a real run.
 for (const record of [...records, {version:'3.8.1',module:'failure',run:{code:1,output:'generation failed',error:''},raw:[]},
   {version:'3.8.1',module:'failure',run:{code:2,output:'could not find any test case for any mutant',error:''},raw:[]},
+  {version:'3.8.1',module:'failure',run:{code:1,output:'Stopping early, because we could not find any test case for any mutant.',error:'mutmut/__main__.py:119: SyntaxWarning: Unsupported syntax in pricing.py (Syntax Error @ 1:1.), skipping'},raw:[]},
   {version:'2.5.1',module:'failure',run:{code:1,output:'could not find any test case for any mutant',error:''},raw:[]}]) {
   test(`Python inventory ${record.version} ${record.module}`, {skip: process.platform === 'win32' && 'fake Python executable'}, async t => {
     const s = scratch(path.join(root, 'test/fixtures/python-pip'));

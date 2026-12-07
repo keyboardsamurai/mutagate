@@ -289,7 +289,8 @@ async function python(c, t, dir, opts) {
   const raw = JSON.parse(result.output);
   // mutmut 3 stores all generated mutants before stats (coverage filtering is off). This diagnostic
   // with an empty inventory means nothing to mutate; unreached mutable functions still have PENDING rows.
-  if (major === 3 && run.code === 1 && !raw.length && /could not find any test case for any mutant/.test(out)) return { raw };
+  // A file that mutmut's parser could not read ("Unsupported syntax … skipping") has mutable code: it keeps the error.
+  if (major === 3 && run.code === 1 && !raw.length && /could not find any test case for any mutant/.test(out) && !/Unsupported syntax in .*skipping/.test(out)) return { raw };
   if (run.code && !raw.length) throw fail(undefined, /could not find any test case for any mutant/.test(out) ? `mutmut failed (${run.code}): no test in ${t.tests.join(', ')} exercises ${t.target}; write one that calls its code or target the module the test covers` : `mutmut failed (${run.code}) with no mutants; see the runner log`, { quoted: true });
   return { raw };
 }
