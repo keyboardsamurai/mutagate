@@ -97,23 +97,19 @@ test('a prepared descriptor is pure input to normalize; target-only presentation
   try { const a = m.normalize(raw, f.c, f.target, meta, false, d), b = m.normalize(raw, f.c, f.target, meta, true, d); assert.deepEqual(a, b); assert.equal(a.score, 1); } finally { mock.mock.restore(); syncBuiltinESMExports(); }
 });
 
-test('Runner errors, budgets, deleted tests and PENDING use the existing path without scope summaries', async t => {
+test('Runner errors, budgets and deleted tests retain diff scope without whole summaries', async t => {
   const f = fixture(t); await f.start(); await m.register(f.c, testFile);
   const mock = t.mock.method(scope, 'summaries', () => { throw Error('scope path must not run'); });
   for (const e of [outcome.fail('budget', 'cut'), outcome.fail('unscored', 'no tests'), outcome.fail('infra', 'missing tool'), outcome.fail(undefined, 'red baseline', { located: [{ file: testFile, line: 'red baseline' }] })]) {
-    const r = await m.runTarget(f.c, f.key, async () => { throw e; }); assert.ok(['error', 'unscored'].includes(r.status)); assert.equal('scope' in r, false); assert.equal('scope_empty' in r, false);
-  }
-  for (const raw of [[mu('PENDING')], [mu('KILLED'), mu('PENDING', 4)], [mu(), mu('PENDING', 4, { ignored: true })]]) {
-    assert.deepEqual(normalize(f, raw), normalize(f, raw, undefined, { scoreScope: 'target' }));
-    const r = await m.runTarget(f.c, f.key, async () => ({ raw })); assert.equal('scope' in r, false); assert.equal('scope_empty' in r, false);
+    const r = await m.runTarget(f.c, f.key, async () => { throw e; }); assert.ok(['error', 'unscored'].includes(r.status)); assert.equal(r.scope, 'diff'); assert.equal('whole_target' in r, false); assert.equal('scope_empty' in r, false);
   }
   fs.rmSync(path.join(f.c.repo, testFile)); const r = await m.runTarget(f.c, f.key, async () => { throw Error('deleted tests must not run'); }); assert.equal(r.tests_deleted, true); assert.equal('whole_target' in r, false); assert.equal(mock.mock.calls.length, 0);
 });
 
-test('descriptor preparation and revalidation occur outside Target and session locks, rejecting a changed or write-restored base', async t => {
+test('descriptor preparation and revalidation occur outside the session lock, rejecting a changed or write-restored base', async t => {
   const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
   const descriptor = scope.descriptor; let prepared = 0;
-  t.mock.method(scope, 'descriptor', (...args) => { prepared++; assert.equal(fs.existsSync(f.c.stateFile + '.lock'), false); assert.equal(fs.existsSync(path.join(f.c.data, 'locks', f.key + '.lock')), false); return descriptor(...args); });
+  t.mock.method(scope, 'descriptor', (...args) => { prepared++; assert.equal(fs.existsSync(f.c.stateFile + '.lock'), false); return descriptor(...args); });
   for (const restore of [false, true]) {
     const original = fs.readFileSync(f.baseFile, 'utf8'); let calls = 0;
     const r = await m.runTarget(f.c, f.key, async (runContext, target) => { m.fingerprint(runContext, { ...target, tests: [], testNames: [] }); if (!calls++) { fs.writeFileSync(f.baseFile, original.replace('"early":true', '"early":false')); if (restore) fs.writeFileSync(f.baseFile, original); return { raw: [mu('KILLED')] }; } return { raw: [mu()] }; });
@@ -154,7 +150,7 @@ for (const [family, language, file, mutator] of [
   const all = m.normalize(raw, f.c, target, meta, false, { kind: 'all', file, head: 'a'.repeat(40) }); assert.deepEqual(counts(all), counts(whole)); assert.deepEqual(all.survivors.map(({ in_diff, ...m }) => m), whole.survivors.map(({ in_diff, ...m }) => m));
 });
 
-test('publication rechecks Result identity after releasing the Target lock, even with a reused timestamp', async t => {
+test('publication rechecks Result identity under the Target lock, even with a reused timestamp', async t => {
   const f = fixture(t); await f.start(); await m.register(f.c, testFile); f.put(source, text.replace('>= 5', '>= 6'));
   await m.runTarget(f.c, f.key, async () => ({ raw: [mu()] }));
   const descriptor = scope.descriptor; let finished = false, replaced = false, runs = 0;

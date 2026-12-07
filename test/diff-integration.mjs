@@ -68,10 +68,11 @@ export function snapshot(repo,dir='') {
   }
   return files;
 }
+export const covers = (m,line) => m.line <= line && line <= (Number.isSafeInteger(m.end_line) && m.end_line >= m.line ? m.end_line : m.line);
 // Independent count oracle: no scope.cjs or normalize call. Real Runner categories and junk rules are inputs.
 export function selected(raw,line) {
   const c=Object.fromEntries(counters.map(k=>[k,0]));
-  for(const m of raw.filter(m=>m.line===line&&!m.ignored)) {
+  for(const m of raw.filter(m=>covers(m,line)&&!m.ignored)) {
     if(m.rule){c.filtered_junk++;continue;}
     if(!['KILLED','TIMED_OUT','SURVIVED','NO_COVERAGE'].includes(m.status)){c.error_mutants++;continue;}
     if(m.status==='NO_COVERAGE')c.no_coverage++;

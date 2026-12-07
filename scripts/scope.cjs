@@ -19,7 +19,8 @@ function descriptor(repo, file, base, { disabled = false } = {}) {
   if (!head || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) return unavailable('Session base has no commit');
   if (!file || path.isAbsolute(file) || /^[A-Za-z]:/.test(file) || file.split('/').some(s => !s || s === '.' || s === '..') || file.includes('\0')) return unavailable('Target path is invalid');
   const git = (args, { cwd = repo, index } = {}) => {
-    const r = spawnSync('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', '-c', 'core.ignoreStat=false', ...args], { cwd, encoding: 'utf8', timeout: 3000, maxBuffer: 16 * 2 ** 20, env: { ...process.env, LC_ALL: 'C', ...index ? { GIT_INDEX_FILE: index } : {} } });
+    const env = { ...process.env, LC_ALL: 'C', GIT_NO_LAZY_FETCH: '1', ...index ? { GIT_INDEX_FILE: index } : {} }; delete env.GIT_DIFF_OPTS;
+    const r = spawnSync('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', '-c', 'core.ignoreStat=false', '-c', 'core.splitIndex=false', ...args], { cwd, encoding: 'utf8', timeout: 3000, maxBuffer: 16 * 2 ** 20, env });
     if (r.error || r.status !== 0) throw new Error(r.error?.code === 'ENOENT' ? 'Git is unavailable' : r.error?.code === 'ETIMEDOUT' ? 'Git did not answer in 3 s' : `Git ${args[0]} failed`);
     return r.stdout;
   };
@@ -59,7 +60,8 @@ function membership(d, mutant) {
   const file = typeof mutant.file === 'string' ? slash(mutant.file).replace(/^\.\//, '') : '';
   const known = (file === d.file || file === path.posix.basename(d.file)) && Number.isSafeInteger(mutant.line) && mutant.line > 0;
   if (!known) return { in_scope: true, in_diff: false, warning: `mutant location is unknown in ${clean(d.file)}; included in diff score` };
-  const selected = d.kind !== 'lines' || d.lines.some(([first, last]) => mutant.line >= first && mutant.line <= last);
+  const end = Number.isSafeInteger(mutant.end_line) && mutant.end_line >= mutant.line ? mutant.end_line : mutant.line;
+  const selected = d.kind !== 'lines' || d.lines.some(([first, last]) => end >= first && mutant.line <= last);
   return { in_scope: selected, in_diff: selected && d.kind !== 'unavailable' };
 }
 
@@ -81,13 +83,13 @@ function summaries(raw, target, config, d, waivers = []) {
   const whole = summary(all, target, config, waivers), chosen = summary(selected, target, config, waivers);
   const incomplete = raw.some(m => m.status === 'PENDING');
   const scope_empty = d.kind !== 'unavailable' && !incomplete && !selected.some(m => !m.rule);
-  if (scope_empty) chosen.error = `no mutants on lines changed since the Session base in ${target.file}${chosen.filtered_junk ? ` (${chosen.filtered_junk} filtered as junk)` : ''}`;
-  if (incomplete) { whole.status = chosen.status = 'unscored'; whole.error = chosen.error = 'mutation run is incomplete'; }
+  if (scope_empty) chosen.error = `no mutants on lines changed since the Session base commit in ${target.file}${chosen.filtered_junk ? ` (${chosen.filtered_junk} filtered as junk)` : ''}`;
+  if (incomplete) for (const r of [whole, chosen]) if (r.status !== 'below') { r.status = 'unscored'; r.error = 'mutation run is incomplete'; }
   return { selected: chosen, whole, outside: summary(outside, target, config, waivers).survivors, warnings: [...warnings], scope_empty };
 }
 function summary(mutants, target, config, waivers) {
   const r = { killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, waived: 0, error_mutants: 0, filtered: [], survivors: [], threshold: config.threshold };
-  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, ...m } of mutants) {
+  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, end_line, ...m } of mutants) {
     const id = hash(`${m.file}:${m.line}:${m.mutator}:${m.method}:${m.mutation_key || ''}`);
     if (rule) { const { in_diff, ...entry } = m; r.filtered.push({ ...entry, id, rule }); r.filtered_junk++; continue; }
     if (!['KILLED', 'TIMED_OUT', 'SURVIVED', 'NO_COVERAGE'].includes(m.status)) { r.error_mutants++; continue; }
@@ -106,7 +108,7 @@ function summary(mutants, target, config, waivers) {
   return r;
 }
 
-// A diff Result, with whole_target, outside_scope_survivors, scope_fallback and optional private scope_empty.
+// A diff Result, with whole_target, outside_scope_survivors, scope_fallback and optional scope_empty.
 // One group budget across both sections; the heading counts mutants, not groups. Never gives target-mode advice.
 function report(r, cfg, { ids = false, flags = '' } = {}) {
   const limit = ids ? Infinity : 1800, max = ids ? Infinity : cfg.maxSurvivors;
@@ -114,8 +116,8 @@ function report(r, cfg, { ids = false, flags = '' } = {}) {
   const footer = r.status === 'below' && r.survived > 0 ? '\n' + FOOTER : '';
   const figures = s => `${s.score === null ? 'unscored' : s.score.toFixed(2)} (${s.killed}/${s.killed + s.survived})`;
   const heading = shown => {
-    const score = r.status === 'error' ? `could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}` : r.status === 'unscored' && r.error ? `unscored: ${clean(r.error)}.` : `diff score ${figures(r)}, threshold ${r.threshold.toFixed(2)}.`;
-    return `mutagate: ${clean(r.target)}${flags} ${score} ${shown} in-scope survivors shown of ${r.survived}; ${outside.length} outside scope.${r.whole_target ? ` Whole Target: ${figures(r.whole_target)}.` : ''}`;
+    const score = r.status === 'error' ? `could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}` : r.status === 'unscored' && r.error ? `unscored: ${clean(r.error)}.` : `${r.scope_fallback ? 'whole-Target score (diff unavailable)' : 'diff score'} ${figures(r)}, threshold ${r.threshold.toFixed(2)}.`;
+    return `mutagate: ${clean(r.target)}${flags} ${score} ${shown} ${r.scope_fallback ? 'whole-Target' : 'in-scope'} survivors shown of ${r.survived}; ${outside.length} outside scope.${r.whole_target ? ` Whole Target: ${figures(r.whole_target)}.` : ''}`;
   };
   const fallback = r.scope_fallback ? [`diff unavailable: ${clean(r.scope_fallback)}; scoring the whole Target`] : [];
   const group = list => {
@@ -131,7 +133,7 @@ function report(r, cfg, { ids = false, flags = '' } = {}) {
   for (const [groups, information] of [[inside, false], [other, true]]) {
     for (const g of groups) {
       if (count >= max) break;
-      const next = [...lines, ...information && !outsideHeading ? ['Outside scope (information only):'] : [], g.text], n = shown + (information ? 0 : g.n);
+      const next = [...lines, ...information && !outsideHeading ? [r.scope_empty ? 'Outside scope (information only; no action needed):' : 'Outside scope (information only):'] : [], g.text], n = shown + (information ? 0 : g.n);
       if ([heading(n), ...fallback, ...next, ...warnings].join('\n').length + footer.length > limit) break;
       lines.splice(0, lines.length, ...next); shown = n; count++; if (information) outsideHeading = true;
     }
@@ -140,4 +142,4 @@ function report(r, cfg, { ids = false, flags = '' } = {}) {
   return [heading(shown), ...fallback, ...lines, ...warnings].join('\n').slice(0, limit - footer.length) + footer;
 }
 
-module.exports = { descriptor, membership, summaries, report };
+module.exports = { descriptor, membership, summaries, report, BAD_WAIVERS, FOOTER };

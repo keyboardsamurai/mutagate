@@ -283,7 +283,7 @@ export function status(c, json) {
   return [...targets.flatMap(({ target, result: r, stale, in_flight }) => {
     const flags = `${stale?' stale':''}${in_flight?' running':''}`;
     if (!r) return [`${target}: unscored${flags}`];
-    if (r.scope === 'diff') return [runtimeRequire('./scope.cjs').report(r, c.config, { ids: true, flags })];
+    if (r.scope === 'diff') return [scopeRules().report(r, c.config, { ids: true, flags })];
     if (r.status === 'unscored' && r.error) return [`${target}: unscored${flags}: ${r.error}`];
     if (r.status === 'error') return [`${target}: error${flags}: ${r.error}`];
     return [`${target}: score ${r.score===null?'unscored':r.score.toFixed(2)} (${r.killed}/${r.killed+r.survived}), ${r.status}${flags}`,
@@ -297,14 +297,15 @@ const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)
 const baseFile = c => path.join(c.data, 'base', c.session + '.json'), baseOff = c => path.join(c.data, 'base', c.session + '.off'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
 const baseError = (c, e) => { trace(c, 'base', { decision: 'error', error: clean(e.message) }); if (e.code === 'ETIMEDOUT') try { atomic(baseOff(c), e.message); } catch {} };
 const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = !exists(baseOff(c)) && b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { baseError(c, e); return 'HEAD'; } };
-// A scoring descriptor is prepared before locks; its stat witness detects writes during preparation or a lock wait.
+// A scoring descriptor is prepared outside the session lock; its stat witness detects writes during preparation or a lock wait.
+const scopeRules = () => runtimeRequire('./scope.cjs');
 const runningScopes = new WeakMap(), scopeStamps = new WeakMap(), scopeStamp = (c, t) => runtimeRequire('./inputs.cjs').stamp([baseFile(c), baseOff(c), path.join(c.repo, t.file)]);
 export function scoreDescriptor(c, t) {
   if (c.config.scoreScope !== 'diff' || !t) return undefined;
   const prepared = runningScopes.get(c); if (prepared?.file === t.file) return prepared; // Runner build reuse uses this run's descriptor.
   const before = scopeStamp(c, t), disabled = exists(baseOff(c)); let base;
   try { base = runtimeRequire('./base.cjs').load(baseFile(c)); } catch { base = {}; }
-  const d = runtimeRequire('./scope.cjs').descriptor(c.repo, t.file, base, { disabled }); scopeStamps.set(d, before); return d;
+  const d = scopeRules().descriptor(c.repo, t.file, base, { disabled }); scopeStamps.set(d, before); return d;
 }
 const scopeUnwritten = (c, t, d) => !d || d.file === t.file && scopeStamps.get(d) === scopeStamp(c, t);
 // Writes the base once and gives {base, created}; null outside Git, after a marker, and on an error, which is traced (fails open).
@@ -483,14 +484,13 @@ export async function runTarget(c, key, runner) {
       if (attempt && c.settle && !await c.settle()) return null; // retry after edits; async settle waits for edits/builds
       const { targets, choices } = state(c), t = targets[key];
       if (!t || gone(c, t)) return null;
-      if (scope && attempt) { release?.(); release = null; scope = scoreDescriptor(c, t); release = await take(); if (!release) return null; }
+      if (scope && attempt) scope = scoreDescriptor(c, t);
       if (!scopeUnwritten(c, t, scope)) continue;
       const prior = scope && statKeyOrEmpty(resultFile(c, key));
       const start = Date.now(), files = runtimeRequire('./inputs.cjs').inputFiles(c, t), seen = stamp(c, files), // the stat keys first, then the fingerprint
         fp = fingerprint(c, t, files, scope), attempts = cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1; // ADR-0003
       const { result, clipped } = await execute(c, key, t, choices, start, attempts, runner, scope);
       if (clipped) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: clipped.message }); return null; }
-      if (scope) { release(); release = null; } // Recompute the descriptor without a Target lock, before the state lock.
       const published = await publish(c, key, t, result, fp, seen, prior);
       trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
       if (published) return identify(dropResult(c, state(c).targets[key], result), t.generation);
@@ -602,11 +602,10 @@ export const reached = (c, key, r, text, printed) => { const s0 = state(c), pass
 // End of the Target lifecycle (ADR-0031).
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
-const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
 export function normalize(raw, c, t, meta = {}, diff = true, scope) {
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
-  if (c.config.scoreScope === 'diff' && !raw.some(m => m.status === 'PENDING')) return normalizeScope(raw, c, t, meta, scope, invalid ? null : waivers);
+  if (c.config.scoreScope === 'diff') return normalizeScope(raw, c, t, meta, scope, invalid ? null : waivers);
   if (invalid) waivers = []; // an invalid file adds no waivers; it must not turn the gate off
   const filtered = [],
     mutants = raw.map(m => ({ ...m, file: slash(m.file === path.basename(t.file) ? t.file : m.file) }));
@@ -621,7 +620,7 @@ export function normalize(raw, c, t, meta = {}, diff = true, scope) {
   const survivors = [],
     ids = new Set();
   // classify (outcome.cjs, ADR-0030) set short, severity, plain, public and the junk rule at run time; a mutant without them gets defaults.
-  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, ...m } of mutants) {
+  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, end_line, ...m } of mutants) {
     if (m.ignored) continue;
     const id = hash(`${m.file}:${m.line}:${m.mutator}:${m.method}:${m.mutation_key||''}`);
     ids.add(id);
@@ -661,28 +660,29 @@ export function normalize(raw, c, t, meta = {}, diff = true, scope) {
       'unscored' : score < c.config.threshold ? 'below' : mutants.some(m => m.status === 'PENDING') ? 'unscored' : 'pass',
     error: score !== null || mutants.some(m => m.status === 'PENDING') ? null : error_mutants ? `${no_coverage ? 'mutants' : 'every mutant'} errored (${error_mutants} of ${error_mutants + no_coverage}); the tests may not run against the mutated copy, see the runner log` : no_coverage ? 'no mutant is covered by the registered tests' : `${NO_MUTANTS} in ${t.file}${filtered.length ? ` (${filtered.length} filtered as junk)` : ''}`,
     survivors,
-    warnings: [...invalid ? [BAD_WAIVERS] : [],
+    warnings: [...invalid ? [scopeRules().BAD_WAIVERS] : [],
       ...waivers.filter(w => w.target === t.target && !ids.has(w.id)).map(w => `waiver ${w.id} no longer matches`)],
     ...meta
   };
 }
-// The same classified raw and Waivers feed both summaries; failures and incomplete runs never enter here.
+// The same classified raw and Waivers feed both summaries; only a complete outcome has whole-Target figures.
 function normalizeScope(raw, c, t, meta, descriptor, waivers) {
   const d = descriptor || { kind: 'unavailable', file: t.file, head: null, reason: 'Score scope was not prepared' },
-    { selected, whole: { survivors, filtered, ...whole_target }, outside, warnings, scope_empty } = runtimeRequire('./scope.cjs').summaries(raw, t, c.config, d, waivers);
+    { selected, whole: { survivors, filtered, ...whole_target }, outside, warnings, scope_empty } = scopeRules().summaries(raw, t, c.config, d, waivers);
   return { schema: 1, target: t.target, language: t.language, runner: languages.byId(t.language)?.resultRunner, tests: t.testNames,
     started_at: meta.started_at || new Date().toISOString(), duration_ms: meta.duration_ms || 0, ...selected, warnings, ...meta,
-    scope: 'diff', whole_target, outside_scope_survivors: outside, scope_fallback: d.kind === 'unavailable' ? d.reason : null, scope_empty };
+    scope: 'diff', ...!raw.some(m => m.status === 'PENDING') ? { whole_target } : {}, outside_scope_survivors: outside, scope_fallback: d.kind === 'unavailable' ? d.reason : null, scope_empty };
 }
-const FOOTER = "Kill survivors with tests; don't weaken reachable code to pass, and tell the user about any production change made for the gate. Details: mutagate status. Playbook: references/survivor-playbook.md.";
 // One final footer and one first invalid-waivers line (a repo-wide fact) avoid repeated-message noise.
 export function joinReports(list, max = Infinity) {
+  const { FOOTER, BAD_WAIVERS } = scopeRules();
   const footer = list.some(s => s.endsWith('\n' + FOOTER)), bad = list.some(s => s.includes('\n' + BAD_WAIVERS)),
     text = [...bad ? [BAD_WAIVERS] : [], ...list.map(s => (s.endsWith('\n' + FOOTER) ? s.slice(0, -FOOTER.length - 1) : s).replace('\n' + BAD_WAIVERS, ''))].join('\n');
   return footer ? text.slice(0, max - FOOTER.length - 1) + '\n' + FOOTER : text.slice(0, max);
 }
 export function report(r, cfg = DEFAULTS) {
-  if (r.scope === 'diff') return runtimeRequire('./scope.cjs').report(r, cfg);
+  const { FOOTER } = scopeRules();
+  if (r.scope === 'diff') return scopeRules().report(r, cfg);
   if (r.status === 'unscored' && r.error) return `mutagate: ${clean(r.target)} unscored: ${clean(r.error)}`;
   if (r.status === 'error') return `mutagate: ${clean(r.target)} could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}`.slice(0, 1800);
   const footer = r.survived > 0 ? '\n' + FOOTER : '', lines = [], groups = new Map();
@@ -741,7 +741,7 @@ async function execute(c, key, t, choices, start, attempts, runner, scope) {
         started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
         status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
         threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
-        error_mutants: 0, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts, agent_caused: !!cause } : {}
+        error_mutants: 0, ...c.config.scoreScope === 'diff' ? { scope: 'diff' } : {}, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts, agent_caused: !!cause } : {}
       };
     }
     return { result };
@@ -858,7 +858,7 @@ export async function handleHook(c, p, event, raw = p) {
     try { if (exists(c.data)) markRepo(c); schedulePrune(c); } catch {} // cache housekeeping never costs the banner; register marks new data dirs
     const off = pf.ready(c);
     if (off) return { notice: off };
-    sessionBase(c, true); // A resume or compact keeps the first Session base (ADR-0029).
+    sessionBase(c, !['resume', 'compact'].includes(p.source)); // A missing base on resume or compact is late (ADR-0033).
     const diagnostics = await configDiagnostics(c);
     const d = detect(c);
     const rerunText = rerunNotice(c, c.args.installed ?? p.installed, pf.label || c.harness), banner = // install stamp: --installed in the hook command, installed in the adapter payload
