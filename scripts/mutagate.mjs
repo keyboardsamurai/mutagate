@@ -66,10 +66,11 @@ export function cacheRoot(env = process.env) {
   return realPath(root) || root; // tools (Jest, Vitest) get real data-dir paths, not a symlinked alias
 }
 // unknown: a key of a config file that DEFAULTS does not have; it is reported (doctor, check) and ignored, the rest applies (ADR-0028). A file that is not a JSON object is invalid.
+const configPaths = (repo, root, env = process.env) => [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')];
 export function configFor(repo, root, args = {}, env = process.env) {
   const errors = [], unknown = [],
     cfg = { ...DEFAULTS };
-  for (const p of [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')]) { try { const o = json(p); if (!o || typeof o !== 'object' || Array.isArray(o)) throw Error('not an object'); for (const [k, v] of Object.entries(o)) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
+  for (const p of configPaths(repo, root, env)) { try { const o = json(p); if (!o || typeof o !== 'object' || Array.isArray(o)) throw Error('not an object'); for (const [k, v] of Object.entries(o)) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
   for (const k of Object.keys(DEFAULTS)) {
     const ek = 'MUTAGATE_' + k.replace(/[A-Z]/g, m => '_' + m).toUpperCase(),
       fk = k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
@@ -239,7 +240,7 @@ export function resolveTargets(c, test, explicit, all) { // all: the Repo file l
 }
 // apply_patch file headers; copilot.cjs resolves them against cwd. OpenCode needs no space after the colon and trims the path (#81): group 1 takes the
 // blanks, so the path starts with a non-blank; it ends at \n, and trim drops a CR. Codex and Copilot also take blanks before "***" (Codex: also U+0085),
-// group 1 too; only the waiver guard (loose) reads such a header, as for Registration it is a context line of a hunk (#96). The blanks before "***" stop
+// group 1 too; only the policy file guard (loose) reads such a header, as for Registration it is a context line of a hunk (#96). The blanks before "***" stop
 // at a line end, and no quantifier is nested: linear (H10).
 export const PATCH_HEADER = /^((?:[^\S\n\r\u2028\u2029]|\u0085)*\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*)(\S[^\n]*)/gm;
 // Guard trim covers Rust White_Space (Codex) and JS whitespace (OpenCode/Copilot): JS trim plus U+0085. A loop, not a regex with $: linear.
@@ -811,10 +812,13 @@ export async function handleHook(c, p, event, raw = p) {
   const pf = c.profile, admitted = pf.admit(c, p, event); // inherited calls stay inert (ADR-0015); Node < 22; the Copilot sessionId and subagent chain
   if (admitted) return admitted;
   if (event === 'PreToolUse') {
-    // The real path of each written file against the real path of the waiver file (a symlinked .mutagate, also outside the repo), without case on macOS and
+    // The real path of each written file against the real paths of the policy files (symlinks, also outside the repo), without case on macOS and
     // Windows; upper case first, as APFS takes ſ for s (#96).
-    const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = fold(realPath(path.join(c.repo, '.mutagate/waivers.json')) || '\0');
-    const waiver = extractPaths(p, true).some(f => { const r = typeof f === 'string' && f && !f.includes('\0') && realPath(path.resolve(c.repo, f)); return !!r && fold(r) === file; });
+    const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = f => fold(realPath(f) || '\0');
+    const written = extractPaths(p, true).filter(f => f && !f.includes('\0')).map(f => file(path.resolve(c.repo, f))).filter(f => f !== '\0');
+    if (configPaths(c.repo, c.root).some(f => written.includes(file(f))))
+      return { confirm: 'Only the user changes the mutagate config file; do not change it with a tool or a shell command. Improve the tests instead of changing the policy to clear a block.' };
+    const waiver = written.includes(file(path.join(c.repo, '.mutagate/waivers.json')));
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
     const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.patchText || p.tool_input?.newText || 'waiver edit').slice(0, 1000);

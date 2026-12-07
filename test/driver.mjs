@@ -12,6 +12,14 @@ const skill=path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'muta
 const s=scratch(path.join(root,'test/fixtures/java-gradle'),{session:'driver',skill,env:{MUTAGATE_HOOK_SESSION:'driver',MUTAGATE_HARNESS:harness}}),{repo}=s,entry='mutagate-hook.cjs';
 try {
  const file='src/test/java/acme/UserServiceTest.java';
+ // Policy writes use each harness envelope through the packaged runtime. No edit reaches the fixture.
+ for(const config of [path.join(repo,'.mutagate/config.json'),path.join(s.env.CLAUDE_PLUGIN_DATA,'config.json')]) {
+  const tool=harness==='copilot'?{toolName:'edit',toolArgs:{path:config,new_str:'{"threshold":0.1}'}}:harness==='codex'?{tool_name:'apply_patch',tool_input:{command:'*** Update File: '+config}}:
+   harness==='opencode'?{tool_name:'patch',tool_input:{patchText:'*** Update File: '+config}}:{tool_name:'Write',tool_input:{file_path:config,content:'{"threshold":0.1}'}};
+  const r=s.cli(['hook','PreToolUse',...harness==='copilot'?['--harness','copilot']:[]],{entry,input:JSON.stringify({cwd:repo,session_id:'driver',sessionId:'driver',harness,...tool})});
+  assert.equal(r.status,0,r.stderr);assert.equal(r.stderr,'');const out=JSON.parse(r.stdout||'{}'),answer=out.hookSpecificOutput||out;
+  assert.equal(answer.permissionDecision,harness==='claude'?'ask':'deny',harness+' config guard');assert.match(answer.permissionDecisionReason,/only the user changes the mutagate config/i);assert.match(answer.permissionDecisionReason,/improve the tests/i);
+ }
  const hook=(event,tool,mutate=false)=>s.cli(['hook',event,...(mutate?['--mutate']:[])],{entry,timeout:300000,input:JSON.stringify({cwd:repo,session_id:'driver',hook_event_name:event,harness,tool_name:harness==='codex'?'apply_patch':'Write',tool_use_id:tool,tool_input:harness==='codex'?{command:'*** Update File: '+file}:{file_path:file}})});
  let native; // the Copilot native hook call
  if(harness==='copilot'){

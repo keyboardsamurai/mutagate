@@ -18,7 +18,7 @@ After writing or changing a test file:
 
 Before reporting the task complete, run `scripts/mutagate check`. A nonzero exit means quality is below threshold, results are pending, tests are red or do not compile, or infrastructure needs attention; report the actual state rather than claiming a passing score.
 
-If `check` prints `unknown config key: <key> in <file>`, report the key and the file to the user; do not edit the config file.
+A person sets mutagate policy by editing the project or user config manually. Improve the tests to clear a block; leave threshold, mode, budgets, languages, exclusions and Waiver permissions to the person. The file-edit hook asks the person in Claude Code and denies config edits in the other harnesses. If `check` prints `unknown config key: <key> in <file>`, report the key and file to the user.
 
 If target resolution is ambiguous, select a listed target with `scripts/mutagate run <test-file> --target <target>`. The choice lasts for this session.
 
