@@ -100,7 +100,7 @@ jobs:
       - run: |
           dotnet tool install dotnet-stryker --tool-path "$RUNNER_TEMP/dotnet-tools" --version 5.0.0
           echo "$RUNNER_TEMP/dotnet-tools" >> "$GITHUB_PATH"
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: |
           uv venv test/.cache/py2 --python 3.12
           uv pip install --python test/.cache/py2/bin/python 'mutmut==2.5.1' 'pytest==9.2.0'
