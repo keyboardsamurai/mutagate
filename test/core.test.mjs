@@ -24,6 +24,21 @@ function fixture(t, config={}) {const repo=fs.realpathSync(fs.mkdtempSync(path.j
 const decode=(w,i={})=>{const s=w.stdout.replace(/\n$/,''),r={code:w.code};let o;try{o=JSON.parse(s);}catch{}if(o&&typeof o==='object'&&o.type!=='progress')r.out=o;else if(s)r.text=s;if(w.stderr)r.err=w.stderr.replace(/\n$/,'');if(i.block)r.block=true;return r;};
 const hook=async(c,p,event,raw)=>{const i=await m.handleHook(c,p,event,raw);return decode(c.profile.write(i,event),i);};
 const raw=(status='SURVIVED',line=1)=>[{file:'Foo.java',class:'acme.Foo',line,method:'price',mutator:'CONDITIONALS_BOUNDARY',description:'changed conditional boundary',status}];
+test('valued flags reject a missing value as a usage error, while hooks fail open',async t=>{
+ const f=fixture(t),valued=['target','repo','reason','agent','scope','wait','harness','installed','key','timeout','schema','mode','threshold','max-survivors','max-rounds','run-budget-sec','gate-budget-sec','gate-wait-sec','languages','test-globs','main-roots','exclude','kotlin-tier','go-runner','go-tags','score-scope'];
+ for(const flag of valued)for(const suffix of [[],['--json']])assert.throws(()=>m.parseArgs(['run',f.test,`--${flag}`,...suffix]),e=>e.usage===true&&e.message.includes(`--${flag}`),flag);
+ for(const flag of ['sync','json','apply','mutate','record','version','found','help','count-no-coverage','gate-secondaries','allow-agent-waivers','copilot-cloud'])assert.equal(m.parseArgs([`--${flag}`])[flag],true,flag);
+ assert.deepEqual(m.parseArgs(['--target=acme.Foo','--go-tags=','--wait','0']),{_:[],target:'acme.Foo','go-tags':'',wait:'0'});
+ for(const entry of ['mutagate.mjs','mutagate-hook.cjs'])for(const args of [['run',f.test,'--target'],['run',f.test,'--target','--sync'],['check','--wait'],['status','--repo']]){
+  const r=spawnSync(process.execPath,[path.resolve(import.meta.dirname,'../scripts',entry),...args],{cwd:f.c.repo,env:{...scrubEnv(),CLAUDE_PLUGIN_DATA:f.c.root,MUTAGATE_TRACE:'1'},encoding:'utf8'});
+  assert.equal(r.status,2,r.stderr);assert.match(r.stderr,/--(?:target|wait|repo).*value/);assert.doesNotMatch(r.stderr,/TypeError/);
+ }
+ assert.ok(!fs.existsSync(path.join(f.c.data,'trace.jsonl')),'usage errors must not be traced as engine errors');
+ for(const args of [['hook','Stop','--timeout'],['--timeout','--harness','copilot','hook','Stop']]){
+  assert.equal((await m.runHook(args,'{}')).code,0);
+  const r=spawnSync(process.execPath,[path.resolve(import.meta.dirname,'../scripts/mutagate.mjs'),...args],{cwd:f.c.repo,env:{...scrubEnv(),CLAUDE_PLUGIN_DATA:f.c.root},input:'{}',encoding:'utf8'});assert.equal(r.status,0,r.stderr);assert.equal(r.stdout+r.stderr,'');
+ }
+});
 test('clipped retry invalidates a prior error and stays pending',async t=>{const {c,test:file}=fixture(t,{gateBudgetSec:1});await m.register(c,file);const key=m.hash('acme.Foo');await m.runTarget(c,key,async()=>{throw Error('runner failed (1): missing JDK');});const before=m.situation(c,key).lastRunMs;let calls=0;const g=await m.gate(c,{hook:true,runner:async()=>{calls++;throw Object.assign(Error('runner failed (SIGKILL)'),{kind:'budget'});}});assert.equal(g.code,1);assert.equal(g.block,true);assert.match(g.reason,/results pending/);assert.equal(calls,1);assert.equal(m.situation(c,key).result,null);assert.ok(m.situation(c,key).lastRunMs>=before);});
 async function scored(t,status='SURVIVED',config={}) {const f=fixture(t,config);await m.register(f.c,f.test);f.key=m.hash('acme.Foo');await m.runTarget(f.c,f.key,async()=>({raw:raw(status)}));return f;}
 test('Copilot delivery checks the score without a Git diff and leaves full Result reads intact',async t=>{const f=fixture(t),key=m.hash('acme.Foo');

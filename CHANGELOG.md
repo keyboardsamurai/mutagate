@@ -41,6 +41,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Valued CLI flags such as `--target`, `--repo` and `--wait` now reject a missing value with a usage error (exit 2) that names the flag. Before, a bare `--target` became `true` and threw a `TypeError`. Boolean flags keep their behavior, and malformed hook calls still fail open.
 - Diff mode preserves the ordinary "no mutants to test" reason when the Runner has no raw mutants. It no longer labels that Result as an empty diff scope; the Final unscored verdict, exit 0 and mutant-drop rule stay unchanged (#30, #128).
 - Diff-mode Red baseline reports now include the same advice as target mode when tests pass in the project's own test command. Both report paths use one advice string; target-mode text is unchanged (#30, #126).
 - Java and Kotlin name matching now selects a class only in the test's module, from the nearest JVM build file in the repo file list. Before, a class of another module could become the Target even when the test classpath did not contain it: PIT found no mutants, and `run --sync` exited 0. Now the test is unresolved (exit 1 for `run`) and the hint lists that class as a candidate. An explicit `--target` or its stored session choice still reaches another module; a valid cross-module test may need it. Secondary targets do not change. Cached Results run again once ([#116](https://github.com/keyboardsamurai/mutagate/issues/116)).
