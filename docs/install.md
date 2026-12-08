@@ -6,7 +6,7 @@ Needs Node 22+, Git and the language toolchain ([languages](https://github.com/k
 
 ## Install
 
-Run one block in the project root (Git top level). `<skill>` below is the skill dir that block installs: `.claude/skills/mutagate` for Claude Code, `.agents/skills/mutagate` for Codex, OpenCode and GitHub Copilot, `.pi/skills/mutagate` for Pi.
+Run one block in the project root (Git top level). Use the directory printed by `skills add` for `<skill>` below. With `skills@1.10.1`, it is `.claude/skills/mutagate` for Claude Code and `.agents/skills/mutagate` for Codex, OpenCode, Pi and GitHub Copilot. With `skills@1.5.26`, Pi uses `.pi/skills/mutagate`.
 
 ```sh
 # Claude Code
@@ -30,10 +30,10 @@ npx skills add keyboardsamurai/mutagate#skill -a opencode --copy
 ```
 
 ```sh
-# Pi
+# Pi. If skills add prints a different skill directory, use it in the next two commands.
 npx skills add keyboardsamurai/mutagate#skill -a pi --copy
-.pi/skills/mutagate/scripts/mutagate install --agent pi
-.pi/skills/mutagate/scripts/mutagate doctor
+.agents/skills/mutagate/scripts/mutagate install --agent pi
+.agents/skills/mutagate/scripts/mutagate doctor
 ```
 
 ```sh
@@ -49,7 +49,7 @@ The Copilot install writes `.github/hooks/mutagate.json`, a file of its own; wit
 
 A successful install ends with `Next: run <skill>/scripts/mutagate doctor, then restart your agent so it loads the hooks.` Codex adds `In Codex, open /hooks and trust mutagate.` Trust again after each install.
 
-`doctor` checks config, toolchain, jars, adapter and one synthetic mutation. Its first line is `mutagate 1.0.0-rc.1`; a full pass ends with `All checks passed. Restart your agent so it loads the hooks.` The first run downloads tools and does a cold build. Expect a few minutes the first time; C# cold builds take longer (see [Runners](https://github.com/keyboardsamurai/mutagate#runners)).
+`doctor` checks config, toolchain, jars, adapter and one synthetic mutation. Its first line is `mutagate 1.0.0-rc.1`; a full pass ends with `All checks passed. Restart your agent so it loads the hooks.` With the tool and dependencies installed, this can take seconds. A tool download or cold build can take several minutes (see [Runners](https://github.com/keyboardsamurai/mutagate#runners)).
 
 ## `--agent auto`
 

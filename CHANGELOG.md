@@ -41,6 +41,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The quick start uses the Pi skill directory printed by the current installer and explains when `doctor` takes seconds or minutes.
 - Valued CLI flags such as `--target`, `--repo` and `--wait` now reject a missing value with a usage error (exit 2) that names the flag. Before, a bare `--target` became `true` and threw a `TypeError`. Boolean flags keep their behavior, and malformed hook calls still fail open.
 - Diff mode preserves the ordinary "no mutants to test" reason when the Runner has no raw mutants. It no longer labels that Result as an empty diff scope; the Final unscored verdict, exit 0 and mutant-drop rule stay unchanged (#30, #128).
 - Diff-mode Red baseline reports now include the same advice as target mode when tests pass in the project's own test command. Both report paths use one advice string; target-mode text is unchanged (#30, #126).

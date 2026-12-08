@@ -91,7 +91,7 @@ npx skills add keyboardsamurai/mutagate#skill -a claude-code --copy
 
 1. The first line copies the skill into `.claude/skills/mutagate`. `npx skills` sends its own install telemetry; set `DISABLE_TELEMETRY=1` to turn it off.
 2. `install` adds the mutagate hooks to `.claude/settings.json`. It keeps your other hooks.
-3. `doctor` checks config, toolchain, mutation tool and adapter, then runs one real mutation. The first time, it downloads the mutation tool where needed and does a cold build, so expect a few minutes (C# takes longer, see [Runners](#runners)). A full pass ends with `All checks passed. Restart your agent so it loads the hooks.`
+3. `doctor` checks config, toolchain, mutation tool and adapter, then runs one real mutation. With the tool and dependencies installed, this can take seconds. A tool download or cold build can take several minutes (see [Runners](#runners)). A full pass ends with `All checks passed. Restart your agent so it loads the hooks.`
 4. Restart Claude Code from the repo's top-level directory. The session starts with a line like `mutagate 1.0.0-rc.1 active. runner=pitest (gradle, java). threshold 0.80. mode gate.`
 5. Ask it to write a test for one production file. If the test is weak, it gets blocked with the survivors.
 
@@ -117,10 +117,10 @@ npx skills add keyboardsamurai/mutagate#skill -a opencode --copy
 ```
 
 ```sh
-# Pi
+# Pi. If skills add prints a different skill directory, use it in the next two commands.
 npx skills add keyboardsamurai/mutagate#skill -a pi --copy
-.pi/skills/mutagate/scripts/mutagate install --agent pi
-.pi/skills/mutagate/scripts/mutagate doctor
+.agents/skills/mutagate/scripts/mutagate install --agent pi
+.agents/skills/mutagate/scripts/mutagate doctor
 ```
 
 ```sh
