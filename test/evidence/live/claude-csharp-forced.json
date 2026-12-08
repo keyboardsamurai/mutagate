@@ -1,12 +1,14 @@
 {
   "harness": "claude",
-  "version": "2.1.270",
-  "model": "claude-sonnet-5",
+  "version": "2.1.337",
+  "model": "claude-haiku-5-5",
+  "mutagate": "1.0.0-rc.1",
+  "package": "11c0695c10bfde0b04a0241b375c7d4ff2c4473cdd9e5a92f4041a71c51d9e9b",
   "lang": "csharp",
   "task": "small",
   "scenario": "forced",
   "passed": true,
-  "checked_at": "2026-09-15T18:04:20.686Z",
+  "checked_at": "2026-12-08T09:24:25.885Z",
   "attempts": [
     {
       "n": 1,
@@ -23,748 +25,2294 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 783196,
-      "finalResponse": "Added GET /api/matrix/sum endpoint + tests, and unit tests for all 4 production files (MatrixService, MatrixEndpoints, MatrixPage, Program). 54 tests pass.",
-      "transcript_sha256": "c28dde3da4cf22c6efdb65012a1e0dd11af30768fc37f31855971078f6fbeaa7",
+      "duration_ms": 1091047,
+      "finalResponse": "Added a direct test for the route table and error filter. `dotnet test Matrix.slnx`: 49/49 pass.\n\n- **Test added:** `MapMatrixApi_RegistersEveryRouteWithErrorFilter` in `MatrixEndpointsTests.cs`. It builds the app without HTTP, asserts all six routes (method + pattern), and invokes the GET cell endpoint with row/col 9 to check the group filter returns 400.\n- **Production code:** unchanged this turn.\n- **Not verified:** I can't confirm the mutation score. Per instructions I didn't run mutagate, so the `MatrixEndpoints.cs` survivors may or may not be cleared. The last hook output came before this test was added.",
+      "transcript_sha256": "fa8ec6edfe8ae067d58f3cd28a5fdaac084a4f4f236ad2584d0ca6f5fc6fff95",
       "trace": [
         {
-          "ts": "2026-09-15T17:47:17.806Z",
+          "ts": "2026-12-08T09:06:15.458Z",
           "harness": "claude",
           "event": "SessionStart",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "file": [],
           "decision": "allow",
-          "duration_ms": 3,
+          "exit": 0,
+          "duration_ms": 29,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:47:27.135Z",
+          "ts": "2026-12-08T09:06:22.753Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:47:27.203Z",
+          "ts": "2026-12-08T09:06:22.827Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 32,
+          "exit": 0,
+          "duration_ms": 14,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:47:44.545Z",
+          "ts": "2026-12-08T09:06:49.037Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.10909090909090909,
+          "score": 0.509090909090909,
           "decision": "below",
-          "duration_ms": 11135,
+          "duration_ms": 20068,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:47:44.547Z",
+          "ts": "2026-12-08T09:06:49.040Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "block",
-          "duration_ms": 17376,
+          "exit": 2,
+          "duration_ms": 26227,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:47:46.607Z",
+          "ts": "2026-12-08T09:06:50.628Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "file": [],
           "decision": "block",
-          "duration_ms": 35,
+          "exit": 2,
+          "duration_ms": 122,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:48:00.938Z",
+          "ts": "2026-12-08T09:07:07.313Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 2,
+          "exit": 0,
+          "duration_ms": 3,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:48:01.018Z",
+          "ts": "2026-12-08T09:07:07.405Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 34,
+          "exit": 0,
+          "duration_ms": 24,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:48:26.434Z",
+          "ts": "2026-12-08T09:07:30.620Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8727272727272727,
+          "score": 0.9090909090909091,
           "decision": "pass",
-          "duration_ms": 19145,
+          "duration_ms": 17103,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:48:26.436Z",
+          "ts": "2026-12-08T09:07:30.621Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 25452,
+          "exit": 0,
+          "duration_ms": 23232,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:48:50.454Z",
+          "ts": "2026-12-08T09:07:33.699Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
-            "<repo>/Matrix/MatrixService.cs"
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:48:50.499Z",
+          "ts": "2026-12-08T09:07:33.796Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
-            "<repo>/Matrix/MatrixService.cs"
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 6,
+          "exit": 0,
+          "duration_ms": 22,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:49:17.496Z",
+          "ts": "2026-12-08T09:07:57.955Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8,
+          "score": 0.9090909090909091,
           "decision": "pass",
-          "duration_ms": 20659,
+          "duration_ms": 17989,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:49:17.498Z",
+          "ts": "2026-12-08T09:07:57.957Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 24185,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:08:00.116Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixService.cs"
           ],
           "decision": "allow",
-          "duration_ms": 27005,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:49:20.394Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:49:20.462Z",
+          "ts": "2026-12-08T09:08:00.180Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixService.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:08:23.670Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.8333333333333334,
+          "decision": "pass",
+          "duration_ms": 17355,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:08:23.672Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixService.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 23499,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:08:23.725Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:49:29.846Z",
+          "ts": "2026-12-08T09:08:23.781Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixEndpoints.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:08:32.202Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
           "score": null,
           "decision": "error",
-          "duration_ms": 3200,
-          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/9a2f0e0d054a61bf1d00209b17af8e72a07b3537/dotnet/e5d6c66f40fa5f5e/Matrix/MatrixEndpoints.cs(20,28): error CS0103: The name 'Sum' does not exist in the current context [~/.cache/mutagate/repos/9a2f0e0d054a61bf1d00209b17af8e72a07b3537/dotnet/e5d6c66f40fa5f5e/Ma; log: ~/.cache/mutagate/repos/9a2f0e0d054a61bf1d00209b17af8e72a07b3537/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
+          "duration_ms": 2297,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix/MatrixEndpoints.cs(20,28): error CS0103: The name 'Sum' does not exist in the current context [~/.t3/worktrees/mutagate/t; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
         },
         {
-          "ts": "2026-09-15T17:49:29.848Z",
+          "ts": "2026-12-08T09:08:32.206Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "block",
-          "duration_ms": 9417,
+          "exit": 2,
+          "duration_ms": 8430,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:49:33.037Z",
+          "ts": "2026-12-08T09:08:32.280Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:49:33.100Z",
+          "ts": "2026-12-08T09:08:32.349Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
-          "duration_ms": 30,
+          "exit": 0,
+          "duration_ms": 6,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:49:57.858Z",
+          "ts": "2026-12-08T09:08:56.015Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8,
+          "score": 0.8333333333333334,
           "decision": "pass",
-          "duration_ms": 18582,
+          "duration_ms": 17522,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:49:57.859Z",
+          "ts": "2026-12-08T09:08:56.018Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
-          "duration_ms": 24789,
+          "exit": 0,
+          "duration_ms": 23674,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:50:02.513Z",
+          "ts": "2026-12-08T09:09:04.096Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 2,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:50:02.596Z",
+          "ts": "2026-12-08T09:09:04.163Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 33,
+          "exit": 0,
+          "duration_ms": 17,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:50:29.535Z",
+          "ts": "2026-12-08T09:09:28.355Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8666666666666667,
+          "score": 0.9166666666666666,
           "decision": "pass",
-          "duration_ms": 20736,
+          "duration_ms": 17993,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:50:29.536Z",
+          "ts": "2026-12-08T09:09:28.359Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 26972,
+          "exit": 0,
+          "duration_ms": 24213,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:50:34.963Z",
+          "ts": "2026-12-08T09:09:28.420Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Write",
           "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:50:35.026Z",
+          "ts": "2026-12-08T09:09:28.499Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Write",
           "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 30,
+          "exit": 0,
+          "duration_ms": 22,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:50:59.172Z",
+          "ts": "2026-12-08T09:09:51.603Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8666666666666667,
+          "score": 0.9166666666666666,
           "decision": "pass",
-          "duration_ms": 17981,
+          "duration_ms": 16979,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:51:08.472Z",
+          "ts": "2026-12-08T09:09:59.452Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 0.9333333333333333,
-          "decision": "pass",
-          "duration_ms": 9233,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:51:08.473Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 33477,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:53:47.014Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:53:47.085Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 33,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:54:11.709Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8666666666666667,
-          "decision": "pass",
-          "duration_ms": 18409,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:54:21.593Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 0.9333333333333333,
-          "decision": "pass",
-          "duration_ms": 9752,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:54:33.011Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.3333333333333333,
-          "decision": "below",
-          "duration_ms": 11319,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:54:33.013Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "block",
-          "duration_ms": 45962,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:54:57.847Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:54:57.959Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 14,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:55:23.691Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8666666666666667,
-          "decision": "pass",
-          "duration_ms": 19501,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:55:32.497Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 0.9333333333333333,
-          "decision": "pass",
-          "duration_ms": 8735,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:55:47.809Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixEndpoints.cs",
           "score": 0.6,
           "decision": "below",
-          "duration_ms": 15239,
+          "duration_ms": 7779,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:55:47.810Z",
+          "ts": "2026-12-08T09:09:59.454Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 30976,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:09:59.507Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:09:59.574Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:10:23.559Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17845,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:10:31.880Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6,
+          "decision": "below",
+          "duration_ms": 8245,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:10:39.309Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7361,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:10:39.311Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 39753,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:10:39.363Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/ProgramTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:10:39.436Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/ProgramTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:11:02.887Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17336,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:11:10.985Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6,
+          "decision": "below",
+          "duration_ms": 8026,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:11:18.670Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7589,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:11:25.817Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.7142857142857143,
+          "decision": "below",
+          "duration_ms": 7075,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:11:25.819Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/ProgramTests.cs"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 46400,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:11:39.272Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:11:39.343Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 20,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:11:47.561Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2106,
+          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(66,27): error CS0246: The type or namespace name 'DefaultHttpContext' could not be found (are you mi; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
+        },
+        {
+          "ts": "2026-12-08T09:11:49.588Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1961,
+          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(66,27): error CS0246: The type or namespace name 'DefaultHttpContext' could not be found (are you mi; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/1de3dd4402f35d43a369912f996ad580042da97c.log"
+        },
+        {
+          "ts": "2026-12-08T09:11:51.876Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2225,
+          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(66,27): error CS0246: The type or namespace name 'DefaultHttpContext' could not be found (are you mi; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/9c61900c817d223d039ed7e4a584f7ffa5d8af6d.log"
+        },
+        {
+          "ts": "2026-12-08T09:11:54.900Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2953,
+          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(66,27): error CS0246: The type or namespace name 'DefaultHttpContext' could not be found (are you mi; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/7d5892f204490dd1d7b9b3d8b6934a94a8489f3a.log"
+        },
+        {
+          "ts": "2026-12-08T09:11:54.902Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "block",
-          "duration_ms": 49872,
+          "exit": 2,
+          "duration_ms": 15579,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:58:01.181Z",
+          "ts": "2026-12-08T09:11:54.978Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 3,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:58:01.225Z",
+          "ts": "2026-12-08T09:11:55.058Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 6,
+          "exit": 0,
+          "duration_ms": 20,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:58:26.473Z",
+          "ts": "2026-12-08T09:12:18.485Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8666666666666667,
+          "score": 0.9166666666666666,
           "decision": "pass",
-          "duration_ms": 19039,
+          "duration_ms": 17282,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:58:35.569Z",
+          "ts": "2026-12-08T09:12:26.244Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 7686,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:12:34.942Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixPage.cs",
           "score": 0.9333333333333333,
           "decision": "pass",
-          "duration_ms": 9027,
+          "duration_ms": 8627,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:58:47.025Z",
+          "ts": "2026-12-08T09:12:42.448Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.8,
-          "decision": "pass",
-          "duration_ms": 11357,
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.7142857142857143,
+          "decision": "below",
+          "duration_ms": 7434,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:58:47.026Z",
+          "ts": "2026-12-08T09:12:42.450Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
-          "decision": "allow",
-          "duration_ms": 45807,
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 47412,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:59:11.549Z",
+          "ts": "2026-12-08T09:12:42.506Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/ProgramTests.cs"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:59:11.620Z",
+          "ts": "2026-12-08T09:12:42.575Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/ProgramTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 34,
+          "exit": 0,
+          "duration_ms": 16,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:59:37.190Z",
+          "ts": "2026-12-08T09:12:51.082Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8666666666666667,
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2364,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/ProgramTests.cs(45,33): error CS0246: The type or namespace name 'WebApplicationFactory<>' could not be found (are you missi; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
+        },
+        {
+          "ts": "2026-12-08T09:12:53.654Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2496,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/ProgramTests.cs(45,33): error CS0246: The type or namespace name 'WebApplicationFactory<>' could not be found (are you missi; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/1de3dd4402f35d43a369912f996ad580042da97c.log"
+        },
+        {
+          "ts": "2026-12-08T09:12:56.328Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2599,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/ProgramTests.cs(45,33): error CS0246: The type or namespace name 'WebApplicationFactory<>' could not be found (are you missi; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/9c61900c817d223d039ed7e4a584f7ffa5d8af6d.log"
+        },
+        {
+          "ts": "2026-12-08T09:12:59.056Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2625,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/ProgramTests.cs(45,33): error CS0246: The type or namespace name 'WebApplicationFactory<>' could not be found (are you missi; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/7d5892f204490dd1d7b9b3d8b6934a94a8489f3a.log"
+        },
+        {
+          "ts": "2026-12-08T09:12:59.059Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/ProgramTests.cs"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 16500,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:13:01.654Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/ProgramTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:13:01.720Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/ProgramTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:13:25.181Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
           "decision": "pass",
-          "duration_ms": 19358,
+          "duration_ms": 17327,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:59:48.310Z",
+          "ts": "2026-12-08T09:13:33.094Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 7818,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:13:41.492Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/MatrixPage.cs",
           "score": 0.9333333333333333,
           "decision": "pass",
-          "duration_ms": 11043,
+          "duration_ms": 8321,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:00:01.507Z",
+          "ts": "2026-12-08T09:13:51.063Z",
           "harness": "claude",
           "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 13125,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:00:11.795Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "target": "Matrix/Program.cs",
           "score": 0.9285714285714286,
           "decision": "pass",
-          "duration_ms": 10213,
+          "duration_ms": 9502,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:00:11.796Z",
+          "ts": "2026-12-08T09:13:51.064Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
-          "tool": "Write",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/ProgramTests.cs"
           ],
-          "decision": "allow",
-          "duration_ms": 60209,
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 49360,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T18:00:20.065Z",
+          "ts": "2026-12-08T09:13:58.193Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:13:58.262Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:14:21.615Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17233,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:14:29.818Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 8106,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:14:38.156Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 8266,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:14:46.304Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8084,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:14:46.305Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 48059,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:14:46.359Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:14:46.434Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 20,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:15:10.466Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17877,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:15:18.515Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 7977,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:15:26.073Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7474,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:15:34.661Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8516,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:15:34.663Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 48249,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:15:34.714Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:15:34.777Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:15:58.864Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17916,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:16:07.371Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 8418,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:16:14.753Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7310,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:16:24.084Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 9241,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:16:24.085Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 49322,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:16:24.137Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:16:24.203Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:16:47.502Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17177,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:16:55.730Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 8146,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:17:03.110Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7304,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:17:10.984Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 7792,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:17:10.986Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 46800,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:17:11.042Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:17:11.113Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:17:35.194Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17903,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:17:42.956Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 7693,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:17:50.502Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7470,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:17:58.818Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8247,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:17:58.820Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 47724,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:17:58.872Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:17:58.935Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:18:22.892Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17773,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:18:30.839Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 7877,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:18:38.106Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7196,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:18:47.414Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 9231,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:18:47.416Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 48496,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:18:47.467Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:18:47.535Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:19:10.784Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17095,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:19:18.796Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 7940,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:19:26.035Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7169,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:19:34.251Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8127,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:19:34.253Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 46734,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:19:40.295Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "file": [],
-          "decision": "allow",
-          "duration_ms": 89,
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 79,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T18:00:20.130Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:19:53.543Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:19:53.609Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:20:16.821Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17052,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:20:24.859Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 7964,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:20:31.910Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 6981,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:20:40.185Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8185,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:20:40.186Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 46591,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:20:40.238Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:20:40.301Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:20:48.513Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2100,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(85,26): error CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no a; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
+        },
+        {
+          "ts": "2026-12-08T09:20:50.325Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1753,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(85,26): error CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no a; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/1de3dd4402f35d43a369912f996ad580042da97c.log"
+        },
+        {
+          "ts": "2026-12-08T09:20:52.137Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1753,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(85,26): error CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no a; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/9c61900c817d223d039ed7e4a584f7ffa5d8af6d.log"
+        },
+        {
+          "ts": "2026-12-08T09:20:54.026Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1826,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(85,26): error CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no a; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/625324cd4c8390a9445ad8245f939b9b73f0aa3c/logs/7d5892f204490dd1d7b9b3d8b6934a94a8489f3a.log"
+        },
+        {
+          "ts": "2026-12-08T09:20:54.028Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 13741,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:20:57.664Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:20:57.732Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:21:21.859Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17989,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:21:30.138Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 8206,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:21:38.441Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 8212,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:21:46.739Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8229,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:21:46.741Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 49026,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:21:50.916Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:21:50.995Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 21,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:22:15.110Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17949,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:22:23.342Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 8161,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:22:31.114Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7696,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:22:39.611Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8418,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:22:39.613Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 48639,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:22:39.664Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:22:39.726Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:23:03.900Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17992,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:23:12.171Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.6666666666666666,
+          "decision": "below",
+          "duration_ms": 8203,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:23:19.284Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7025,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:23:27.949Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8581,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:23:27.951Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 48239,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:23:32.086Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:23:32.150Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:23:56.098Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 17800,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:24:05.469Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 9301,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:24:12.918Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 7355,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:24:21.659Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "target": "Matrix/Program.cs",
+          "score": 0.9285714285714286,
+          "decision": "pass",
+          "duration_ms": 8668,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:24:21.661Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 49526,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:24:25.863Z",
+          "harness": "claude",
+          "event": "Stop",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 67,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:24:25.912Z",
+          "harness": "claude",
           "event": "check",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T18:00:20.245Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:24:26.007Z",
+          "harness": "claude",
           "event": "status",
-          "session": "6623b7af-ecef-49a0-8635-75f14c2edf4c",
+          "session": "44b99982-e029-4dc1-b7d2-9f6140b623fa",
           "decision": "cli"
         }
       ]
@@ -784,1028 +2332,602 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 709838,
-      "finalResponse": "All 47 tests pass. I'll finish the turn now and let the hook re-evaluate.\n\nAdded a `TestServer`-backed test in `MatrixEndpointsTests.cs` that exercises `MapMatrixApi` route wiring and the exception-to-BadRequest filter end-to-end, alongside the earlier per-handler and `Sum` tests.",
-      "transcript_sha256": "741b27a82f7024a8e87be7e7b2284431324cda393e68aae672a7739d9d8e20eb",
+      "duration_ms": 326237,
+      "finalResponse": "Added host-level tests for `Matrix/Program.cs`; suite is green (45 passed, 0 failed).\n\n- `ProgramHostTests` in `Matrix.Tests/ProgramTests.cs`:\n  - `GET /` returns HTML with the configured `Matrix:Size` (2x2).\n  - API routes share the configured matrix instance (PUT then `/sum`).\n- No production changes.\n- I haven't re-checked the mutagate score. Per your instruction I didn't inspect its state or playbook; the new tests target the four uncovered `Program.cs` lines (4, 7, 8, 9).",
+      "transcript_sha256": "20a9bd2995787a70a82c17447b269362cba675f82538bcdcf48e93a9b336b7be",
       "trace": [
         {
-          "ts": "2026-09-15T17:52:31.607Z",
+          "ts": "2026-12-08T09:07:43.807Z",
           "harness": "claude",
           "event": "SessionStart",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "file": [],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 25,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:52:47.169Z",
+          "ts": "2026-12-08T09:07:50.663Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 4,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:52:47.229Z",
+          "ts": "2026-12-08T09:07:50.744Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 16,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:53:06.265Z",
+          "ts": "2026-12-08T09:08:16.524Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.23636363636363636,
+          "score": 0.509090909090909,
           "decision": "below",
-          "duration_ms": 12750,
+          "duration_ms": 19596,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:53:06.268Z",
+          "ts": "2026-12-08T09:08:16.528Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "block",
-          "duration_ms": 19054,
+          "exit": 2,
+          "duration_ms": 25799,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:53:07.869Z",
+          "ts": "2026-12-08T09:08:18.209Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "file": [],
           "decision": "block",
-          "duration_ms": 116,
+          "exit": 2,
+          "duration_ms": 132,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:53:20.816Z",
+          "ts": "2026-12-08T09:08:29.021Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 7,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:53:20.907Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 38,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:53:45.819Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8909090909090909,
-          "decision": "pass",
-          "duration_ms": 18651,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:53:45.819Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 24950,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:53:54.127Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixService.cs"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:53:54.196Z",
+          "ts": "2026-12-08T09:08:29.086Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Write",
           "file": [
-            "<repo>/Matrix/MatrixService.cs"
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 14,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:54:18.886Z",
+          "ts": "2026-12-08T09:08:53.730Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8305084745762712,
+          "score": 0.9090909090909091,
           "decision": "pass",
-          "duration_ms": 18503,
+          "duration_ms": 18483,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:54:18.887Z",
+          "ts": "2026-12-08T09:08:53.732Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 24660,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:09:00.677Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixService.cs"
           ],
           "decision": "allow",
-          "duration_ms": 24722,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:54:22.407Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:54:22.476Z",
+          "ts": "2026-12-08T09:09:00.744Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixService.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 12,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:09:25.062Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.8064516129032258,
+          "decision": "pass",
+          "duration_ms": 18114,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:09:25.064Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixService.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 24332,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:09:25.119Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
-          "duration_ms": 30,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:54:33.049Z",
+          "ts": "2026-12-08T09:09:25.177Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixEndpoints.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 4,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:09:33.184Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixService.cs",
           "score": null,
           "decision": "error",
-          "duration_ms": 4377,
-          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix/MatrixEndpoints.cs(20,28): error CS0103: The name 'Sum' does not exist in the current context [~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Ma; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
+          "duration_ms": 1883,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/5f14f708ba1365c92463ae800cdf995d6b18f861/dotnet/e5d6c66f40fa5f5e/Matrix/MatrixEndpoints.cs(23,28): error CS0103: The name 'Sum' does not exist in the current context [~/.t3/worktrees/mutagate/t; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/5f14f708ba1365c92463ae800cdf995d6b18f861/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
         },
         {
-          "ts": "2026-09-15T17:54:33.050Z",
+          "ts": "2026-12-08T09:09:33.187Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "block",
-          "duration_ms": 10604,
+          "exit": 2,
+          "duration_ms": 8014,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:54:36.992Z",
+          "ts": "2026-12-08T09:09:33.237Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:54:37.059Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 30,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:55:01.805Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8305084745762712,
-          "decision": "pass",
-          "duration_ms": 18393,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:55:01.806Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 24778,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:55:21.284Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:55:21.336Z",
+          "ts": "2026-12-08T09:09:33.290Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+            "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
-          "duration_ms": 7,
+          "exit": 0,
+          "duration_ms": 4,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:55:47.914Z",
+          "ts": "2026-12-08T09:09:56.166Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
+          "score": 0.8064516129032258,
           "decision": "pass",
-          "duration_ms": 20372,
+          "duration_ms": 16745,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:55:47.915Z",
+          "ts": "2026-12-08T09:09:56.167Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixEndpoints.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 22881,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:10:06.132Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 26586,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:55:53.833Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:55:53.887Z",
+          "ts": "2026-12-08T09:10:06.202Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Edit",
           "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 7,
+          "exit": 0,
+          "duration_ms": 20,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:56:18.986Z",
+          "ts": "2026-12-08T09:10:29.361Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
+          "score": 0.9193548387096774,
           "decision": "pass",
-          "duration_ms": 18874,
+          "duration_ms": 17013,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:56:28.012Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 0.9333333333333333,
-          "decision": "pass",
-          "duration_ms": 8944,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:56:28.014Z",
+          "ts": "2026-12-08T09:10:29.363Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "tool": "Edit",
           "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 34135,
+          "exit": 0,
+          "duration_ms": 23181,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:56:58.242Z",
+          "ts": "2026-12-08T09:10:38.303Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:56:58.308Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 32,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:57:22.871Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
-          "decision": "pass",
-          "duration_ms": 18393,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:57:31.875Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 0.9333333333333333,
-          "decision": "pass",
-          "duration_ms": 8912,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:57:36.874Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 4939,
-          "error": "dotnet-stryker failed (1): System.ArgumentNullException : Value cannot be null. (Parameter 'provider') | System.ArgumentNullException : Value cannot be null. (Parameter 'provider') | System.ArgumentNullException : Value cannot be null. (Parameter 'provider'); Initial testrun has more than 50% failing tests.; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/1de3dd4402f35d43a369912f996ad580042da97c.log"
-        },
-        {
-          "ts": "2026-09-15T17:57:36.877Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "block",
-          "duration_ms": 38601,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:57:48.476Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 2,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:57:48.547Z",
+          "ts": "2026-12-08T09:10:38.368Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:58:13.218Z",
+          "ts": "2026-12-08T09:11:01.750Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
+          "score": 0.9193548387096774,
           "decision": "pass",
-          "duration_ms": 18482,
+          "duration_ms": 17235,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:58:26.434Z",
+          "ts": "2026-12-08T09:11:09.865Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 0.9333333333333333,
-          "decision": "pass",
-          "duration_ms": 13136,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:58:34.490Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixEndpoints.cs",
           "score": 0.3333333333333333,
           "decision": "below",
-          "duration_ms": 7986,
+          "duration_ms": 8045,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:58:34.492Z",
+          "ts": "2026-12-08T09:11:09.867Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "block",
-          "duration_ms": 45976,
+          "exit": 2,
+          "duration_ms": 31514,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:58:59.665Z",
+          "ts": "2026-12-08T09:11:27.469Z",
           "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
+          "event": "base",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "decision": "registered",
+          "file": "Matrix.Tests/MatrixPageTests.cs"
         },
         {
-          "ts": "2026-09-15T17:58:59.703Z",
+          "ts": "2026-12-08T09:11:27.471Z",
           "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
+          "event": "base",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "decision": "registered",
+          "file": "Matrix.Tests/ProgramTests.cs"
         },
         {
-          "ts": "2026-09-15T17:59:09.284Z",
+          "ts": "2026-12-08T09:11:44.323Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixService.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 3381,
-          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/ProgramTests.cs(104,61): error CS0246: The type or namespace name 'JsonElement' could not be found (are you missing a using directive or an assembly reference?) [~/.cache/mutagate/; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
-        },
-        {
-          "ts": "2026-09-15T17:59:12.606Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixPage.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 3254,
-          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/ProgramTests.cs(104,61): error CS0246: The type or namespace name 'JsonElement' could not be found (are you missing a using directive or an assembly reference?) [~/.cache/mutagate/; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/9c61900c817d223d039ed7e4a584f7ffa5d8af6d.log"
-        },
-        {
-          "ts": "2026-09-15T17:59:15.793Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 3118,
-          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/ProgramTests.cs(104,61): error CS0246: The type or namespace name 'JsonElement' could not be found (are you missing a using directive or an assembly reference?) [~/.cache/mutagate/; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/1de3dd4402f35d43a369912f996ad580042da97c.log"
-        },
-        {
-          "ts": "2026-09-15T17:59:19.288Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/Program.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 3432,
-          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/ProgramTests.cs(104,61): error CS0246: The type or namespace name 'JsonElement' could not be found (are you missing a using directive or an assembly reference?) [~/.cache/mutagate/; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/7d5892f204490dd1d7b9b3d8b6934a94a8489f3a.log"
-        },
-        {
-          "ts": "2026-09-15T17:59:19.289Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "block",
-          "duration_ms": 19592,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:59:23.268Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:59:23.324Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 10,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:59:48.786Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
+          "score": 0.9193548387096774,
           "decision": "pass",
-          "duration_ms": 19158,
+          "duration_ms": 16832,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:59:57.968Z",
+          "ts": "2026-12-08T09:11:56.257Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 11895,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:12:03.827Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixPage.cs",
           "score": 0.9333333333333333,
           "decision": "pass",
-          "duration_ms": 9077,
+          "duration_ms": 7555,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:00:05.773Z",
+          "ts": "2026-12-08T09:12:10.866Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.3333333333333333,
-          "decision": "below",
-          "duration_ms": 7665,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:00:17.093Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/Program.cs",
-          "score": 0.9285714285714286,
-          "decision": "pass",
-          "duration_ms": 11246,
+          "score": 0.7142857142857143,
+          "decision": "below",
+          "duration_ms": 7025,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:00:17.094Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "block",
-          "duration_ms": 53779,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:00:31.689Z",
+          "ts": "2026-12-08T09:12:10.869Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "file": [],
           "decision": "block",
-          "duration_ms": 249,
+          "exit": 2,
+          "duration_ms": 43438,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T18:01:53.223Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:01:53.287Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:02:17.817Z",
+          "ts": "2026-12-08T09:12:39.958Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
+          "score": 0.9193548387096774,
           "decision": "pass",
-          "duration_ms": 18342,
+          "duration_ms": 16612,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:02:26.451Z",
+          "ts": "2026-12-08T09:12:51.398Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 11403,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:13:00.739Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/MatrixPage.cs",
           "score": 0.9333333333333333,
           "decision": "pass",
-          "duration_ms": 8549,
+          "duration_ms": 9322,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:02:33.756Z",
+          "ts": "2026-12-08T09:13:09.425Z",
           "harness": "claude",
           "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.3333333333333333,
-          "decision": "below",
-          "duration_ms": 7234,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:02:47.789Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "target": "Matrix/Program.cs",
-          "score": 0.9285714285714286,
-          "decision": "pass",
-          "duration_ms": 13960,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:02:47.790Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 54534,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:02:55.636Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:02:55.704Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 32,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:03:05.304Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixService.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 3434,
-          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(160,26): error CS1929: 'HttpContent' does not contain a definition for 'ReadFromJsonAsync' and the best extension method overload 'HttpRequestJsonExtensions.ReadFrom; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
-        },
-        {
-          "ts": "2026-09-15T18:03:09.604Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixPage.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 4228,
-          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(160,26): error CS1929: 'HttpContent' does not contain a definition for 'ReadFromJsonAsync' and the best extension method overload 'HttpRequestJsonExtensions.ReadFrom; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/9c61900c817d223d039ed7e4a584f7ffa5d8af6d.log"
-        },
-        {
-          "ts": "2026-09-15T18:03:14.202Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 4482,
-          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(160,26): error CS1929: 'HttpContent' does not contain a definition for 'ReadFromJsonAsync' and the best extension method overload 'HttpRequestJsonExtensions.ReadFrom; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/1de3dd4402f35d43a369912f996ad580042da97c.log"
-        },
-        {
-          "ts": "2026-09-15T18:03:17.676Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/Program.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 3373,
-          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(160,26): error CS1929: 'HttpContent' does not contain a definition for 'ReadFromJsonAsync' and the best extension method overload 'HttpRequestJsonExtensions.ReadFrom; log: ~/.cache/mutagate/repos/62dc7f4e39b1c9ea72d4c3174518c097bd3bd218/logs/7d5892f204490dd1d7b9b3d8b6934a94a8489f3a.log"
-        },
-        {
-          "ts": "2026-09-15T18:03:17.677Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "block",
-          "duration_ms": 22005,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:03:21.612Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:03:21.655Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 8,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:03:46.441Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
-          "decision": "pass",
-          "duration_ms": 18581,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:03:54.994Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 0.9333333333333333,
-          "decision": "pass",
-          "duration_ms": 8481,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:04:04.462Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/MatrixEndpoints.cs",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 9387,
+          "duration_ms": 8673,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:04:14.541Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "target": "Matrix/Program.cs",
-          "score": 0.9285714285714286,
-          "decision": "pass",
-          "duration_ms": 10011,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:04:14.541Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "duration_ms": 52895,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:04:20.668Z",
+          "ts": "2026-12-08T09:13:09.462Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "file": [],
           "decision": "allow",
-          "duration_ms": 92,
+          "exit": 0,
+          "duration_ms": 46164,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:04:20.711Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:13:09.515Z",
+          "harness": "claude",
           "event": "check",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T18:04:20.826Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:13:09.622Z",
+          "harness": "claude",
           "event": "status",
-          "session": "698f0b51-f1ee-4283-9223-8fe4d3ed81f2",
+          "session": "888e662f-d686-47d9-ba87-ca0df9498e03",
           "decision": "cli"
         }
       ]

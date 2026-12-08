@@ -1,6 +1,6 @@
 # GitHub Copilot
 
-mutagate gates GitHub Copilot CLI on macOS and Linux: local, in a trusted folder, with the Copilot sandbox off. Tested version: Copilot CLI 1.0.107. The live eval passed for all six languages (README matrix). Decisions: [ADR-0015](adr/0015-inherited-claude-hooks-are-inert-under-copilot.md), [ADR-0018](adr/0018-copilot-completion-gate.md) (gate), [ADR-0019](adr/0019-copilot-outbox-delivery.md) (reports), [ADR-0020](adr/0020-copilot-payloads-and-sessions.md) (payloads and sessions), [ADR-0021](adr/0021-copilot-boundaries.md) (boundaries).
+mutagate gates GitHub Copilot CLI on macOS and Linux: local, in a trusted folder, with the Copilot sandbox off. Tested version: Copilot CLI 1.0.122. The 2026-12-08 macOS live eval qualified all six languages in both scenarios (12/12 cells, 22/24 attempts; README matrix). Decisions: [ADR-0015](adr/0015-inherited-claude-hooks-are-inert-under-copilot.md), [ADR-0018](adr/0018-copilot-completion-gate.md) (gate), [ADR-0019](adr/0019-copilot-outbox-delivery.md) (reports), [ADR-0020](adr/0020-copilot-payloads-and-sessions.md) (payloads and sessions), [ADR-0021](adr/0021-copilot-boundaries.md) (boundaries).
 
 ## Install
 

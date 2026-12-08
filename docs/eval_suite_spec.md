@@ -295,7 +295,7 @@ A run lasts at most the deadline plus the grace plus driver teardown.
 `GITHUB_TOKEN` and `OPENROUTER_API_KEY` (`scrubEnv` in `test/scratch.mjs`).
 Then it gets `MUTAGATE_TRACE=1`, `MUTAGATE_DEBUG=1`,
 `MUTAGATE_RECORD=1`, `MUTAGATE_NODE` pointing at a Node 22 binary (the host's
-PATH node is 21), `JAVA_HOME` at JDK 21, plus the harness-specific isolation
+PATH node can differ), `JAVA_HOME` at JDK 21, plus the harness-specific isolation
 below. `MUTAGATE_HARNESS` is deliberately **not** set: the SessionStart label
 check must exercise real harness detection, otherwise the known "harness
 unknown inside Claude Code" bug is masked. `CODEX_HOME` is exported only for
@@ -314,7 +314,7 @@ a tool result) or not:
   per run, subscription token in env. Bare mode is never used because it
   skips hooks and OAuth. Preflight first probes the executable
   `~/.local/share/claude/versions/<pin>` and uses it if its version matches;
-  otherwise it checks PATH. The pin is 2.1.289 (bumped from 2.1.270 on 2026-10-04 after the old binary was pruned) and the driver disables
+  otherwise it checks PATH. The pin is 2.1.337 (qualified on 2026-12-08 with `claude-haiku-5-5`) and the driver disables
   auto-update with `DISABLE_AUTOUPDATER=1`. Done on process exit.
 - Codex: `exec` with JSON output, hook trust and approvals bypassed, user
   config and rules ignored, ephemeral session, model and medium reasoning
@@ -613,15 +613,13 @@ events also carry `delivered`, true when the handler printed output.
 
 ## Further Notes
 
-- **The one unverified assumption** is whether Claude's print mode waits for
-  asynchronous PostToolUse output and continues after a Stop block. M1's smoke
-  run exists to settle it before anything else is built; if it fails, the
-  Claude driver design changes and this spec is revised.
-- **Pin mismatch to resolve first.** The plan lists Claude 2.1.270; the
-  harness-versions file pins 2.1.269. Preflight compares against the file, so
-  the file must be bumped (and the README) before a Claude run can execute.
-- The host is macOS with Node 21 on PATH; `MUTAGATE_NODE` must point at a
-  Node 22 binary or every hook fails open silently and check 2 fails.
+- Claude print-mode async delivery and continuation after a Stop block were
+  verified by M1 and subsequent live sweeps; see [validation](validation.md).
+- Preflight compares the binary against `test/harness-versions.json`. The
+  five current pins were qualified on 2026-12-08; a pin change needs fresh
+  evidence for that harness. The earlier Claude 2.1.269/2.1.270 mismatch is history.
+- `MUTAGATE_NODE` must point at Node 22 or later regardless of the host PATH;
+  an unsupported Node can make hooks fail open and the SessionStart check fail.
 - OpenCode needs network on its first run in a fresh config directory to
   install its plugin package; a cold sweep should expect that.
 - The known-issues list in the plan document doubles as an acceptance list:

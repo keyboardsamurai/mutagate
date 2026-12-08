@@ -92,7 +92,7 @@ npx skills add keyboardsamurai/mutagate#skill -a claude-code --copy
 1. The first line copies the skill into `.claude/skills/mutagate`. `npx skills` sends its own install telemetry; set `DISABLE_TELEMETRY=1` to turn it off.
 2. `install` adds the mutagate hooks to `.claude/settings.json`. It keeps your other hooks.
 3. `doctor` checks config, toolchain, mutation tool and adapter, then runs one real mutation. The first time, it downloads the mutation tool where needed and does a cold build, so expect a few minutes (C# takes longer, see [Runners](#runners)). A full pass ends with `All checks passed. Restart your agent so it loads the hooks.`
-4. Restart Claude Code from the repo's top-level directory. The session starts with a line like `mutagate 0.9.5 active. runner=pitest (gradle, java). threshold 0.80. mode gate.`
+4. Restart Claude Code from the repo's top-level directory. The session starts with a line like `mutagate 1.0.0-rc.1 active. runner=pitest (gradle, java). threshold 0.80. mode gate.`
 5. Ask it to write a test for one production file. If the test is weak, it gets blocked with the survivors.
 
 To see scores without ever blocking the agent, set `"mode": "advise"` in `.mutagate/config.json` (or `MUTAGATE_MODE=advise`).
@@ -167,10 +167,10 @@ When a below-threshold Result is followed by a pass, “no mutants to test” or
 
 ## Eval results
 
-The eval suite runs Claude Code, Codex, OpenCode and Pi on one task repo per language, with the harness and model versions pinned.
+The 2026-12-08 eval sweep ran Claude Code, Codex, OpenCode, Pi and Copilot on the small task in six languages, with pinned harness versions and recorded models. All 60 cells qualified; 114 of 120 attempts passed on one macOS host.
 
-- **Weak test on purpose** (`forced`): in all 48 runs where the prompt asked for a weak test first, mutagate blocked, and the agent raised the first target's score from 0.00–0.52 to 0.80–1.00.
-- **Normal work** (`natural`): the prompt asked for thorough tests and never mentioned mutagate. 46 of 49 first tests already scored 0.81–1.00, and mutagate blocked in 1 of 49 attempts. Good tests pass through without friction.
+- **Weak test on purpose** (`forced`): 30/30 cells and 59/60 attempts passed. Passing attempts include Stop block → repair → allow.
+- **Normal work** (`natural`): the prompt asked for thorough tests and never mentioned mutagate. 30/30 cells and 55/60 attempts passed.
 
 Details, failures and platforms: [docs/validation.md](https://github.com/keyboardsamurai/mutagate/blob/main/docs/validation.md).
 
@@ -232,7 +232,7 @@ These records are evidence for `scoreScope: "target"`. Diff scope is checked by 
 | Pi | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Copilot CLI | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-✅ both scenarios passed · ⏳ a scenario is missing · ❌ gap in mutagate or the harness. Each scenario runs twice and passes when one run passes ([ADR-0011](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0011-live-eval-local-two-runs-per-cell.md)). One of the two runs failed for OpenCode C# `natural`, Pi C# `natural`, Pi Java `natural`, Pi Python `natural`, Pi Python `forced` and Copilot Python `forced` (premium-request quota). Records: [test/evidence](https://github.com/keyboardsamurai/mutagate/blob/main/test/evidence/README.md).
+✅ both scenarios passed · ⏳ a scenario is missing · ❌ gap in mutagate or the harness. Each scenario runs twice and passes when one run passes ([ADR-0011](https://github.com/keyboardsamurai/mutagate/blob/main/docs/adr/0011-live-eval-local-two-runs-per-cell.md)). The 2026-12-08 sweep passed 114/120 attempts. Six cells passed one of two: `claude-kotlin-natural` (Bash-written unresolved test), `copilot-java-forced` (omitted targets), `copilot-typescript-natural` (missing `--target` value triggered a CLI defect, fixed after the sweep), `pi-java-natural` (omitted application target), `pi-python-natural` (omitted main target) and `pi-csharp-natural` (omitted Program target). Records: [test/evidence](https://github.com/keyboardsamurai/mutagate/blob/main/test/evidence/README.md).
 
 Limits per harness:
 

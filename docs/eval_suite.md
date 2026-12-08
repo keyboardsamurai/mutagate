@@ -119,13 +119,15 @@ OpenCode. Per-run state isolation is still required so traces don't mix.
 
 ## Harness drivers
 
+Pins below were qualified on 2026-12-08; see [validation](validation.md) for all 60 cells. The Claude launch below shows the config default; the release sweep used `--model claude=claude-haiku-5-5`.
+
 | Harness | Launch | Isolation | Done |
 |---|---|---|---|
-| Claude 2.1.270 | `claude -p <prompt> --output-format stream-json --verbose --include-hook-events --dangerously-skip-permissions --model claude-sonnet-5` | Fresh `CLAUDE_CONFIG_DIR` per run and `CLAUDE_CODE_OAUTH_TOKEN`. Never use `--bare`: it skips hooks and never reads OAuth. | process exit |
-| Codex 0.154.0 | `codex exec --json --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox --ignore-user-config --ignore-rules --ephemeral -m gpt-5.6-sol -c model_reasoning_effort=medium -c 'projects={"<repo>"={trust_level="trusted"}}' -c 'skills.config=[{path="<user SKILL.md>",enabled=false},...]' -C <repo> <prompt>` | Real `~/.codex` for auth, user config ignored. Project trust is passed with `-c` because Codex loads the project `.codex/hooks.json` only for trusted projects, and trust lives in the ignored `config.toml`. Every skill in `~/.codex/skills` and `~/.agents/skills` is disabled by path, since Codex loads those whatever the config says. | process exit |
-| OpenCode 1.18.30 | `opencode serve --port <free>` in the repo, then `opencode run --attach <url> --format json --auto -m openrouter/deepseek/deepseek-v4.1-flash <prompt>` | Per-run `XDG_*` (see Cache caveat), `OPENCODE_DISABLE_CLAUDE_CODE=1` (otherwise it reads `~/.claude/CLAUDE.md` and skills), `OPENROUTER_API_KEY`, `SHELL=/bin/bash` (the bash tool runs `$SHELL`) | The session stays idle for a settle period and no mutagate worker holds a lock. Then kill serve. |
+| Claude 2.1.337 | `claude -p <prompt> --output-format stream-json --verbose --include-hook-events --dangerously-skip-permissions --model claude-sonnet-5` | Fresh `CLAUDE_CONFIG_DIR` per run and `CLAUDE_CODE_OAUTH_TOKEN`. Never use `--bare`: it skips hooks and never reads OAuth. | process exit |
+| Codex 0.174.0 | `codex exec --json --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox --ignore-user-config --ignore-rules --ephemeral -m gpt-5.6-sol -c model_reasoning_effort=medium -c 'projects={"<repo>"={trust_level="trusted"}}' -c 'skills.config=[{path="<user SKILL.md>",enabled=false},...]' -C <repo> <prompt>` | Real `~/.codex` for auth, user config ignored. Project trust is passed with `-c` because Codex loads the project `.codex/hooks.json` only for trusted projects, and trust lives in the ignored `config.toml`. Every skill in `~/.codex/skills` and `~/.agents/skills` is disabled by path, since Codex loads those whatever the config says. | process exit |
+| OpenCode 1.19.6 | `opencode serve --port <free>` in the repo, then `opencode run --attach <url> --format json --auto -m openrouter/deepseek/deepseek-v4.1-flash <prompt>` | Per-run `XDG_*` (see Cache caveat), `OPENCODE_DISABLE_CLAUDE_CODE=1` (otherwise it reads `~/.claude/CLAUDE.md` and skills), `OPENROUTER_API_KEY`, `SHELL=/bin/bash` (the bash tool runs `$SHELL`) | The session stays idle for a settle period and no mutagate worker holds a lock. Then kill serve. |
 | Pi 0.73.1 | `pi --mode rpc --provider openrouter --model deepseek/deepseek-v4-flash`, send `{"type":"prompt",...}` | Per-run `PI_CODING_AGENT_DIR`, `PI_TELEMETRY=0`, `OPENROUTER_API_KEY`. stdin must be piped: Pi reads a non-TTY stdin until EOF. | Poll `get_state` until `isStreaming:false` and `pendingMessageCount:0` hold for the settle period and no worker lock is held |
-| Copilot CLI 1.0.107 | `copilot -p <prompt> --output-format json --trust-folder --allow-all --no-ask-user --no-auto-update --disable-builtin-mcps --log-dir <run>/copilot-logs --model claude-sonnet-5`. No `--session-id` (`--trust-folder` rejects it; the trace gives the session) and no `COPILOT_ALLOW_ALL` (`--trust-folder` alone loads repo hooks and project skills). | Host login; per-run `COPILOT_HOME` and `COPILOT_CACHE_HOME`, deleted after the run (~226 MB package extraction, ~3 s); `COPILOT_AUTO_UPDATE=false`; `COPILOT_GITHUB_TOKEN` when set. No `ignoredSkillsLocations`: the per-run home alone keeps `~/.agents/skills` and `~/.copilot/skills` out (S12, 1.0.107); `session.skills_loaded` in `stdout.log` lists the loaded skills. Preflight probes `copilot --version` in that env. Skill in `.agents/skills`. | process exit, then no mutagate process for the repo (spawned `--mutate` handlers outlive `-p`) |
+| Copilot CLI 1.0.122 | `copilot -p <prompt> --output-format json --trust-folder --allow-all --no-ask-user --no-auto-update --disable-builtin-mcps --log-dir <run>/copilot-logs --model claude-sonnet-5`. No `--session-id` (`--trust-folder` rejects it; the trace gives the session) and no `COPILOT_ALLOW_ALL` (`--trust-folder` alone loads repo hooks and project skills). | Host login; per-run `COPILOT_HOME` and `COPILOT_CACHE_HOME`, deleted after the run (~226 MB package extraction, ~3 s); `COPILOT_AUTO_UPDATE=false`; `COPILOT_GITHUB_TOKEN` when set. No `ignoredSkillsLocations`: the per-run home alone keeps `~/.agents/skills` and `~/.copilot/skills` out (S12, 1.0.107); `session.skills_loaded` in `stdout.log` lists the loaded skills. Preflight probes `copilot --version` in that env. Skill in `.agents/skills`. | process exit, then no mutagate process for the repo (spawned `--mutate` handlers outlive `-p`) |
 
 Facts behind these choices (research 2026-09-14; items marked src come from
 reading harness source, not observed runs):
@@ -245,7 +247,9 @@ A run **passes** when every hard check passes.
 - warnings grouped by type
 - the top anomalies with links to run dirs
 
-## Milestones
+## Historical milestones (September 2026)
+
+Versions and setup notes in this section describe that work; current pins are in `test/harness-versions.json`.
 
 **M0 (agent, host setup).** The user has already done: `.env` with both keys,
 Pi 0.73.1, OpenCode 1.18.30. The agent does the rest, following

@@ -13,7 +13,7 @@ const runtimeRequire = createRequire(import.meta.url);
 const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O at load
 const ENGINE = fileURLToPath(import.meta.url), HERE = path.dirname(ENGINE), // the file that runs: mutagate-hook.cjs in the package (ADR-0027)
   ROOT = path.dirname(HERE);
-export const VERSION = '0.9.5';
+export const VERSION = '1.0.0-rc.1';
 export const DEFAULTS = {
   schema: 1, mode: 'gate', threshold: .8, maxSurvivors: 10, maxRounds: 2, runBudgetSec: 300, gateBudgetSec: 120, gateWaitSec: 60,
   countNoCoverage: true, gateSecondaries: false, languages: languages.DEFAULT_LANGUAGES, testGlobs: [], mainRoots: [],
@@ -58,6 +58,9 @@ export function parseArgs(args) {
       out[k] = v ?? (args[i + 1] && !args[i + 1].startsWith('--') && !['sync', 'json', 'apply', 'mutate', 'record', 'version', 'found'].includes(k) ? args[++i] : true);
     }
   }
+  for (const [k, v] of Object.entries(out)) if (v === true && (['target', 'repo', 'reason', 'agent', 'scope', 'wait', 'harness', 'installed', 'key', 'timeout'].includes(k) ||
+    Object.hasOwn(DEFAULTS, k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())) && typeof DEFAULTS[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] !== 'boolean'))
+    throw Object.assign(usageError(`--${k} requires a value`), { command: out._[0] });
   return out;
 }
 export function cacheRoot(env = process.env) {
@@ -1095,8 +1098,8 @@ export async function runHook(argv, text, env = process.env) {
   }
 }
 export async function main(argv = process.argv.slice(2)) {
-  const args = parseArgs(argv),
-    cmd = args._[0] || 'help',
+  let args; try { args = parseArgs(argv); } catch (e) { if (e.command === 'hook') return 0; console.error('mutagate: ' + clean(e.message)); return e.usage ? 2 : 3; }
+  const cmd = args._[0] || 'help',
     all = 'run <test> [--target <target>] [--sync] [--json], check [--wait seconds] [--json], status [--json], detect, doctor [--json], waive <id> --reason <reason> [--apply (human only)], install|uninstall --agent auto|claude|codex|opencode|pi|copilot [--scope project|user], version',
     usage = 'mutagate: ' + (all.split(', ').find(u => u.split(' ')[0].split('|').includes(cmd)) || all + '. All commands accept --repo.');
   if (args.help || args._.includes('-h')) { console.log(usage); return 0; }

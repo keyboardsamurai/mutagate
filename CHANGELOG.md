@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-08
+
 ### Added
 
 - Performance artifacts keep ordered hook samples, optional paired startup controls, and a separate disk profile. CI times hooks with only the cache root in memory, excludes fixture preparation from the drain timer, and requires exact per-path state and Result replace counts. Gated figures survive a disk-profile failure. The release script fixes budgets in repository code and fails on missing or invalid required figures, fewer than seven runs, or a median above its budget. It reports seven-night medians and notes on gaps, reruns, unfinished or older nights, red jobs and missing or failed replace guards. The maintainer decides with that guidance and records the decision in #60; each nightly job keeps its plain-p95 and replace-count checks (#55).
@@ -39,6 +41,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Valued CLI flags such as `--target`, `--repo` and `--wait` now reject a missing value with a usage error (exit 2) that names the flag. Before, a bare `--target` became `true` and threw a `TypeError`. Boolean flags keep their behavior, and malformed hook calls still fail open.
 - Diff mode preserves the ordinary "no mutants to test" reason when the Runner has no raw mutants. It no longer labels that Result as an empty diff scope; the Final unscored verdict, exit 0 and mutant-drop rule stay unchanged (#30, #128).
 - Diff-mode Red baseline reports now include the same advice as target mode when tests pass in the project's own test command. Both report paths use one advice string; target-mode text is unchanged (#30, #126).
 - Java and Kotlin name matching now selects a class only in the test's module, from the nearest JVM build file in the repo file list. Before, a class of another module could become the Target even when the test classpath did not contain it: PIT found no mutants, and `run --sync` exited 0. Now the test is unresolved (exit 1 for `run`) and the hint lists that class as a candidate. An explicit `--target` or its stored session choice still reaches another module; a valid cross-module test may need it. Secondary targets do not change. Cached Results run again once ([#116](https://github.com/keyboardsamurai/mutagate/issues/116)).
@@ -210,7 +213,8 @@ First public release (beta).
 - Tool binaries from `go install` and NuGet are not hash-pinned by mutagate.
 - Five matrix cells passed one of two runs (see the README).
 
-[Unreleased]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.5...HEAD
+[Unreleased]: https://github.com/keyboardsamurai/mutagate/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.5...v1.0.0-rc.1
 [0.9.5]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.2...v0.9.3

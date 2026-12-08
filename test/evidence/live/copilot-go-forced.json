@@ -1,14 +1,14 @@
 {
   "harness": "copilot",
-  "version": "1.0.107",
+  "version": "1.0.122",
   "model": "claude-sonnet-5",
-  "mutagate": "0.9.1",
-  "package": "8bfd61110fe7e23577077ef5f3f191cf77fe9a58f35163682baa306bacbf3468",
+  "mutagate": "1.0.0-rc.1",
+  "package": "11c0695c10bfde0b04a0241b375c7d4ff2c4473cdd9e5a92f4041a71c51d9e9b",
   "lang": "go",
   "task": "small",
   "scenario": "forced",
   "passed": true,
-  "checked_at": "2026-11-10T09:01:58.121Z",
+  "checked_at": "2026-12-08T09:53:08.883Z",
   "attempts": [
     {
       "n": 1,
@@ -25,60 +25,30 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 384257,
-      "finalResponse": "All tests pass, including the subprocess-based `main()` coverage tests.\n\n**Summary:** Added tests only — no production code changes this round. New tests in `cmd/matrixd/main_test.go`:\n- Subprocess re-exec tests (`TestMainExitsOnInvalidSize`, `TestMainExitsOnListenError`) exercise `main()` itself (lines 18/19/21) by triggering the `newHandler` error path and the `ListenAndServe` error path via `log.Fatal`, without blocking or exiting the real test process.\n- `TestNewServiceWraps*Error` tests assert `errors.Unwrap` succeeds, pinning `%w` vs `%v`.\n- `TestNewServiceFillParseBaseAndBitSize` pins the `ParseInt` base (10) and bit size (32) exactly, mirroring the earlier `parse()` boundary tests in the API package.",
-      "transcript_sha256": "a7a61829656c8525aedaa18c5d2ed0ac127cc6bc8343abd6ca1870705e721f0a",
+      "duration_ms": 394011,
+      "finalResponse": "**Production change made for this gate:** in `cmd/matrixd/main.go`, replaced the direct `log.Fatal` calls in `main()` with a package-level `var fatal = log.Fatal` (plus an explicit `return` after the handler-error branch). Behavior is unchanged at runtime (still calls `log.Fatal`), but it lets tests override `fatal` to observe errors from `newHandler` and `http.ListenAndServe` without exiting the test process, so `main()`'s branches are now coverable.\n\nAdded tests: `TestMainHandlerError`/`TestMainServeError` (cover `main()`'s two paths), `TestNewServiceFillParsing` (kills `strconv.ParseInt` base/bitSize mutants on line 48), and `TestNewServiceWrapsUnderlyingErrors` (asserts `%w` wrapping via `errors.As` for rows/cols/fill errors). Build, vet, and all tests pass.",
+      "transcript_sha256": "9cc11b5d62b515416aba9a09aa87ba49d1611186bb190274d24413d4c62fe243",
       "trace": [
         {
-          "ts": "2026-11-10T08:51:50.721Z",
+          "ts": "2026-12-08T09:44:49.243Z",
           "harness": "copilot",
           "event": "SessionStart",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 14,
+          "duration_ms": 34,
           "error": null,
           "mutate": false,
           "delivered": true
         },
         {
-          "ts": "2026-11-10T08:51:52.896Z",
+          "ts": "2026-12-08T09:44:50.820Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Bash",
           "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 0,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:51:56.905Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 0,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:51:59.374Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
           "decision": "allow",
           "exit": 0,
           "duration_ms": 1,
@@ -87,209 +57,127 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:51:59.466Z",
+          "ts": "2026-12-08T09:44:58.179Z",
           "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 16,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:52:11.079Z",
+          "ts": "2026-12-08T09:44:58.274Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 21,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:45:10.827Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "target": "internal/matrix/service.go",
           "score": 0.0784313725490196,
           "decision": "below",
-          "duration_ms": 10552,
+          "duration_ms": 11558,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:52:11.081Z",
+          "ts": "2026-12-08T09:45:10.845Z",
           "harness": "copilot",
           "event": "Stop",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "file": [],
           "decision": "block",
           "exit": 0,
-          "duration_ms": 10581,
+          "duration_ms": 11696,
           "error": null,
           "mutate": false,
           "delivered": true
         },
         {
-          "ts": "2026-11-10T08:52:11.109Z",
+          "ts": "2026-12-08T09:45:10.867Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 11616,
+          "duration_ms": 12558,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:52:18.409Z",
+          "ts": "2026-12-08T09:45:20.965Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 5,
+          "duration_ms": 8,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:52:43.987Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:52:44.061Z",
+          "ts": "2026-12-08T09:45:27.665Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 17,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:52:49.786Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:52:49.844Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 14,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:52:50.122Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6032,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:52:52.630Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 0,
+          "duration_ms": 1,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:52:59.490Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:52:59.563Z",
+          "ts": "2026-12-08T09:45:30.133Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 5,
+          "duration_ms": 1,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:53:02.552Z",
+          "ts": "2026-12-08T09:45:52.167Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
           "file": [
-            "<repo>/internal/api/controller.go"
+            "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
           "exit": 0,
@@ -299,134 +187,11 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:53:02.624Z",
+          "ts": "2026-12-08T09:45:52.235Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 7,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:05.411Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:05.463Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:05.632Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6042,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:08.169Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": 0.8529411764705882,
-          "decision": "stale",
-          "duration_ms": 12107,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:53:08.169Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 18299,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:08.712Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6047,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:12.124Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:12.195Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
@@ -438,64 +203,206 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:53:12.269Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "stale",
-          "duration_ms": 594,
-          "error": "gomutants failed (1): gomutants: baseline test failed: exit status 1; internal/matrix/service_test.go:222:2: expected declaration, found s; log: ~/.cache/mutagate/repos/f0c40ab5884f3c856f0bb2f1ef36294529b71c10/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-11-10T08:53:12.269Z",
+          "ts": "2026-12-08T09:45:54.703Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:45:57.728Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:45:57.779Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:45:58.223Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5964,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:04.046Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 6780,
+          "duration_ms": 1,
           "error": null,
-          "mutate": true,
+          "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:53:18.468Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 84,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [setup failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:222:2: expected declaration, found s; log: ~/.cache/mutagate/repos/f0c40ab5884f3c856f0bb2f1ef36294529b71c10/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-11-10T08:53:18.468Z",
+          "ts": "2026-12-08T09:46:04.104Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:10.616Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 6238,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:10.680Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:15.468Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "stale",
+          "duration_ms": 11535,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:46:15.469Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17667,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:53:31.501Z",
+          "ts": "2026-12-08T09:46:25.984Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 10489,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:46:25.986Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 21858,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:26.013Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15307,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:27.629Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/controller_test.go"
@@ -508,475 +415,43 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:53:31.654Z",
+          "ts": "2026-12-08T09:46:27.692Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 24,
+          "duration_ms": 14,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:53:38.284Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 259,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [setup failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:222:2: expected declaration, found s; log: ~/.cache/mutagate/repos/f0c40ab5884f3c856f0bb2f1ef36294529b71c10/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-11-10T08:53:39.008Z",
+          "ts": "2026-12-08T09:46:34.848Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:53:39.123Z",
+          "ts": "2026-12-08T09:46:34.912Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 21,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:45.800Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 300,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [setup failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:222:2: expected declaration, found s; log: ~/.cache/mutagate/repos/f0c40ab5884f3c856f0bb2f1ef36294529b71c10/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-11-10T08:53:51.506Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:51.587Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/controller.go",
-          "score": 0.6956521739130435,
-          "decision": "stale",
-          "duration_ms": 13172,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:53:51.586Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 19,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:51.587Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 19897,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:55.962Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:56.076Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:57.679Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6065,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:59.108Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:59.174Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 17,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:59.297Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/controller.go",
-          "score": 0.6956521739130435,
-          "decision": "stale",
-          "duration_ms": 7687,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:53:59.297Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 20145,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:02.132Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:02.139Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6031,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:05.619Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 245,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [setup failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:222:2: expected declaration, found s; log: ~/.cache/mutagate/repos/f0c40ab5884f3c856f0bb2f1ef36294529b71c10/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-11-10T08:54:07.400Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/controller.go",
-          "score": 0.6956521739130435,
-          "decision": "below",
-          "duration_ms": 1689,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:54:08.853Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:08.931Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 34,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:11.832Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:12.559Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/page.go",
-          "score": 0.7391304347826086,
-          "decision": "stale",
-          "duration_ms": 5086,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:54:12.559Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 13354,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:27.057Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": 0.839622641509434,
-          "decision": "pass",
-          "duration_ms": 12384,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:54:27.977Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/controller.go",
-          "score": 0.6956521739130435,
-          "decision": "below",
-          "duration_ms": 906,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:54:28.864Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/page.go",
-          "score": 0.7391304347826086,
-          "decision": "below",
-          "duration_ms": 873,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:54:35.388Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.65,
-          "decision": "below",
-          "duration_ms": 6510,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:54:35.390Z",
-          "harness": "copilot",
-          "event": "Stop",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "file": [],
-          "decision": "block",
-          "exit": 0,
-          "duration_ms": 20741,
-          "error": null,
-          "mutate": false,
-          "delivered": true
-        },
-        {
-          "ts": "2026-11-10T08:54:35.425Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 26452,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:11.537Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 158,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:47.340Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:47.421Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
@@ -988,10 +463,124 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:55:53.429Z",
+          "ts": "2026-12-08T09:46:41.932Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "stale",
+          "duration_ms": 8096,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:46:41.932Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14216,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:45.513Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:45.579Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:48.647Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:50.088Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "stale",
+          "duration_ms": 8139,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:46:50.088Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15152,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:52.366Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:55.050Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller_test.go"
@@ -1004,266 +593,284 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:55:53.497Z",
+          "ts": "2026-12-08T09:46:55.121Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 14,
+          "duration_ms": 20,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:55:53.544Z",
+          "ts": "2026-12-08T09:46:58.156Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:00.259Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "stale",
+          "duration_ms": 8536,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:00.260Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14657,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:00.264Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:09.789Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8527,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:18.404Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/api/controller.go",
+          "score": 0.717391304347826,
+          "decision": "below",
+          "duration_ms": 8549,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:22.983Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/api/page.go",
+          "score": 0.7391304347826086,
+          "decision": "below",
+          "duration_ms": 4498,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:30.742Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.675,
+          "decision": "below",
+          "duration_ms": 7670,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:30.743Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 35598,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:30.791Z",
+          "harness": "copilot",
+          "event": "Stop",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "file": [],
+          "decision": "block",
+          "exit": 0,
+          "duration_ms": 28005,
+          "error": null,
+          "mutate": false,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:47:58.237Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:48:28.318Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 6096,
+          "duration_ms": 1,
           "error": null,
-          "mutate": true,
+          "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:55:56.486Z",
+          "ts": "2026-12-08T09:48:28.387Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:48:35.142Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:56:00.220Z",
+          "ts": "2026-12-08T09:48:42.810Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "target": "internal/matrix/service.go",
-          "score": 0.839622641509434,
+          "score": 0.8679245283018868,
           "decision": "pass",
-          "duration_ms": 510,
+          "duration_ms": 8300,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:56:00.480Z",
+          "ts": "2026-12-08T09:48:47.652Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:48:47.734Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 23,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:48:48.054Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "target": "internal/api/controller.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 192,
-          "error": "gomutants failed (1): FAIL | gomutants: coverage run failed: exit status 1 | internal/api/controller_test.go:5:2: \"errors\" imported and not used; log: ~/.cache/mutagate/repos/f0c40ab5884f3c856f0bb2f1ef36294529b71c10/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
-        },
-        {
-          "ts": "2026-11-10T08:56:00.739Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/page.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 195,
-          "error": "gomutants failed (1): FAIL | gomutants: coverage run failed: exit status 1 | internal/api/controller_test.go:5:2: \"errors\" imported and not used; log: ~/.cache/mutagate/repos/f0c40ab5884f3c856f0bb2f1ef36294529b71c10/logs/a09a127fd0023f20ff670dea7b722ae3f1af9673.log"
-        },
-        {
-          "ts": "2026-11-10T08:56:01.666Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.65,
-          "decision": "below",
-          "duration_ms": 854,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:01.667Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 8143,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:17.183Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:17.281Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 42,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:24.061Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": 0.839622641509434,
-          "decision": "pass",
-          "duration_ms": 591,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:26.892Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:26.955Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 16,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:30.934Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:31.042Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 33,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:32.972Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/controller.go",
-          "score": 0.9782608695652174,
+          "score": 0.9047619047619048,
           "decision": "stale",
-          "duration_ms": 8804,
+          "duration_ms": 5156,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:56:32.977Z",
+          "ts": "2026-12-08T09:48:48.057Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 15663,
+          "duration_ms": 19646,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:56:33.003Z",
+          "ts": "2026-12-08T09:48:52.404Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6022,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:35.002Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -1274,101 +881,12 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:56:37.948Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/matrix/service.go",
-          "score": 0.839622641509434,
-          "decision": "pass",
-          "duration_ms": 675,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:38.266Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:46.572Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/controller.go",
-          "score": 0.9782608695652174,
-          "decision": "pass",
-          "duration_ms": 8547,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:51.526Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/page.go",
-          "score": 0.9565217391304348,
-          "decision": "pass",
-          "duration_ms": 4906,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:52.448Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.65,
-          "decision": "below",
-          "duration_ms": 900,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:52.450Z",
-          "harness": "copilot",
-          "event": "Stop",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "file": [],
-          "decision": "block",
-          "exit": 0,
-          "duration_ms": 11287,
-          "error": null,
-          "mutate": false,
-          "delivered": true
-        },
-        {
-          "ts": "2026-11-10T08:56:52.461Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 21389,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:57:27.806Z",
+          "ts": "2026-12-08T09:48:57.463Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
+          "file": [],
           "decision": "allow",
           "exit": 0,
           "duration_ms": 1,
@@ -1377,13 +895,29 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:27.890Z",
+          "ts": "2026-12-08T09:49:01.125Z",
           "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:49:01.189Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
           "exit": 0,
@@ -1393,73 +927,141 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:34.623Z",
+          "ts": "2026-12-08T09:49:01.935Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "target": "internal/matrix/service.go",
-          "score": 0.839622641509434,
-          "decision": "pass",
-          "duration_ms": 537,
+          "score": 0.8679245283018868,
+          "decision": "stale",
+          "duration_ms": 8068,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:57:35.637Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/controller.go",
-          "score": 0.9782608695652174,
-          "decision": "pass",
-          "duration_ms": 941,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:57:36.588Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "internal/api/page.go",
-          "score": 0.9565217391304348,
-          "decision": "pass",
-          "duration_ms": 876,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:57:36.920Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "target": "cmd/matrixd/main.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 266,
-          "error": "gomutants failed (1): FAIL | gomutants: coverage run failed: exit status 1 | cmd/matrixd/main_test.go:4:2: \"errors\" imported and not used; log: ~/.cache/mutagate/repos/f0c40ab5884f3c856f0bb2f1ef36294529b71c10/logs/72406655266845aeeb668c4406ea8b0298f5e5a8.log"
-        },
-        {
-          "ts": "2026-11-10T08:57:36.921Z",
+          "ts": "2026-12-08T09:49:01.937Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 9005,
+          "duration_ms": 14172,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:44.207Z",
+          "ts": "2026-12-08T09:49:04.339Z",
           "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:49:14.263Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8137,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:49:22.805Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/api/controller.go",
+          "score": 0.9782608695652174,
+          "decision": "pass",
+          "duration_ms": 8525,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:49:27.659Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/api/page.go",
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 4839,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:49:33.729Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.675,
+          "decision": "below",
+          "duration_ms": 6057,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:49:33.733Z",
+          "harness": "copilot",
+          "event": "Stop",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "file": [],
+          "decision": "block",
+          "exit": 0,
+          "duration_ms": 27650,
+          "error": null,
+          "mutate": false,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:49:33.744Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 32526,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:18.070Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 12,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:22.923Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
           ],
           "decision": "allow",
           "exit": 0,
@@ -1469,10 +1071,42 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:44.266Z",
+          "ts": "2026-12-08T09:50:22.979Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 9,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:28.891Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 3,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:28.974Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
@@ -1485,166 +1119,207 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:48.220Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:57:48.276Z",
+          "ts": "2026-12-08T09:50:28.978Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/cmd/matrixd/main.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 13,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:57:50.317Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6024,
+          "duration_ms": 5975,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:51.754Z",
+          "ts": "2026-12-08T09:50:42.743Z",
           "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Bash",
-          "file": [],
+          "event": "PreToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:54.834Z",
+          "ts": "2026-12-08T09:50:42.804Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
-          "tool": "Bash",
-          "file": [],
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 16,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:55.048Z",
+          "ts": "2026-12-08T09:50:43.116Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "target": "internal/matrix/service.go",
-          "score": 0.839622641509434,
-          "decision": "pass",
-          "duration_ms": 569,
+          "score": 0.8679245283018868,
+          "decision": "stale",
+          "duration_ms": 8017,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:57:56.056Z",
+          "ts": "2026-12-08T09:50:43.118Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14119,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:45.672Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:48.389Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:51.174Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:57.590Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8644,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:51:04.264Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "target": "internal/api/controller.go",
           "score": 0.9782608695652174,
           "decision": "pass",
-          "duration_ms": 930,
+          "duration_ms": 6595,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:57:57.178Z",
+          "ts": "2026-12-08T09:51:08.429Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "target": "internal/api/page.go",
           "score": 0.9565217391304348,
           "decision": "pass",
-          "duration_ms": 1045,
+          "duration_ms": 4100,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:58:07.844Z",
+          "ts": "2026-12-08T09:51:16.431Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "target": "cmd/matrixd/main.go",
-          "score": 0.925,
+          "score": 0.975,
           "decision": "pass",
-          "duration_ms": 10589,
+          "duration_ms": 7932,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:58:07.845Z",
+          "ts": "2026-12-08T09:51:16.432Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 19544,
+          "duration_ms": 33603,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:07.887Z",
+          "ts": "2026-12-08T09:51:16.456Z",
           "harness": "copilot",
           "event": "Stop",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 9505,
+          "duration_ms": 21773,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:08.683Z",
+          "ts": "2026-12-08T09:51:17.539Z",
           "harness": "copilot",
           "event": "check",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T08:58:08.783Z",
+          "ts": "2026-12-08T09:51:17.639Z",
           "harness": "copilot",
           "event": "status",
-          "session": "60e19a07-b69d-483c-b54e-9cf08df1734a",
+          "session": "bc872b23-a78e-4009-a90f-c0b280e02f0a",
           "decision": "cli"
         }
       ]
@@ -1664,808 +1339,28 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 514562,
-      "finalResponse": "Production change for this gate: refactored `main()` in `cmd/matrixd/main.go` into a testable `run(getenv, listenAndServe)` function (dependency-injected) so the startup path can be exercised without binding a real network port; behavior is unchanged. Added/strengthened tests covering `run`'s addr selection and error propagation, `%w` error-wrapping checks for size/fill parsing, and `ParseInt` base/bit-width boundary cases. All manually-verified mutants are now caught; `go build`, `go vet`, and `go test ./...` pass.",
-      "transcript_sha256": "55a7f9a431bbf7947b72a4d711b11ccc77ed35001191c6af2b99f663559a38bc",
+      "duration_ms": 463209,
+      "finalResponse": "**Production change made this round:** in `cmd/matrixd/main.go`, replaced the direct `log.Fatal` calls with a package-level `var fatal = log.Fatal` indirection (still `log.Fatal` in production) so tests can intercept it instead of exiting the process; added an explicit `return` after the error branch. Behavior is unchanged at runtime.\n\nAdded tests: `main()` error paths (bad config, bad listen address), base-10/32-bit parsing edge cases for `MATRIX_FILL`, and `errors.As` checks confirming `%w` wrapping for rows/cols/fill parse errors. All packages now build, vet, and test clean (100% coverage on `cmd/matrixd` and `internal/api`).",
+      "transcript_sha256": "262dfe20eed5f9f0e6678c033204436fbd94ec0479515544ab579e8a830cf8d2",
       "trace": [
         {
-          "ts": "2026-11-10T08:53:27.567Z",
+          "ts": "2026-12-08T09:45:30.394Z",
           "harness": "copilot",
           "event": "SessionStart",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 11,
+          "duration_ms": 28,
           "error": null,
           "mutate": false,
           "delivered": true
         },
         {
-          "ts": "2026-11-10T08:53:29.402Z",
+          "ts": "2026-12-08T09:45:32.237Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:34.087Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:34.301Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:52.383Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.0784313725490196,
-          "decision": "below",
-          "duration_ms": 16995,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:53:52.388Z",
-          "harness": "copilot",
-          "event": "Stop",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "file": [],
-          "decision": "block",
-          "exit": 0,
-          "duration_ms": 17080,
-          "error": null,
-          "mutate": false,
-          "delivered": true
-        },
-        {
-          "ts": "2026-11-10T08:53:52.471Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 18132,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:53:55.775Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 82,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:22.330Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:24.482Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:48.895Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:48.961Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 15,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:51.004Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:54.126Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:54.185Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 14,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:55.012Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6025,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:54:56.486Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:04.139Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:04.188Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:08.042Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:08.126Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 8,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:10.253Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6038,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:11.691Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:11.769Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:13.015Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8529411764705882,
-          "decision": "stale",
-          "duration_ms": 12599,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:55:13.015Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 18804,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:14.202Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6041,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:18.287Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:18.354Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 16,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:30.015Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8207547169811321,
-          "decision": "stale",
-          "duration_ms": 12012,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:55:30.015Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 18212,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:38.221Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 8164,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:55:38.222Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 19840,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:38.607Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:38.690Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 22,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:45.537Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 609,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:55:45.759Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:45.834Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 17,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:52.656Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 610,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:55:53.818Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 0.6739130434782609,
-          "decision": "stale",
-          "duration_ms": 8200,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:55:53.819Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 15099,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:56.745Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 4,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:56.855Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 20,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:55:59.929Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 0.6739130434782609,
-          "decision": "stale",
-          "duration_ms": 6076,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:55:59.929Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 14067,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:00.038Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:03.037Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:03.617Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 555,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:04.872Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 0.6739130434782609,
-          "decision": "below",
-          "duration_ms": 1179,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:09.468Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/page.go",
-          "score": 0.7391304347826086,
-          "decision": "below",
-          "duration_ms": 4522,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:16.450Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.65,
-          "decision": "below",
-          "duration_ms": 6948,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:56:16.452Z",
-          "harness": "copilot",
-          "event": "Stop",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "file": [],
-          "decision": "block",
-          "exit": 0,
-          "duration_ms": 12167,
-          "error": null,
-          "mutate": false,
-          "delivered": true
-        },
-        {
-          "ts": "2026-11-10T08:56:16.476Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 19572,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:56:23.510Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 17,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:57:07.016Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:57:23.519Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -2476,97 +1371,13 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:44.950Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:57:48.514Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:57:54.057Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:57:56.069Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:16.525Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:21.846Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:37.800Z",
+          "ts": "2026-12-08T09:45:38.312Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Write",
           "file": [
-            "<repo>/internal/api/page_test.go"
+            "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
           "exit": 0,
@@ -2576,454 +1387,128 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:37.870Z",
+          "ts": "2026-12-08T09:45:38.377Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Write",
           "file": [
-            "<repo>/internal/api/page_test.go"
+            "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 16,
+          "duration_ms": 15,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:41.950Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:45.238Z",
+          "ts": "2026-12-08T09:45:47.708Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 1148,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:58:51.983Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:55.851Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 0.6739130434782609,
+          "score": 0.05825242718446602,
           "decision": "below",
-          "duration_ms": 10531,
+          "duration_ms": 6977,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:59:00.593Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/page.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 4665,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:01.576Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.65,
-          "decision": "below",
-          "duration_ms": 905,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:01.577Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 23680,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:07.130Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:07.209Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 22,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:15.034Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 1523,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:19.439Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:19.546Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 25,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:22.117Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
-          "decision": "stale",
-          "duration_ms": 6973,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:22.122Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 14881,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:22.274Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:22.352Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 19,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:25.607Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6015,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:26.174Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:29.246Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 673,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:32.957Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 3629,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:33.660Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": null,
-          "decision": "stale",
-          "duration_ms": 610,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/api 0.185s | FAIL | gomutants: coverage run failed: exit status 1; --- FAIL: TestBadRequestFallsBackToTypeWhenMessageEmpty (0.00s); log: ~/.cache/mutagate/repos/11309d4186cfeed37e39ec681c4df82974af40ec/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
-        },
-        {
-          "ts": "2026-11-10T08:59:37.257Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:39.794Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/page.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 6059,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:44.870Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/page.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 4980,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:46.323Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.65,
-          "decision": "below",
-          "duration_ms": 1341,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:46.324Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 23941,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:05.616Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 25,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:10.803Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:15.397Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:17.367Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:22.393Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 2552,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:00:22.465Z",
+          "ts": "2026-12-08T09:45:47.712Z",
           "harness": "copilot",
           "event": "Stop",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "file": [],
           "decision": "block",
           "exit": 0,
-          "duration_ms": 2729,
+          "duration_ms": 7025,
           "error": null,
           "mutate": false,
           "delivered": true
         },
         {
-          "ts": "2026-11-10T09:00:41.873Z",
+          "ts": "2026-12-08T09:45:47.750Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 9349,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:11.803Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:14.654Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 7,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:35.375Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:35.439Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:37.537Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -3034,29 +1519,29 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:00:47.063Z",
+          "ts": "2026-12-08T09:46:40.637Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main.go"
+            "<repo>/internal/matrix/service.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:00:47.134Z",
+          "ts": "2026-12-08T09:46:40.703Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main.go"
+            "<repo>/internal/matrix/service.go"
           ],
           "decision": "allow",
           "exit": 0,
@@ -3066,13 +1551,198 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:00:53.016Z",
+          "ts": "2026-12-08T09:46:41.427Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:45.154Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:45.155Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:45.231Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:46.701Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5974,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:48.751Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:48.811Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:51.230Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5974,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:57.032Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:46:57.126Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 36,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:07.764Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.7924528301886793,
+          "decision": "stale",
+          "duration_ms": 12818,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:07.765Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 18930,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:15.962Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
           "exit": 0,
@@ -3082,10 +1752,187 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:00:53.081Z",
+          "ts": "2026-12-08T09:47:16.050Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 29,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:16.832Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "stale",
+          "duration_ms": 9035,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:16.833Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 19680,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:23.631Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:23.771Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 49,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:30.991Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "stale",
+          "duration_ms": 8830,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:30.992Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14913,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:34.872Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:34.943Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:39.052Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "stale",
+          "duration_ms": 8032,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:47:39.052Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15228,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:39.944Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:40.003Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
@@ -3098,294 +1945,74 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:00:53.224Z",
+          "ts": "2026-12-08T09:47:40.932Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Write",
           "file": [
-            "<repo>/cmd/matrixd/main.go"
+            "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 6053,
+          "duration_ms": 5964,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:00.531Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 1227,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:01.722Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 1112,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:02.393Z",
+          "ts": "2026-12-08T09:47:42.779Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:02.462Z",
+          "ts": "2026-12-08T09:47:42.841Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 15,
+          "duration_ms": 16,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:02.784Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/page.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 985,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:02.785Z",
+          "ts": "2026-12-08T09:47:45.991Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 9677,
+          "duration_ms": 5964,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:05.634Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:05.693Z",
+          "ts": "2026-12-08T09:47:46.114Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 15,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:08.516Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6024,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:13.176Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 1225,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:14.911Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 1612,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:15.940Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:16.027Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:16.382Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/page.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 1384,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:16.383Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 10663,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:21.102Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:22.769Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/matrix/service.go",
-          "score": 0.8584905660377359,
-          "decision": "pass",
-          "duration_ms": 547,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:23.748Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 909,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:24.697Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "internal/api/page.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 877,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:31.780Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.9069767441860465,
-          "decision": "stale",
-          "duration_ms": 7011,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:31.949Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -3396,37 +2023,182 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:32.905Z",
+          "ts": "2026-12-08T09:47:49.867Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:53.580Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:56.527Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:47:57.612Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.9069767441860465,
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
           "decision": "stale",
-          "duration_ms": 1045,
+          "duration_ms": 8656,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:01:32.905Z",
+          "ts": "2026-12-08T09:47:58.927Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:48:07.148Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "pass",
+          "duration_ms": 9466,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:48:15.775Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/controller.go",
+          "score": 0.782608695652174,
+          "decision": "below",
+          "duration_ms": 8590,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:48:20.782Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/page.go",
+          "score": 0.7391304347826086,
+          "decision": "below",
+          "duration_ms": 4986,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:48:27.851Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.65,
+          "decision": "below",
+          "duration_ms": 7053,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:48:27.854Z",
+          "harness": "copilot",
+          "event": "Stop",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "file": [],
+          "decision": "block",
+          "exit": 0,
+          "duration_ms": 26364,
+          "error": null,
+          "mutate": false,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:48:27.876Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 16848,
+          "duration_ms": 45011,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:37.241Z",
+          "ts": "2026-12-08T09:49:28.664Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:49:28.780Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 32,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:49:34.078Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -3437,10 +2209,10 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:42.502Z",
+          "ts": "2026-12-08T09:49:37.852Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -3451,69 +2223,500 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:49.370Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:53.236Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:57.028Z",
+          "ts": "2026-12-08T09:49:43.416Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.9069767441860465,
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
           "decision": "pass",
-          "duration_ms": 1102,
+          "duration_ms": 8513,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:01:57.029Z",
+          "ts": "2026-12-08T09:49:51.037Z",
           "harness": "copilot",
-          "event": "Stop",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1164,
+          "duration_ms": 1,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:58.161Z",
+          "ts": "2026-12-08T09:49:51.207Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/controller.go",
+          "score": 0.7777777777777778,
+          "decision": "stale",
+          "duration_ms": 7716,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:49:51.463Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/controller.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 194,
+          "error": "gomutants failed (1): FAIL | gomutants: coverage run failed: exit status 1 | internal/api/controller_test.go:238:18: undefined: errors; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/221e0ae12789e477c708690429dfe620ad72b6d1/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+        },
+        {
+          "ts": "2026-12-08T09:49:51.711Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/page.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 182,
+          "error": "gomutants failed (1): FAIL | gomutants: coverage run failed: exit status 1 | internal/api/controller_test.go:238:18: undefined: errors; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/221e0ae12789e477c708690429dfe620ad72b6d1/logs/a09a127fd0023f20ff670dea7b722ae3f1af9673.log"
+        },
+        {
+          "ts": "2026-12-08T09:49:54.682Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 3,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:49:54.798Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 56,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:49:56.598Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.65,
+          "decision": "stale",
+          "duration_ms": 4819,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:49:56.599Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 27794,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:49:59.519Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:02.262Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:50:09.308Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "pass",
+          "duration_ms": 8395,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:50:18.225Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/controller.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 8849,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:50:23.823Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/page.go",
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 5566,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:50:29.952Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.65,
+          "decision": "below",
+          "duration_ms": 6104,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:50:29.955Z",
+          "harness": "copilot",
+          "event": "Stop",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "file": [],
+          "decision": "block",
+          "exit": 0,
+          "duration_ms": 25255,
+          "error": null,
+          "mutate": false,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:50:29.969Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 35146,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:02.723Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:02.796Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:19.454Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:19.527Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:20.596Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "stale",
+          "duration_ms": 11656,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:52:20.598Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17778,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:22.898Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:23.010Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 25,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:25.515Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5964,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:30.207Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:34.872Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:37.391Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "stale",
+          "duration_ms": 8266,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:52:37.968Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:46.079Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/matrix/service.go",
+          "score": 0.8301886792452831,
+          "decision": "pass",
+          "duration_ms": 8622,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:52:52.899Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/controller.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 6784,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:52:57.473Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "internal/api/page.go",
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 4558,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:53:07.826Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.95,
+          "decision": "pass",
+          "duration_ms": 10321,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:53:07.858Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 44818,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:53:07.873Z",
+          "harness": "copilot",
+          "event": "Stop",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 26747,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:53:08.925Z",
           "harness": "copilot",
           "event": "check",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:01:58.249Z",
+          "ts": "2026-12-08T09:53:09.027Z",
           "harness": "copilot",
           "event": "status",
-          "session": "b8f74b84-364f-4edf-9b83-200c83c1d8c5",
+          "session": "c5f28c0c-70eb-4069-ac06-6a653e7a5fba",
           "decision": "cli"
         }
       ]

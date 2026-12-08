@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "verification": "live-qualified; Claude Code evidence mostly recorded at 2.1.270 against this pin; records in test/evidence/live, results in the README matrix",
+  "verification": "The five harness pins were live-qualified on macOS on 2026-12-08 against mutagate 1.0.0-rc.1: 60/60 small-task cells passed (114/120 attempts; two attempts per cell). Models, provenance and limits are in docs/validation.md.",
   "packages": {
-    "@anthropic-ai/claude-code": "2.1.289",
-    "@openai/codex": "0.154.0",
-    "opencode-ai": "1.18.30",
+    "@anthropic-ai/claude-code": "2.1.337",
+    "@openai/codex": "0.174.0",
+    "opencode-ai": "1.19.6",
     "@mariozechner/pi-coding-agent": "0.73.1",
-    "@github/copilot": "1.0.107",
+    "@github/copilot": "1.0.122",
     "@stryker-mutator/core": "9.6.1",
     "@stryker-mutator/vitest-runner": "9.6.1",
     "@stryker-mutator/jest-runner": "9.6.1",

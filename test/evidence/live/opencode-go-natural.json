@@ -1,12 +1,14 @@
 {
   "harness": "opencode",
-  "version": "1.18.30",
+  "version": "1.19.6",
   "model": "openrouter/deepseek/deepseek-v4.1-flash",
+  "mutagate": "1.0.0-rc.1",
+  "package": "11c0695c10bfde0b04a0241b375c7d4ff2c4473cdd9e5a92f4041a71c51d9e9b",
   "lang": "go",
   "task": "small",
   "scenario": "natural",
   "passed": true,
-  "checked_at": "2026-09-15T19:01:52.367Z",
+  "checked_at": "2026-12-08T10:52:09.796Z",
   "attempts": [
     {
       "n": 1,
@@ -22,1566 +24,1389 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 913548,
-      "finalResponse": "Done. `go test ./...` is green and all mutagate targets pass.\n\n**Tests added**\n- `internal/matrix/service_test.go` — construction/size limits, cell indexing, bounds, add/overflow boundaries, concurrent CAS, clear, snapshot deep-copy, sum.\n- `internal/api/controller_test.go` — every route, parse/position, error responses, method-not-allowed, sum.\n- `internal/api/page_test.go` — HTML rendering, row headers, value classes, `kind`.\n- `cmd/matrixd/main_test.go` — `newService`/`newHandler` parsing, defaults, fill, error wrapping.\n- `cmd/matrixd/matrix_api_test.go` — full HTTP lifecycle against `newHandler`, page endpoints, invalid/overflow/size-limit cases, sum.\n\n**Production change (sum endpoint)**\n- `internal/matrix/service.go:83` added `Sum() int64` (int64 accumulator so 1000×1000 max cells can't overflow).\n- `internal/api/controller.go:24,38` registered `GET /api/matrix/sum` and added `sum` handler.\n\n**Mutation gate** (`threshold 0.80`): matrix 1.00, controller 1.00, page 0.95, main 0.90 — all pass.\n\nRemaining survivors are covered by proposed human-review waivers (not applied): `page.go:31` is equivalent (Go sniffs the same `text/html; charset=utf-8`), and `main.go:18/19/21` are the `main()` entrypoint's `log.Fatal`/blocking `ListenAndServe` paths that call `os.Exit` and can't be exercised in-process.",
-      "transcript_sha256": "bb9abeb85b23b285593b1e6f391aa62bbcbf72c2cdffe50399296f71ea6040c0",
+      "duration_ms": 298740,
+      "finalResponse": "Done. `go test ./...` and `go test -race ./...` pass, and mutagate clears the gate (exit 0).\n\nTests added:\n- `internal/matrix/service_test.go` — New bounds/limits, Get/Set, Add + overflow, Clear, Snapshot independence, `Sum`, defensive index/bounds guards, concurrency.\n- `internal/api/controller_test.go` — every route, invalid positions/values, overflow, `parse`, `badRequest`, `writeJSON`, `respond`, `sum`.\n- `internal/api/page_test.go` — `kind`, HTML output, state reflection, explicit Content-Type via a sniffing-free recorder.\n- `cmd/matrixd/main_test.go` — `newService` parsing/fill, error wrapping, `newHandler`, `run`.\n- `cmd/matrixd/matrix_api_test.go` — HTTP integration against `newHandler` (REST + HTML together): lifecycle, sum, invalid cells, overflow, size limits, 404/405.\n\nNew endpoint: `GET /api/matrix/sum` in `internal/api/controller.go:23` backed by `matrix.Service.Sum` (`internal/matrix/service.go:84`), returning an `int64` so sums cannot overflow int32.\n\nProduction change for the gate (flagging as required): I refactored `main()` in `cmd/matrixd/main.go:16` to delegate to a testable `run() error`, preserving behavior (`log.Fatal(run())`). Mutagate: service 1.00, controller 1.00, page 1.00, main 0.98; the sole survivor is the `log.Fatal(run())` line in `main()`, which can't be covered without exiting the test process.",
+      "transcript_sha256": "4131e28c8605d48f1f8d9e0902d8e9fbf09befff7d0e58614c21e525deb9f06a",
       "trace": [
         {
-          "ts": "2026-09-15T18:47:00.560Z",
+          "ts": "2026-12-08T10:45:35.266Z",
           "harness": "opencode",
           "event": "SessionStart",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "file": [],
           "decision": "allow",
-          "duration_ms": 44,
+          "exit": 0,
+          "duration_ms": 28,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T18:48:38.431Z",
+          "ts": "2026-12-08T10:45:59.319Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:48:38.465Z",
+          "ts": "2026-12-08T10:45:59.369Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:48:48.792Z",
+          "ts": "2026-12-08T10:46:10.064Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:48:48.841Z",
+          "ts": "2026-12-08T10:46:10.111Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 8,
+          "exit": 0,
+          "duration_ms": 18,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:48:53.787Z",
+          "ts": "2026-12-08T10:46:13.314Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:48:53.819Z",
+          "ts": "2026-12-08T10:46:13.372Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 28,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:48:54.926Z",
+          "ts": "2026-12-08T10:46:16.098Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 6048,
+          "exit": 0,
+          "duration_ms": 5958,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:00.635Z",
+          "ts": "2026-12-08T10:46:18.914Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:18.959Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:19.141Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "target": "internal/matrix/service.go",
+          "score": 0.9509803921568627,
+          "decision": "stale",
+          "duration_ms": 13634,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:46:19.142Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 19745,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:19.347Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5931,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:21.815Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:21.867Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 9,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:23.569Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:00.665Z",
+          "ts": "2026-12-08T10:46:23.604Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:24.949Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:25.552Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:25.584Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
           "duration_ms": 4,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:14.521Z",
+          "ts": "2026-12-08T10:46:27.640Z",
           "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 0.8775510204081632,
-          "decision": "stale",
-          "duration_ms": 29849,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:49:14.522Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Write",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 36025,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:49:14.678Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:14.724Z",
+          "ts": "2026-12-08T10:46:27.690Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 8,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:49:15.764Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 0.8775510204081632,
-          "decision": "stale",
-          "duration_ms": 1209,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:49:15.764Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 15073,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:49:16.773Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 0.8775510204081632,
-          "decision": "pass",
-          "duration_ms": 979,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:49:16.774Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 22931,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:49:24.150Z",
-          "harness": "unknown",
-          "event": "status",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:49:40.331Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:27.865Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5956,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:29.604Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5967,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:30.229Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:40.368Z",
+          "ts": "2026-12-08T10:46:30.273Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:49:44.597Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:49:44.674Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 14,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:46.426Z",
+          "ts": "2026-12-08T10:46:31.586Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5975,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:32.024Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:32.070Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:33.681Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 6033,
+          "exit": 0,
+          "duration_ms": 5962,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:46.928Z",
+          "ts": "2026-12-08T10:46:34.124Z",
           "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/api/controller.go",
-          "score": 0.9705882352941176,
-          "decision": "stale",
-          "duration_ms": 25972,
-          "error": null
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:46.928Z",
+          "ts": "2026-12-08T10:46:34.167Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:35.872Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:35.918Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:36.264Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5965,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:38.060Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:40.158Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5964,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:46:47.002Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/matrix_api_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 32176,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:49:49.026Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:49.076Z",
+          "ts": "2026-12-08T10:46:47.067Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:49:50.726Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6013,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:49:55.610Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 306,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [build failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:6:2: \"strings\" imported and not used; log: ~/.cache/mutagate/repos/4ee0fb7839b7d54da9f3f0d58471b21bb1a6a00a/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-09-15T18:49:55.900Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:49:55.962Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 12,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:49:59.213Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/api/controller.go",
-          "score": 0.9705882352941176,
-          "decision": "stale",
-          "duration_ms": 3531,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:49:59.214Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 10112,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:50:01.670Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 4,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:01.722Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 12,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:02.039Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6045,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:50:10.916Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:51:55.993Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 108071,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:52:02.343Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/api/controller.go",
-          "score": 0.9705882352941176,
-          "decision": "pass",
-          "duration_ms": 6337,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:52:18.756Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:52:18.789Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:52:23.214Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:52:23.251Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:52:24.840Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6025,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:52:26.868Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/api/page.go",
-          "score": 0.9090909090909091,
-          "decision": "stale",
-          "duration_ms": 24513,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:52:26.868Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 145119,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:52:33.382Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/matrix_api_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 31,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:52:33.432Z",
+          "ts": "2026-12-08T10:46:54.356Z",
           "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 8,
-          "error": null,
-          "mutate": false
+          "event": "check",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "decision": "cli"
         },
         {
-          "ts": "2026-09-15T18:52:34.927Z",
+          "ts": "2026-12-08T10:46:55.035Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "internal/matrix/service.go",
-          "score": 1,
+          "score": 0.9528301886792453,
           "decision": "stale",
-          "duration_ms": 5487,
+          "duration_ms": 12982,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:52:34.929Z",
+          "ts": "2026-12-08T10:46:55.036Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 11654,
+          "exit": 0,
+          "duration_ms": 19091,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:52:36.541Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:52:42.150Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:47:04.563Z",
+          "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "internal/matrix/service.go",
-          "score": 1,
+          "score": 0.9528301886792453,
           "decision": "pass",
-          "duration_ms": 5586,
+          "duration_ms": 9512,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:53:29.036Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:47:13.255Z",
+          "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "internal/api/controller.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 46869,
+          "duration_ms": 8618,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:53:56.995Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:47:18.385Z",
+          "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "internal/api/page.go",
-          "score": 0.9090909090909091,
+          "score": 0.9130434782608695,
           "decision": "pass",
-          "duration_ms": 27946,
+          "duration_ms": 5077,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:54:36.003Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:47:26.028Z",
+          "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "cmd/matrixd/main.go",
-          "decision": "killed",
-          "error": "gomutants failed (SIGKILL)"
-        },
-        {
-          "ts": "2026-09-15T18:54:42.817Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:42.852Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:52.718Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:55:02.043Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 13003,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:13.684Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.725,
-          "decision": "stale",
-          "duration_ms": 37661,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:13.684Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 160209,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:55:38.817Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 36704,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:54.988Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 16103,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:59.235Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.725,
+          "score": 0.775,
           "decision": "below",
-          "duration_ms": 4235,
+          "duration_ms": 7629,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:55:59.236Z",
+          "ts": "2026-12-08T10:47:26.054Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 38950,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:47:42.453Z",
+          "harness": "opencode",
+          "event": "status",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T10:47:56.730Z",
+          "harness": "opencode",
+          "event": "check",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T10:48:13.001Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:13.049Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:15.245Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:15.285Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 12,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:18.410Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:18.463Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 21,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:19.039Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:20.811Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 76360,
+          "exit": 0,
+          "duration_ms": 3,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:56:51.067Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:56:51.109Z",
+          "ts": "2026-12-08T10:48:20.857Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:56:58.551Z",
+          "ts": "2026-12-08T10:48:21.277Z",
           "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 1186,
-          "error": null
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5964,
+          "error": null,
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:56:58.771Z",
+          "ts": "2026-12-08T10:48:22.698Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:56:58.820Z",
+          "ts": "2026-12-08T10:48:22.747Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:24.449Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5950,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:25.117Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:25.158Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:26.846Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5961,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:27.564Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:27.600Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 4,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:28.737Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5962,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:29.188Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:57:01.422Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 2801,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:57:01.423Z",
+          "ts": "2026-12-08T10:48:29.229Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 10291,
+          "exit": 0,
+          "duration_ms": 14,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:57:06.156Z",
+          "ts": "2026-12-08T10:48:31.149Z",
           "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 1147,
-          "error": null
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5964,
+          "error": null,
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:57:07.140Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:48:33.433Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:33.486Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 20,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:33.602Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5975,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:35.220Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:36.056Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 3,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:36.106Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:39.470Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5954,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:40.189Z",
+          "harness": "opencode",
           "event": "check",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T18:57:08.055Z",
+          "ts": "2026-12-08T10:48:56.512Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/api/controller.go",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "target": "internal/matrix/service.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 1811,
+          "duration_ms": 16269,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:57:13.314Z",
+          "ts": "2026-12-08T10:49:06.008Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
+          "target": "internal/api/controller.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 9480,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:49:10.923Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
+          "score": 1,
           "decision": "pass",
-          "duration_ms": 5142,
+          "duration_ms": 4893,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:57:39.239Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:49:20.705Z",
+          "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "cmd/matrixd/main.go",
-          "score": 0.9,
+          "score": 0.9512195121951219,
           "decision": "pass",
-          "duration_ms": 25833,
+          "duration_ms": 9768,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:57:39.254Z",
+          "ts": "2026-12-08T10:49:20.721Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 40409,
+          "exit": 0,
+          "duration_ms": 44588,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:57:51.654Z",
+          "ts": "2026-12-08T10:49:28.886Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
-            "<repo>/internal/matrix/service.go"
+            "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:57:51.686Z",
+          "ts": "2026-12-08T10:49:28.937Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
-            "<repo>/internal/matrix/service.go"
+            "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 3,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:57:55.231Z",
+          "ts": "2026-12-08T10:49:31.245Z",
           "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:57:55.293Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 34,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:57:57.752Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6041,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:57:58.652Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:57:58.687Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 4,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:01.348Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6029,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:58:03.397Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 4,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:16.442Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:16.475Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:20.555Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:23.982Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:24.014Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 4,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:31.081Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:34.944Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:34.979Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:40.014Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:40.050Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 7,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:41.033Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6029,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:58:44.850Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 0.9607843137254902,
-          "decision": "stale",
-          "duration_ms": 39954,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:58:44.851Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 46139,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:58:49.000Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:49.034Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:54.238Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:54.272Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:55.087Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6029,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:59:03.871Z",
-          "harness": "unknown",
           "event": "check",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T18:59:29.546Z",
+          "ts": "2026-12-08T10:49:40.244Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "target": "internal/matrix/service.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 44675,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:59:29.547Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 65509,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:59:32.201Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "internal/matrix/service.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 2637,
+          "duration_ms": 8945,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:59:32.202Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 75703,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:59:32.246Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 52171,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:59:50.616Z",
+          "ts": "2026-12-08T10:49:47.102Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "internal/api/controller.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 18286,
+          "duration_ms": 6844,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:00:07.872Z",
+          "ts": "2026-12-08T10:49:51.131Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
+          "score": 1,
           "decision": "pass",
-          "duration_ms": 17009,
+          "duration_ms": 4015,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:00:26.105Z",
+          "ts": "2026-12-08T10:49:59.472Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "target": "cmd/matrixd/main.go",
-          "score": 0.9,
+          "score": 0.975609756097561,
           "decision": "pass",
-          "duration_ms": 18179,
+          "duration_ms": 8327,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:00:26.107Z",
+          "ts": "2026-12-08T10:49:59.503Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
+            "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 91808,
+          "exit": 0,
+          "duration_ms": 30539,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:00:30.656Z",
-          "harness": "unknown",
-          "event": "status",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T19:00:49.197Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T19:00:49.303Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T19:00:49.407Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T19:00:49.508Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T19:00:49.606Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T19:00:57.169Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T19:01:30.356Z",
+          "ts": "2026-12-08T10:50:08.598Z",
           "harness": "opencode",
           "event": "Stop",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "file": [],
           "decision": "allow",
-          "duration_ms": 291,
+          "exit": 0,
+          "duration_ms": 174,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:01:52.451Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:50:29.429Z",
+          "harness": "opencode",
           "event": "check",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T19:01:53.123Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:50:29.626Z",
+          "harness": "opencode",
           "event": "status",
-          "session": "ses_f599b2e37ffe1Z7mmZN34T52XA",
+          "session": "ses_daabdbe9dffeMpRNyUdRNP6dLr",
           "decision": "cli"
         }
       ]
@@ -1600,1537 +1425,1320 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 773452,
-      "finalResponse": "Done. Summary:\n\n**Tests added**\n- `internal/matrix/service_test.go` — construction/bounds (`MaxSize` 1000 vs 1001), Get/Set/Add, overflow at `MaxInt32`/`MinInt32`, Clear, Snapshot copy independence, concurrency (CAS), Sum.\n- `internal/api/controller_test.go` — all routes, show/clear/get/set/add, parse/position edge cases, error bodies, content type.\n- `internal/api/page_test.go` — HTML output/format, cell classes, explicit `Content-Type` (spy writer that doesn't auto-sniff).\n- `cmd/matrixd/main_test.go` — `newService`/`newHandler` defaults, size/fill parsing, wrapping.\n- `cmd/matrixd/matrix_api_test.go` — end-to-end HTTP against the wired app: lifecycle, page, validation, overflow, routing, size limits, and the new sum endpoint.\n\n**Production change (sum endpoint)**\n- `internal/matrix/service.go:83` added `Sum() int64` (int64 to avoid overflow).\n- `internal/api/controller.go:26` registered `GET /api/matrix/sum`, returning `{\"sum\": <int64>}`.\n\n**Verification**\n- `go test ./...` passes; `go vet ./...` clean; `gofmt` clean.\n- mutagate: service 1.00, controller 1.00, page 1.00, main 0.90 (threshold 0.80), check exit 0.\n\nOnly production change made for the gate: none. The four `main.go` survivors are `main()`'s un-coverable lines (process entrypoint/`log.Fatal`); I proposed waivers for them rather than altering production code — they await human approval.",
-      "transcript_sha256": "0ae246d26471ea26fa249780b3f872159e7406e76ea3da976dd575b40fec819b",
+      "duration_ms": 376308,
+      "finalResponse": "Done. `go test ./...` (and `-race`) passes, and the mutagate gate passes (exit 0).\n\nTest files added:\n- `internal/matrix/service_test.go` — New/rows/cols, size limits, bounds, Set/Get, Add accumulation + overflow/underflow at int32 boundaries, Clear, Snapshot deep-copy, Sum (including >int32 totals), concurrent Add.\n- `internal/api/controller_test.go` — `parse`/`position`/`respond`/`writeJSON`/`badRequest` helpers plus in-package handler tests for show, sum, clear, get, set, add (valid, invalid cells, invalid values, overflow).\n- `internal/api/page.go` tests — `kind` branches, `ServeHTTP` HTML rendering, one-based row numbers, explicit Content-Type.\n- `cmd/matrixd/main_test.go` — `newService` size/fill parsing edge cases and wrapped-error assertions; `newHandler` wiring/errors.\n- `cmd/matrixd/matrix_api_test.go` — integration tests against `newHandler`: HTML page, show, clear, get, set, add, overflow/underflow, routing/405/404.\n\nNew endpoint:\n- `GET /api/matrix/sum` returns `{\"sum\": <int64>}`; backed by `matrix.Service.Sum()` and covered in unit + integration tests.\n\nMutation scores: controller `1.00`, page `1.00`, service `0.94`, main `0.90` (threshold `0.80`). The few remaining service survivors are the unreachable defensive index guard and boundary mutants made equivalent by it; the main.go survivors are the untestable `main()` server/logging lines. No production code was changed for the gate—only the requested sum endpoint was added.",
+      "transcript_sha256": "874a4dc33e2a7319e594ee13873949b62910fdda9580df1bea93224348f39361",
       "trace": [
         {
-          "ts": "2026-09-15T18:48:15.587Z",
+          "ts": "2026-12-08T10:45:56.968Z",
           "harness": "opencode",
           "event": "SessionStart",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "file": [],
           "decision": "allow",
-          "duration_ms": 2,
+          "exit": 0,
+          "duration_ms": 26,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T18:49:51.684Z",
+          "ts": "2026-12-08T10:47:22.410Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 11,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:49:51.767Z",
+          "ts": "2026-12-08T10:47:22.461Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 7,
+          "exit": 0,
+          "duration_ms": 16,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:50:10.280Z",
+          "ts": "2026-12-08T10:47:34.619Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:10.313Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:16.271Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:16.315Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 7,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:16.399Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6058,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:50:20.333Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:20.375Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:21.418Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:21.449Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:22.261Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:50:22.294Z",
+          "ts": "2026-12-08T10:47:34.662Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:22.383Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
-            "<repo>/internal/api/page_test.go"
+            "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 6040,
+          "exit": 0,
+          "duration_ms": 14,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:50:26.470Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6062,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:50:27.502Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6029,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:50:49.927Z",
+          "ts": "2026-12-08T10:47:37.491Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:49.962Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:52.647Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:50:52.677Z",
+          "ts": "2026-12-08T10:47:37.537Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 4,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:54.551Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:54.586Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:50:56.026Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 6037,
+          "exit": 0,
+          "duration_ms": 16,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:50:58.731Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6030,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:51:13.498Z",
+          "ts": "2026-12-08T10:47:40.217Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "internal/matrix/service.go",
-          "score": 0.8673469387755102,
+          "score": 0.9215686274509803,
           "decision": "stale",
-          "duration_ms": 75514,
+          "duration_ms": 11638,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:51:13.499Z",
+          "ts": "2026-12-08T10:47:40.218Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 81705,
+          "exit": 0,
+          "duration_ms": 17728,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:51:21.652Z",
+          "ts": "2026-12-08T10:47:40.654Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:47:44.844Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:47:44.889Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:47:51.729Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "internal/matrix/service.go",
-          "score": 0.8673469387755102,
-          "decision": "pass",
-          "duration_ms": 8126,
+          "score": 0.9215686274509803,
+          "decision": "stale",
+          "duration_ms": 8083,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:51:21.700Z",
+          "ts": "2026-12-08T10:47:51.730Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 59381,
+          "exit": 0,
+          "duration_ms": 14165,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:51:27.773Z",
+          "ts": "2026-12-08T10:47:59.811Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/matrix/service.go",
+          "score": 0.9215686274509803,
+          "decision": "pass",
+          "duration_ms": 8051,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:48:04.693Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/matrix_api_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:51:27.806Z",
+          "ts": "2026-12-08T10:48:04.747Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/matrix_api_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 22,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:51:35.948Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:48:05.254Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/api/controller.go",
+          "score": 0.5217391304347826,
+          "decision": "stale",
+          "duration_ms": 5377,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:48:05.255Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 20338,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:06.560Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:06.604Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:08.449Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:08.489Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:10.728Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5948,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:12.597Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5966,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:16.308Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:16.345Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:17.573Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:17.608Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:19.030Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:19.065Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:21.484Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:21.530Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:21.822Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/matrix/service.go",
+          "score": 0.9318181818181818,
+          "decision": "stale",
+          "duration_ms": 7218,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:48:21.823Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13307,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:22.346Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5968,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:23.610Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5964,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:25.066Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5969,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:25.340Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:25.381Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:26.794Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:26.837Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:27.519Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5960,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:29.848Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:31.373Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5965,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:36.797Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:36.840Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:42.736Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:42.778Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:42.829Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5959,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:47.634Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/matrix/service.go",
+          "score": 0.9245283018867925,
+          "decision": "stale",
+          "duration_ms": 14661,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:48:47.635Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/matrix_api_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 20771,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:48:53.408Z",
+          "harness": "opencode",
           "event": "check",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T18:52:08.115Z",
+          "ts": "2026-12-08T10:48:59.641Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 46392,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:52:08.115Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 73502,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:53:00.176Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "internal/matrix/service.go",
-          "score": 0.8571428571428571,
+          "score": 0.9245283018867925,
           "decision": "pass",
-          "duration_ms": 86176,
+          "duration_ms": 10573,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:53:43.504Z",
+          "ts": "2026-12-08T10:49:05.541Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 43313,
+          "score": 0.5,
+          "decision": "below",
+          "duration_ms": 5827,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:54:00.574Z",
-          "harness": "unknown",
-          "event": "status",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:54:03.513Z",
-          "harness": "unknown",
-          "event": "status",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:54:13.586Z",
+          "ts": "2026-12-08T10:49:09.141Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 30071,
+          "score": 0.52,
+          "decision": "below",
+          "duration_ms": 3518,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:54:17.339Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:17.376Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:31.350Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:31.388Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:36.338Z",
+          "ts": "2026-12-08T10:49:17.526Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/matrix/service.go",
-          "score": 0,
-          "decision": "stale",
-          "duration_ms": 12620,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:54:36.341Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 18941,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:54:37.722Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 158,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [build failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:195:48: undefined: atomic; log: ~/.cache/mutagate/repos/561a926ba4360b4125173ce690d9a7f37527a94e/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-09-15T18:54:39.195Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:39.247Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:45.635Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 169,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [build failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:195:48: undefined: atomic; log: ~/.cache/mutagate/repos/561a926ba4360b4125173ce690d9a7f37527a94e/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-09-15T18:54:48.503Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 10711,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:54:48.505Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 17093,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:54:49.297Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:49.329Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:52.443Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:52.474Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 4,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:54:55.385Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6032,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:55:01.653Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 13109,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:01.655Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 22366,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:55:08.354Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:55:16.710Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.775,
-          "decision": "stale",
-          "duration_ms": 63111,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:16.710Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 228880,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:55:18.897Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/matrix/service.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 20238,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:24.683Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 5720,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:29.234Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 4481,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:55:33.392Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "cmd/matrixd/main.go",
           "score": 0.775,
           "decision": "below",
-          "duration_ms": 4113,
+          "duration_ms": 8333,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:55:33.414Z",
+          "ts": "2026-12-08T10:49:17.566Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Edit",
           "file": [
-            "<repo>/internal/matrix/service_test.go"
+            "<repo>/cmd/matrixd/matrix_api_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 40915,
+          "exit": 0,
+          "duration_ms": 34761,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T18:55:45.786Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:49:33.681Z",
+          "harness": "opencode",
           "event": "status",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T18:56:28.732Z",
+          "ts": "2026-12-08T10:49:48.933Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Edit",
           "file": [
-            "<repo>/internal/api/page_test.go"
+            "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:56:28.769Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:56:32.417Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:56:32.449Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:56:34.823Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6026,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:56:37.231Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:56:37.265Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:56:38.503Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6030,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:56:44.302Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/matrix/service.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 851,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:56:46.296Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:56:56.111Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 11740,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:57:05.377Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/api/page.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 9199,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:57:31.628Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.9,
-          "decision": "pass",
-          "duration_ms": 26179,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:57:31.628Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 54339,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:57:49.180Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:57:49.265Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:57:49.349Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:57:49.429Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-09-15T18:57:53.658Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:57:53.688Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:57:55.494Z",
+          "ts": "2026-12-08T10:49:48.978Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:50:02.796Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 0,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:57:55.527Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:57:59.746Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6033,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:58:01.156Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:01.196Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 9,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:01.717Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6164,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:58:05.619Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:05.678Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 11,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:07.257Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6032,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:58:09.393Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:58:09.429Z",
+          "ts": "2026-12-08T10:50:02.842Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 13,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:58:11.779Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 6058,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:58:13.225Z",
+          "ts": "2026-12-08T10:50:07.696Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 4,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:58:13.260Z",
+          "ts": "2026-12-08T10:50:07.741Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:50:08.832Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 6,
+          "exit": 0,
+          "duration_ms": 5962,
           "error": null,
-          "mutate": false
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:58:15.488Z",
+          "ts": "2026-12-08T10:50:08.873Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/matrix/service.go",
+          "score": 0.9433962264150944,
+          "decision": "stale",
+          "duration_ms": 13750,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:50:08.876Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "tool": "Edit",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 6034,
+          "exit": 0,
+          "duration_ms": 19862,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:58:27.061Z",
+          "ts": "2026-12-08T10:50:19.957Z",
           "harness": "opencode",
           "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 2,
+          "exit": 0,
+          "duration_ms": 3,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:58:27.100Z",
+          "ts": "2026-12-08T10:50:20.035Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 6,
+          "exit": 0,
+          "duration_ms": 30,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:58:41.263Z",
+          "ts": "2026-12-08T10:50:24.234Z",
           "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/matrix/service.go",
+          "score": 0.9433962264150944,
+          "decision": "stale",
+          "duration_ms": 10355,
+          "error": null
         },
         {
-          "ts": "2026-09-15T18:58:41.299Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 7,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:51.215Z",
-          "harness": "opencode",
-          "event": "PreToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T18:58:51.250Z",
+          "ts": "2026-12-08T10:50:24.239Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
           "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
+            "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 6,
+          "exit": 0,
+          "duration_ms": 16459,
           "error": null,
-          "mutate": false
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T18:59:00.614Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:50:24.983Z",
+          "harness": "opencode",
           "event": "check",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T18:59:14.732Z",
+          "ts": "2026-12-08T10:50:35.374Z",
           "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "internal/matrix/service.go",
-          "score": 1,
-          "decision": "stale",
-          "duration_ms": 55286,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T18:59:14.733Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 61447,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:59:16.274Z",
-          "harness": "opencode",
-          "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "target": "internal/matrix/service.go",
-          "score": 1,
+          "score": 0.9433962264150944,
           "decision": "pass",
-          "duration_ms": 1524,
+          "duration_ms": 10335,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:59:16.274Z",
+          "ts": "2026-12-08T10:50:45.359Z",
           "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 34951,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:59:16.338Z",
-          "harness": "opencode",
-          "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 49207,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T18:59:32.999Z",
-          "harness": "unknown",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "internal/api/controller.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 16639,
+          "duration_ms": 9956,
           "error": null
         },
         {
-          "ts": "2026-09-15T18:59:47.113Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:50:50.387Z",
+          "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "internal/api/page.go",
-          "score": 1,
+          "score": 0.9130434782608695,
           "decision": "pass",
-          "duration_ms": 14063,
+          "duration_ms": 5005,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:00:09.969Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:50:57.544Z",
+          "harness": "opencode",
           "event": "Result",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "target": "cmd/matrixd/main.go",
           "score": 0.9,
           "decision": "pass",
-          "duration_ms": 22767,
+          "duration_ms": 7144,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:00:10.044Z",
+          "ts": "2026-12-08T10:50:57.565Z",
           "harness": "opencode",
           "event": "PostToolUse",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
-          "tool": "Edit",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Write",
           "file": [
-            "<repo>/cmd/matrixd/matrix_api_test.go"
+            "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 78769,
+          "exit": 0,
+          "duration_ms": 37500,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:00:17.655Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:51:04.204Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:51:04.252Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:51:06.735Z",
+          "harness": "opencode",
+          "event": "PreToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:51:06.779Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:51:10.240Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5960,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:51:12.492Z",
+          "harness": "opencode",
           "event": "check",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T19:00:45.622Z",
+          "ts": "2026-12-08T10:51:20.857Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/matrix/service.go",
+          "score": 0.9433962264150944,
+          "decision": "pass",
+          "duration_ms": 8301,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:51:29.532Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/api/controller.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 8656,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:51:34.473Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "internal/api/page.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 4924,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:51:40.690Z",
+          "harness": "opencode",
+          "event": "Result",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.9,
+          "decision": "pass",
+          "duration_ms": 6199,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:51:40.702Z",
+          "harness": "opencode",
+          "event": "PostToolUse",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 33896,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:51:48.146Z",
           "harness": "opencode",
           "event": "Stop",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "file": [],
           "decision": "allow",
-          "duration_ms": 175,
+          "exit": 0,
+          "duration_ms": 261,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:01:06.648Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:52:09.827Z",
+          "harness": "opencode",
           "event": "check",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T19:01:06.780Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:52:09.958Z",
+          "harness": "opencode",
           "event": "status",
-          "session": "ses_f599a0844ffewJ0iUCj67DGF8B",
+          "session": "ses_daabd69d3ffeVuAwWYFy9ONz3f",
           "decision": "cli"
         }
       ]
