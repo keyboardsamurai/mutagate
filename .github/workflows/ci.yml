@@ -27,7 +27,7 @@ jobs:
         run: node test/package.mjs "$RUNNER_TEMP/pkg" && MUTAGATE_INSTALL_SOURCE="$RUNNER_TEMP/pkg" npm run test:installer
       # The pinned OpenCode does not end the dependency install of a plugin directory on the runners of both systems (#72). Until that issue closes the step
       # runs on macOS only, does not fail the job, and ends after 3 minutes. Then: remove continue-on-error, and put Linux back.
-      - run: npm install --prefix test/.cache/opencode --no-audit --no-fund opencode-ai@1.18.30
+      - run: npm install --prefix test/.cache/opencode --no-audit --no-fund opencode-ai@1.19.6
         if: runner.os == 'macOS'
       - run: npm run test:opencode-discovery
         if: runner.os == 'macOS'

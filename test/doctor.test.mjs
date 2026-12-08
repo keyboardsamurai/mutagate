@@ -32,11 +32,11 @@ test('doctor text: version first, versions JSON hidden, restart hint on full pas
  assert.equal(doctor.render(fail),'mutagate 0.9.0\nFAIL runner detected: Run doctor inside a supported project.\nPASS .NET run budget: set runBudgetSec');
  assert.doesNotMatch(doctor.render(pass),/Tested versions|schema/);});
 test('doctor warns, never fails, when an installed harness differs from its pin',async()=>{
- const pins=JSON.parse(fs.readFileSync(path.join(root,'references/versions.json'),'utf8'));assert.equal(pins.packages['@github/copilot'],'1.0.107','Copilot CLI pin (#35)');
+ const pins=JSON.parse(fs.readFileSync(path.join(root,'references/versions.json'),'utf8'));assert.equal(pins.packages['@github/copilot'],'1.0.122','Copilot CLI pin (#35)');
  const outputs={claude:`${pins.packages['@anthropic-ai/claude-code']} (Claude Code)\n`,codex:'codex-cli 0.155.2\n',opencode:null,pi:'garbage',copilot:'GitHub Copilot CLI 1.0.108.\n'},asked=[];
  const checks=await doctor.harnessChecks(pins,async bin=>{asked.push(bin);return outputs[bin];});
  assert.deepEqual(asked.sort(),['claude','codex','copilot','opencode','pi']);
- assert.deepEqual(checks,[{name:'codex version',pass:true,warn:true,note:`0.155.2 differs from tested ${pins.packages['@openai/codex']}; see README harness matrix`},{name:'copilot version',pass:true,warn:true,note:'1.0.108 differs from tested 1.0.107; see README harness matrix'}]);
+ assert.deepEqual(checks,[{name:'codex version',pass:true,warn:true,note:`0.155.2 differs from tested ${pins.packages['@openai/codex']}; see README harness matrix`},{name:'copilot version',pass:true,warn:true,note:'1.0.108 differs from tested 1.0.122; see README harness matrix'}]);
  assert.deepEqual(await doctor.harnessChecks({},async()=>'1.0.0'),[]);
  const slow=Date.now();assert.equal(await doctor.version(process.execPath,['-e','setTimeout(()=>{},10000)'],200),null);assert.ok(Date.now()-slow<3000);
  assert.equal(await doctor.version('mutagate-no-such-binary'),null);

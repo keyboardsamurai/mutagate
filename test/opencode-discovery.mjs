@@ -8,7 +8,7 @@ import { context, install } from '../scripts/mutagate.mjs';
 const binary = process.env.MUTAGATE_OPENCODE_BIN || 'opencode';
 const version = spawnSync(binary, ['--version'], { encoding: 'utf8' });
 assert.equal(version.status, 0, version.error?.message || version.stderr);
-assert.equal(version.stdout.trim(), '1.18.30');
+assert.equal(version.stdout.trim(), '1.19.6');
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'mutagate-opencode-discovery-'));
 try {
   const c = context({ repo });
