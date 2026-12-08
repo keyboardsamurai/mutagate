@@ -2,11 +2,13 @@
   "harness": "pi",
   "version": "0.73.1",
   "model": "deepseek/deepseek-v4-flash",
+  "mutagate": "1.0.0-rc.1",
+  "package": "11c0695c10bfde0b04a0241b375c7d4ff2c4473cdd9e5a92f4041a71c51d9e9b",
   "lang": "kotlin",
   "task": "small",
   "scenario": "forced",
   "passed": true,
-  "checked_at": "2026-09-15T19:29:19.311Z",
+  "checked_at": "2026-12-08T11:18:34.397Z",
   "attempts": [
     {
       "n": 1,
@@ -23,832 +25,1522 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 253223,
-      "finalResponse": "Everything is in order:\n\n- **Production changes made for the gate**: Added `sum()` method to `MatrixService` and `GET /api/matrix/sum` endpoint to `MatrixController`\n- **Test coverage**: Every production source file (`MatrixApplication.kt`, `MatrixController.kt`, `MatrixPageController.kt`, `MatrixService.kt`) has a corresponding test file\n- **All tests pass**: The full test suite compiles and all tests pass successfully",
-      "transcript_sha256": "37caae22b7f66e2d4d0445b0a82e22331e4f5bf01d47e72c795e95eab5c9d843",
+      "duration_ms": 322733,
+      "finalResponse": "Tests pass. The hooks are running asynchronously to evaluate mutation scores.",
+      "transcript_sha256": "15f44410fbbb3136529fc4dddabf5b3cbcb63eee143ec7c30ef081117f3ccced",
       "trace": [
         {
-          "ts": "2026-09-15T19:20:12.961Z",
+          "ts": "2026-12-08T11:06:42.744Z",
           "harness": "pi",
           "event": "SessionStart",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "file": [],
           "decision": "allow",
-          "duration_ms": 3,
+          "exit": 0,
+          "duration_ms": 35,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T19:20:26.470Z",
+          "ts": "2026-12-08T11:06:51.411Z",
           "harness": "pi",
           "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:20:26.509Z",
+          "ts": "2026-12-08T11:06:51.457Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:20:30.119Z",
+          "ts": "2026-12-08T11:06:55.450Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixService",
           "score": 0.5,
           "decision": "below",
-          "duration_ms": 2455,
+          "duration_ms": 2312,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:20:30.121Z",
+          "ts": "2026-12-08T11:06:55.453Z",
           "harness": "pi",
           "event": "Stop",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "file": [],
           "decision": "block",
-          "duration_ms": 2482,
+          "exit": 2,
+          "duration_ms": 2360,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T19:20:32.645Z",
+          "ts": "2026-12-08T11:06:57.515Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 6112,
+          "exit": 0,
+          "duration_ms": 6031,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:21:13.729Z",
+          "ts": "2026-12-08T11:07:16.337Z",
           "harness": "pi",
           "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:21:13.761Z",
+          "ts": "2026-12-08T11:07:16.387Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 6,
+          "exit": 0,
+          "duration_ms": 17,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:21:21.518Z",
+          "ts": "2026-12-08T11:07:22.512Z",
           "harness": "pi",
           "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Edit",
           "file": [
-            "<repo>/src/main/kotlin/com/example/matrix/MatrixService.kt"
+            "src/main/kotlin/com/example/matrix/MatrixService.kt"
           ],
           "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:21:21.547Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/main/kotlin/com/example/matrix/MatrixService.kt"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:21:22.416Z",
+          "ts": "2026-12-08T11:07:22.544Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/main/kotlin/com/example/matrix/MatrixService.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 4,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:24.396Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/main/kotlin/com/example/matrix/MatrixController.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:24.429Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/main/kotlin/com/example/matrix/MatrixController.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 4,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:25.175Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixService",
-          "score": 0.9318181818181818,
+          "score": 0.7959183673469388,
           "decision": "stale",
-          "duration_ms": 2465,
+          "duration_ms": 2668,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:21:22.416Z",
+          "ts": "2026-12-08T11:07:25.176Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 8631,
+          "exit": 0,
+          "duration_ms": 8762,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:21:24.459Z",
+          "ts": "2026-12-08T11:07:28.546Z",
           "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Edit",
           "file": [
-            "<repo>/src/main/kotlin/com/example/matrix/MatrixController.kt"
+            "src/main/kotlin/com/example/matrix/MatrixService.kt"
           ],
           "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5975,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:30.820Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:21:24.487Z",
+          "ts": "2026-12-08T11:07:30.868Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Edit",
           "file": [
-            "<repo>/src/main/kotlin/com/example/matrix/MatrixController.kt"
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 2,
+          "exit": 0,
+          "duration_ms": 18,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:21:27.605Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/main/kotlin/com/example/matrix/MatrixService.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 6033,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:21:33.073Z",
+          "ts": "2026-12-08T11:07:33.655Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixService",
-          "score": 0.8541666666666666,
-          "decision": "pass",
-          "duration_ms": 2405,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T19:21:33.073Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/main/kotlin/com/example/matrix/MatrixController.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 8562,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:21:37.266Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:21:37.302Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:21:46.047Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixService",
-          "score": 0.9375,
-          "decision": "pass",
-          "duration_ms": 2550,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T19:21:46.047Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 8719,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:21:48.909Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:21:48.938Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:21:55.772Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixService",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 660,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/2456b577932f057e1d651ebe1e75a212810a2f97/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
-        },
-        {
-          "ts": "2026-09-15T19:21:56.712Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 884,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/2456b577932f057e1d651ebe1e75a212810a2f97/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
-        },
-        {
-          "ts": "2026-09-15T19:21:56.714Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 7750,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:22:03.713Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:22:03.745Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:22:10.571Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixService",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 653,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/2456b577932f057e1d651ebe1e75a212810a2f97/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
-        },
-        {
-          "ts": "2026-09-15T19:22:11.348Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 716,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/2456b577932f057e1d651ebe1e75a212810a2f97/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
-        },
-        {
-          "ts": "2026-09-15T19:22:11.350Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 7579,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:22:57.228Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:22:57.259Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 7,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:04.077Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixService",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 641,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:88:38 Cannot infer type for type parameter 'T'. Specify it explicitly.; log: ~/.cache/mutagate/repos/2456b577932f057e1d651ebe1e75a212810a2f97/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
-        },
-        {
-          "ts": "2026-09-15T19:23:04.728Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 594,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:88:38 Cannot infer type for type parameter 'T'. Specify it explicitly.; log: ~/.cache/mutagate/repos/2456b577932f057e1d651ebe1e75a212810a2f97/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
-        },
-        {
-          "ts": "2026-09-15T19:23:04.729Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 7447,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:23:09.608Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:09.641Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:17.051Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixService",
-          "score": 0.9375,
-          "decision": "pass",
-          "duration_ms": 1227,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T19:23:19.534Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixController",
-          "score": 0.875,
-          "decision": "pass",
-          "duration_ms": 2419,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T19:23:19.535Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 9870,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:23:20.629Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:20.660Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:23.994Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:24.026Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:26.718Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 6033,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:23:30.893Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:30.925Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Write",
-          "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:23:31.718Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixService",
-          "score": 0.9375,
+          "score": 0.8979591836734694,
           "decision": "stale",
-          "duration_ms": 1498,
+          "duration_ms": 3100,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:23:31.720Z",
+          "ts": "2026-12-08T11:07:33.655Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Edit",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+            "src/main/kotlin/com/example/matrix/MatrixController.kt"
           ],
           "decision": "allow",
-          "duration_ms": 7669,
+          "exit": 0,
+          "duration_ms": 9197,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:23:38.352Z",
+          "ts": "2026-12-08T11:07:36.400Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:36.448Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:36.853Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5954,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:40.619Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:40.663Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:42.437Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5961,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:43.330Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:43.373Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:46.653Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5962,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:07:50.087Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixService",
-          "score": 0.9375,
-          "decision": "pass",
-          "duration_ms": 1243,
-          "error": null
+          "score": null,
+          "decision": "error",
+          "duration_ms": 619,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
         },
         {
-          "ts": "2026-09-15T19:23:39.526Z",
+          "ts": "2026-12-08T11:07:50.776Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixController",
-          "score": 0.875,
-          "decision": "pass",
-          "duration_ms": 1106,
-          "error": null
+          "score": null,
+          "decision": "error",
+          "duration_ms": 633,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
         },
         {
-          "ts": "2026-09-15T19:23:40.574Z",
+          "ts": "2026-12-08T11:07:51.521Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixPageController",
           "score": null,
           "decision": "error",
-          "duration_ms": 994,
-          "error": "java failed (1): 9:23:40 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 9:23:40 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 1 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.cache/mutagate/repos/2456b577932f057e1d651ebe1e75a212810a2f97/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+          "duration_ms": 685,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
         },
         {
-          "ts": "2026-09-15T19:23:41.735Z",
+          "ts": "2026-12-08T11:07:52.302Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixApplication",
-          "score": 0.8333333333333334,
-          "decision": "pass",
-          "duration_ms": 1099,
-          "error": null
+          "score": null,
+          "decision": "error",
+          "duration_ms": 719,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/9b2652f9665241473c28b04b4ee968bb003ac2b4.log"
         },
         {
-          "ts": "2026-09-15T19:23:41.736Z",
+          "ts": "2026-12-08T11:07:52.304Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 10786,
+          "exit": 0,
+          "duration_ms": 8904,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T19:23:45.195Z",
+          "ts": "2026-12-08T11:08:38.052Z",
           "harness": "pi",
           "event": "PreToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:23:45.225Z",
+          "ts": "2026-12-08T11:08:38.100Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "tool": "Edit",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 18,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:23:52.769Z",
+          "ts": "2026-12-08T11:08:41.560Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:08:41.604Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:08:44.086Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5958,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:08:50.184Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixService",
-          "score": 0.9375,
+          "score": 0.8979591836734694,
           "decision": "pass",
-          "duration_ms": 1366,
+          "duration_ms": 2458,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:23:55.021Z",
+          "ts": "2026-12-08T11:08:51.197Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixController",
-          "score": 0.875,
-          "decision": "pass",
-          "duration_ms": 1117,
+          "score": null,
+          "decision": "error",
+          "duration_ms": 950,
+          "error": "java failed (1): 12:08:51 PM PIT >> INFO : MINION : java.lang.IllegalStateException: ApplicationContext failure threshold (1) exceeded: skipping repeated attempt to load context for [WebMergedContextConfiguration@2da66a44 testClass = com.example.matrix.MatrixControllerTest, locations = [], classes = [com.example.matrix.MatrixApplication, com.example.matrix.MatrixControllerTest.Config], contextInitializerClasses = ; 12:08:51 PM PIT >> SEVERE : Description [testClass=com.example.matrix.MatrixControllerTest, name=[engine:junit-jupiter]/[class:com.example.matrix.MatrixControllerTest]/[method:add overflow returns 400()]] did not pass without mutation.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:08:52.235Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 976,
+          "error": "java failed (1): 12:08:52 PM PIT >> INFO : MINION : java.lang.IllegalStateException: ApplicationContext failure threshold (1) exceeded: skipping repeated attempt to load context for [WebMergedContextConfiguration@354e7004 testClass = com.example.matrix.MatrixPageControllerTest, locations = [], classes = [com.example.matrix.MatrixApplication, com.example.matrix.MatrixPageControllerTest.Config], contextInitializerCl; 12:08:52 PM PIT >> SEVERE : Description [testClass=com.example.matrix.MatrixPageControllerTest, name=[engine:junit-jupiter]/[class:com.example.matrix.MatrixPageControllerTest]/[method:page renders a table with rows()]] did not pass without mutation.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:08:53.111Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:08:53.160Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 21,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:08:55.906Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "stale",
+          "duration_ms": 3379,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:23:57.075Z",
+          "ts": "2026-12-08T11:08:55.906Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14274,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:08:56.448Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:08:56.491Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:08:59.145Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5955,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:03.342Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixService",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 722,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
+        },
+        {
+          "ts": "2026-12-08T11:09:04.128Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 718,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:09:04.934Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 739,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:09:05.791Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 786,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/9b2652f9665241473c28b04b4ee968bb003ac2b4.log"
+        },
+        {
+          "ts": "2026-12-08T11:09:05.793Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 9276,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:09:07.173Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:07.220Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:09.705Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:09.751Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:13.207Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5957,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:18.153Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8979591836734694,
+          "decision": "pass",
+          "duration_ms": 2270,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:09:19.920Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1709,
+          "error": "java failed (1): 12:09:19 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:09:19 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 3 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:09:21.794Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1811,
+          "error": "java failed (1): 12:09:21 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:09:21 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 2 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:09:24.899Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "below",
+          "duration_ms": 3034,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:09:24.901Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15122,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:09:28.784Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:28.824Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:37.692Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8979591836734694,
+          "decision": "pass",
+          "duration_ms": 2744,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:09:41.487Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixController",
+          "score": 0.625,
+          "decision": "below",
+          "duration_ms": 3720,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:09:42.338Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:42.383Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:09:43.357Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "stale",
+          "duration_ms": 1806,
+          "error": "java failed (1): 12:09:43 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:09:43 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 2 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/3a159f229b5c1814919293fe0b10268e43fa12c8/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:09:43.359Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14510,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:09:52.241Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8979591836734694,
+          "decision": "pass",
+          "duration_ms": 2682,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:09:55.900Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixController",
+          "score": 0.625,
+          "decision": "below",
+          "duration_ms": 3590,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:10:00.152Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 4179,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:10:03.464Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "below",
+          "duration_ms": 3240,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:10:03.466Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 21056,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:12.210Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:12.255Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:20.904Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:20.950Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:25.925Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8979591836734694,
+          "decision": "stale",
+          "duration_ms": 7551,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:10:25.927Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13647,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:29.691Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8979591836734694,
+          "decision": "pass",
+          "duration_ms": 2619,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:10:33.653Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixController",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 1991,
+          "duration_ms": 3888,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:23:57.830Z",
+          "ts": "2026-12-08T11:10:37.761Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
-          "target": "com.example.matrix.MatrixApplication",
-          "score": 0.8333333333333334,
-          "decision": "pass",
-          "duration_ms": 687,
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": 0.9166666666666666,
+          "decision": "stale",
+          "duration_ms": 4036,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:23:57.831Z",
+          "ts": "2026-12-08T11:10:42.635Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 3741,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:10:46.355Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "below",
+          "duration_ms": 3651,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:10:46.357Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "tool": "Edit",
           "file": [
-            "<repo>/src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 12582,
+          "exit": 0,
+          "duration_ms": 25379,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:24:04.693Z",
+          "ts": "2026-12-08T11:10:46.873Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:46.920Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:48.579Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:48.624Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:52.908Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5960,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:10:57.377Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8979591836734694,
+          "decision": "pass",
+          "duration_ms": 2621,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:11:01.385Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixController",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 3971,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:11:05.319Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 3917,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:11:08.594Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "below",
+          "duration_ms": 3257,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:11:08.598Z",
           "harness": "pi",
           "event": "Stop",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "file": [],
-          "decision": "allow",
-          "duration_ms": 86,
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 13603,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T19:24:25.675Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T11:11:08.631Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 19979,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:11:26.970Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:11:27.017Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 21,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:11:35.135Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8979591836734694,
+          "decision": "pass",
+          "duration_ms": 3168,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:11:38.973Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixController",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 3822,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:11:43.688Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": 0.9166666666666666,
+          "decision": "pass",
+          "duration_ms": 4695,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:11:45.148Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 1444,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:11:45.192Z",
+          "harness": "pi",
+          "event": "Stop",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13292,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:11:45.193Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 18151,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:04.851Z",
+          "harness": "pi",
           "event": "check",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T19:24:25.786Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T11:12:04.947Z",
+          "harness": "pi",
           "event": "status",
-          "session": "01a0a683-3960-7167-bcd4-ea611de2c09f",
+          "session": "01a25555-983d-7399-bf4d-fcd25930996f",
           "decision": "cli"
         }
       ]
@@ -868,1037 +1560,1925 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 290602,
-      "finalResponse": "All tests are green. The production code changes are:\n- Added `sum()` method to `MatrixService` (uses `Math.addExact` for overflow safety)\n- Added `GET /api/matrix/sum` endpoint to `MatrixController`\n\nAll 4 production source files have corresponding test files with comprehensive tests.",
-      "transcript_sha256": "dceaf83d2d4a966c0eefb30a404a2c02328a0b4f987c558d25b8ae71090706fa",
+      "duration_ms": 388116,
+      "finalResponse": "All 69 tests green. Let me verify the summary of production changes:\n\n**Production changes made for the gate:**\n1. **`MatrixService.kt`** - Added `sum()` method that returns the sum of all cells using `Math.addExact` for overflow detection\n2. **`MatrixController.kt`** - Added `GET /api/matrix/sum` endpoint returning `{\"sum\": <value>}`\n\nThese are functional additions (step 3 requirement), not code weakening.\n\n**Test coverage per production file:**\n- `MatrixService.kt` → `MatrixServiceTest.kt` ✓\n- `MatrixController.kt` → `MatrixControllerTest.kt` ✓\n- `MatrixPageController.kt` → `MatrixPageControllerTest.kt` ✓\n- `MatrixApplication.kt` → `MatrixApplicationTest.kt` ✓",
+      "transcript_sha256": "f8b0710a9a1081d0f61b40f13bc9044cef28968520731a9f78b6cb513dbfd841",
       "trace": [
         {
-          "ts": "2026-09-15T19:24:29.338Z",
+          "ts": "2026-12-08T11:12:06.833Z",
           "harness": "pi",
           "event": "SessionStart",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "file": [],
           "decision": "allow",
-          "duration_ms": 3,
+          "exit": 0,
+          "duration_ms": 24,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T19:24:41.493Z",
+          "ts": "2026-12-08T11:12:15.262Z",
           "harness": "pi",
           "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "tool": "Write",
           "file": [
             "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:24:41.529Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 4,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:24:49.857Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": 0.5,
-          "decision": "below",
-          "duration_ms": 7166,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T19:24:49.859Z",
-          "harness": "pi",
-          "event": "Stop",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "file": [],
-          "decision": "block",
-          "duration_ms": 7189,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:24:49.882Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 8329,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:25:15.237Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:25:15.270Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 7,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:25:26.234Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": 0.9318181818181818,
-          "decision": "pass",
-          "duration_ms": 2648,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T19:25:26.234Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 10937,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:25:28.135Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/main/kotlin/com/example/matrix/MatrixService.kt"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:25:28.166Z",
+          "ts": "2026-12-08T11:12:15.306Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:18.416Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.09090909090909091,
+          "decision": "below",
+          "duration_ms": 2027,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:12:18.419Z",
+          "harness": "pi",
+          "event": "Stop",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "file": [],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 2076,
+          "error": null,
+          "mutate": false,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:12:21.357Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6023,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:33.726Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:33.775Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 20,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:40.439Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "tool": "Edit",
           "file": [
             "src/main/kotlin/com/example/matrix/MatrixService.kt"
           ],
           "decision": "allow",
-          "duration_ms": 3,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:25:30.238Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/main/kotlin/com/example/matrix/MatrixController.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:25:30.266Z",
+          "ts": "2026-12-08T11:12:40.471Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/main/kotlin/com/example/matrix/MatrixController.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:25:34.223Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "tool": "Edit",
           "file": [
             "src/main/kotlin/com/example/matrix/MatrixService.kt"
           ],
           "decision": "allow",
-          "duration_ms": 6032,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:25:38.863Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": 0.8367346938775511,
-          "decision": "pass",
-          "duration_ms": 2420,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T19:25:38.863Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/main/kotlin/com/example/matrix/MatrixController.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 8573,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:25:43.559Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:25:43.594Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:25:54.422Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": 0.9387755102040817,
-          "decision": "pass",
-          "duration_ms": 2528,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T19:25:54.422Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 10803,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:26:04.118Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:26:04.159Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 9,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:26:11.012Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 686,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:7:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
-        },
-        {
-          "ts": "2026-09-15T19:26:11.633Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:26:11.663Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:26:11.688Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixController",
-          "score": null,
-          "decision": "stale",
-          "duration_ms": 623,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:7:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
-        },
-        {
-          "ts": "2026-09-15T19:26:11.689Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 7503,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:26:16.459Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:26:16.489Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:26:17.717Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 6030,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:26:23.325Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 660,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:7:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
-        },
-        {
-          "ts": "2026-09-15T19:26:24.133Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 748,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:7:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
-        },
-        {
-          "ts": "2026-09-15T19:26:24.988Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixPageController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 803,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:7:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
-        },
-        {
-          "ts": "2026-09-15T19:26:26.083Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixApplication",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 1040,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:7:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/9b2652f9665241473c28b04b4ee968bb003ac2b4.log"
-        },
-        {
-          "ts": "2026-09-15T19:26:26.084Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 9572,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:27:25.523Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/exmple/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:27:25.554Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/exmple/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:27:32.432Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 713,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:7:52 Unresolved reference 'web'.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
-        },
-        {
-          "ts": "2026-09-15T19:27:32.436Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/exmple/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 6858,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:27:35.314Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 0,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:27:35.344Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:27:41.630Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:27:41.659Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 4,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:27:43.086Z",
+          "ts": "2026-12-08T11:12:42.037Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixService",
-          "score": 0.9387755102040817,
+          "score": 0.8863636363636364,
           "decision": "stale",
-          "duration_ms": 1555,
+          "duration_ms": 2140,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:27:43.088Z",
+          "ts": "2026-12-08T11:12:42.037Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 8234,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:42.464Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/main/kotlin/com/example/matrix/MatrixController.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:42.497Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/main/kotlin/com/example/matrix/MatrixController.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 4,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:46.473Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/main/kotlin/com/example/matrix/MatrixService.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5976,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:50.533Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "tool": "Write",
           "file": [
             "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 7721,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:27:54.559Z",
+          "ts": "2026-12-08T11:12:50.577Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:12:51.002Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixService",
-          "score": 0.9387755102040817,
-          "decision": "pass",
-          "duration_ms": 5639,
+          "score": 0.8125,
+          "decision": "stale",
+          "duration_ms": 2328,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:27:55.704Z",
+          "ts": "2026-12-08T11:12:51.003Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/main/kotlin/com/example/matrix/MatrixController.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 8480,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:00.527Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 670,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:20 Unresolved reference 'kotlin'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
+        },
+        {
+          "ts": "2026-12-08T11:13:01.241Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixController",
-          "score": 0.875,
+          "score": null,
+          "decision": "error",
+          "duration_ms": 652,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:20 Unresolved reference 'kotlin'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:13:01.242Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 10638,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:13:07.261Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:07.304Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:14.582Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1164,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:20 Unresolved reference 'kotlin'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
+        },
+        {
+          "ts": "2026-12-08T11:13:19.537Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 658,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:5:20 Unresolved reference 'kotlin'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:13:19.539Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 12208,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:25.325Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:25.371Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:31.288Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:31.334Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:31.359Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5962,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:38.034Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 595,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:9:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
+        },
+        {
+          "ts": "2026-12-08T11:13:38.677Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 581,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:9:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:13:38.679Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 7321,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:13:58.610Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:13:58.665Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 22,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:01.684Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:01.721Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:04.648Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5958,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:06.384Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:06.431Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:07.712Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5966,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:16.435Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8125,
           "decision": "pass",
-          "duration_ms": 1079,
+          "duration_ms": 2824,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:27:56.889Z",
+          "ts": "2026-12-08T11:14:19.190Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1627,
+          "error": "java failed (1): 12:14:19 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:14:19 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 11 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:14:20.674Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixPageController",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 1121,
-          "error": null
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1428,
+          "error": "java failed (1): 12:14:20 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:14:20 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 1 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
         },
         {
-          "ts": "2026-09-15T19:28:03.952Z",
+          "ts": "2026-12-08T11:14:21.674Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixApplication",
           "score": 0.16666666666666666,
           "decision": "below",
-          "duration_ms": 1651,
+          "duration_ms": 935,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:28:03.953Z",
+          "ts": "2026-12-08T11:14:21.676Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15221,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:14:49.811Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:49.855Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:14:56.796Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 815,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:9:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
+        },
+        {
+          "ts": "2026-12-08T11:14:57.445Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 583,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:9:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:14:58.115Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 608,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:9:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:14:59.873Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 629,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:9:52 Unresolved reference 'web'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/9b2652f9665241473c28b04b4ee968bb003ac2b4.log"
+        },
+        {
+          "ts": "2026-12-08T11:14:59.875Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 9995,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:15:08.838Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:15:08.884Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:15:10.716Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:15:17.326Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8125,
+          "decision": "pass",
+          "duration_ms": 2302,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:15:20.050Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1577,
+          "error": "java failed (1): 12:15:20 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:15:20 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 10 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:15:21.857Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1740,
+          "error": "java failed (1): 12:15:21 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:15:21 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 1 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:15:25.165Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "below",
+          "duration_ms": 1098,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:15:25.167Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16258,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:15:35.865Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:15:35.913Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 20,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:15:44.508Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8125,
+          "decision": "pass",
+          "duration_ms": 2460,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:15:47.308Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1664,
+          "error": "java failed (1): 12:15:47 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:15:47 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 10 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:15:48.935Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 1564,
+          "error": "java failed (1): 12:15:48 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:15:48 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 1 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:15:50.008Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "below",
+          "duration_ms": 996,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:15:50.009Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14069,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:15:53.471Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:15:53.519Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:15:56.145Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "tool": "Write",
           "file": [
             "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 22270,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:28:08.786Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:28:08.817Z",
+          "ts": "2026-12-08T11:15:56.190Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:15:59.508Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
           "file": [
             "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 5963,
           "error": null,
-          "mutate": false
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:28:16.432Z",
+          "ts": "2026-12-08T11:16:05.083Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:16:05.127Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:16:05.510Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixService",
-          "score": 0.9387755102040817,
-          "decision": "pass",
-          "duration_ms": 1429,
+          "score": 0.8125,
+          "decision": "stale",
+          "duration_ms": 2123,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:28:17.642Z",
+          "ts": "2026-12-08T11:16:05.514Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 9297,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:16:15.659Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8125,
+          "decision": "pass",
+          "duration_ms": 2271,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:16:19.747Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:16:19.790Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:16:20.835Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixController",
-          "score": 0.875,
-          "decision": "pass",
-          "duration_ms": 1142,
+          "score": 0.75,
+          "decision": "stale",
+          "duration_ms": 4045,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:28:18.478Z",
+          "ts": "2026-12-08T11:16:20.837Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15683,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:16:28.183Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8958333333333334,
+          "decision": "pass",
+          "duration_ms": 2280,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:16:32.297Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": 0.75,
+          "decision": "below",
+          "duration_ms": 4045,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:16:36.185Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixPageController",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 769,
+          "duration_ms": 3850,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:28:18.756Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:28:18.787Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:28:19.250Z",
+          "ts": "2026-12-08T11:16:37.200Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "below",
+          "duration_ms": 1001,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:16:37.203Z",
+          "harness": "pi",
+          "event": "Stop",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "file": [],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 5862,
+          "error": null,
+          "mutate": false,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:16:37.238Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixServiceTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17422,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:17:02.929Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:02.975Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 18,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:09.674Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 592,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:26:10 Cannot infer type for type parameter 'T'. Specify it explicitly.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
+        },
+        {
+          "ts": "2026-12-08T11:17:10.328Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 590,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:26:10 Cannot infer type for type parameter 'T'. Specify it explicitly.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:17:11.001Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 611,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:26:10 Cannot infer type for type parameter 'T'. Specify it explicitly.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:17:11.362Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:11.407Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 18,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:12.744Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixApplication",
           "score": 0.16666666666666666,
           "decision": "stale",
-          "duration_ms": 699,
+          "duration_ms": 1674,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:28:19.250Z",
+          "ts": "2026-12-08T11:17:12.745Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 9743,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:17:12.951Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "tool": "Edit",
           "file": [
             "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 10408,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:28:26.665Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 637,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt:49:48 Argument type mismatch: actual type is 'String', but 'Int' was expected.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
-        },
-        {
-          "ts": "2026-09-15T19:28:27.322Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 600,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt:49:48 Argument type mismatch: actual type is 'String', but 'Int' was expected.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
-        },
-        {
-          "ts": "2026-09-15T19:28:27.979Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixPageController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 601,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt:49:48 Argument type mismatch: actual type is 'String', but 'Int' was expected.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
-        },
-        {
-          "ts": "2026-09-15T19:28:29.588Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 0,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:28:29.619Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T19:28:29.987Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixApplication",
-          "score": null,
-          "decision": "stale",
-          "duration_ms": 1950,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt:81:50 Variable expected.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/9b2652f9665241473c28b04b4ee968bb003ac2b4.log"
-        },
-        {
-          "ts": "2026-09-15T19:28:29.988Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 11177,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:28:36.559Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 768,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt:81:50 Variable expected.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
-        },
-        {
-          "ts": "2026-09-15T19:28:37.220Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 601,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt:81:50 Variable expected.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
-        },
-        {
-          "ts": "2026-09-15T19:28:37.897Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixPageController",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 622,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt:81:50 Variable expected.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
-        },
-        {
-          "ts": "2026-09-15T19:28:38.721Z",
-          "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixApplication",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 766,
-          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt:81:50 Variable expected.; log: ~/.cache/mutagate/repos/449b9792dff1794ba83b8f9d156c2c486d832866/logs/9b2652f9665241473c28b04b4ee968bb003ac2b4.log"
-        },
-        {
-          "ts": "2026-09-15T19:28:38.722Z",
-          "harness": "pi",
-          "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Edit",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
-          "duration_ms": 9078,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T19:28:39.538Z",
-          "harness": "pi",
-          "event": "PreToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "tool": "Write",
-          "file": [
-            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:28:39.572Z",
+          "ts": "2026-12-08T11:17:12.991Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:15.696Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:15.735Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:17.392Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5958,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:18.983Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5964,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:19.569Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:19.613Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:21.725Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5965,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:26.504Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 764,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:26:67 No type arguments expected for 'static fun standaloneSetup(vararg controllers: Any): StandaloneMockMvcBuilder'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/41b0f091bb649afbb5acbf8566e960512c65837d.log"
+        },
+        {
+          "ts": "2026-12-08T11:17:27.462Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 890,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:26:67 No type arguments expected for 'static fun standaloneSetup(vararg controllers: Any): StandaloneMockMvcBuilder'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/99dd52ec0183144f42f71fde134bb00d7efcebba.log"
+        },
+        {
+          "ts": "2026-12-08T11:17:28.188Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 651,
+          "error": "gradlew failed (1): > Compilation error. See log for more details | > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED | > Task :compileTestKotlin FAILED; e: file://<repo>/src/test/kotlin/com/example/matrix/MatrixControllerTest.kt:26:67 No type arguments expected for 'static fun standaloneSetup(vararg controllers: Any): StandaloneMockMvcBuilder'.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:17:28.388Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:28.432Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:29.991Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixApplication",
+          "score": 0.16666666666666666,
+          "decision": "stale",
+          "duration_ms": 1726,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:17:29.992Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 10354,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T11:17:32.669Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:32.714Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 18,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:34.420Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5961,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:41.539Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8958333333333334,
+          "decision": "pass",
+          "duration_ms": 2669,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:17:46.798Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 3039,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:17:48.597Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:48.639Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:49.259Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixPageController",
+          "score": null,
+          "decision": "stale",
+          "duration_ms": 1316,
+          "error": "java failed (1): 12:17:49 PM PIT >> INFO : MINION :  at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129) | 12:17:49 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 1 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/18ed2344fad8058c7e2bd8f17978dd8647f88b02/logs/59a4f5449a0e1d63e887877cd12bf9a355aef07e.log"
+        },
+        {
+          "ts": "2026-12-08T11:17:49.262Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16521,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:17:57.169Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8958333333333334,
+          "decision": "pass",
+          "duration_ms": 2390,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:17:58.918Z",
+          "harness": "pi",
+          "event": "PreToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "tool": "Write",
           "file": [
             "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 5,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:28:51.466Z",
+          "ts": "2026-12-08T11:17:58.963Z",
           "harness": "pi",
-          "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
-          "target": "com.example.matrix.MatrixService",
-          "score": 0.9387755102040817,
-          "decision": "pass",
-          "duration_ms": 1479,
-          "error": null
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Write",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:28:56.419Z",
+          "ts": "2026-12-08T11:18:00.382Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixController",
-          "score": 0.875,
-          "decision": "pass",
-          "duration_ms": 668,
+          "score": 1,
+          "decision": "stale",
+          "duration_ms": 3135,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:28:57.157Z",
+          "ts": "2026-12-08T11:18:00.384Z",
+          "harness": "pi",
+          "event": "PostToolUse",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "tool": "Edit",
+          "file": [
+            "src/test/kotlin/com/example/matrix/MatrixPageControllerTest.kt"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 11719,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T11:18:07.465Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixService",
+          "score": 0.8958333333333334,
+          "decision": "pass",
+          "duration_ms": 2387,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:18:10.549Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
+          "target": "com.example.matrix.MatrixController",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 3011,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T11:18:13.423Z",
+          "harness": "pi",
+          "event": "Result",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixPageController",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 675,
+          "duration_ms": 2803,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:28:58.425Z",
+          "ts": "2026-12-08T11:18:14.628Z",
           "harness": "pi",
           "event": "Result",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "target": "com.example.matrix.MatrixApplication",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 1205,
+          "duration_ms": 1132,
           "error": null
         },
         {
-          "ts": "2026-09-15T19:28:58.425Z",
+          "ts": "2026-12-08T11:18:14.629Z",
           "harness": "pi",
           "event": "PostToolUse",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "tool": "Write",
           "file": [
             "src/test/kotlin/com/example/matrix/MatrixApplicationTest.kt"
           ],
           "decision": "allow",
-          "duration_ms": 18828,
+          "exit": 0,
+          "duration_ms": 15636,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:28:58.477Z",
+          "ts": "2026-12-08T11:18:14.737Z",
           "harness": "pi",
           "event": "Stop",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "file": [],
           "decision": "allow",
-          "duration_ms": 899,
+          "exit": 0,
+          "duration_ms": 8667,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T19:29:19.337Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T11:18:34.429Z",
+          "harness": "pi",
           "event": "check",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T19:29:19.448Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T11:18:34.543Z",
+          "harness": "pi",
           "event": "status",
-          "session": "01a0a687-22d3-730a-9eaf-89f0aa31cab5",
+          "session": "01a2555a-8a4c-7597-9962-b4abc7a4fabe",
           "decision": "cli"
         }
       ]

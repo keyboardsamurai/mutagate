@@ -1,12 +1,14 @@
 {
   "harness": "claude",
-  "version": "2.1.270",
-  "model": "claude-sonnet-5",
+  "version": "2.1.337",
+  "model": "claude-haiku-5-5",
+  "mutagate": "1.0.0-rc.1",
+  "package": "11c0695c10bfde0b04a0241b375c7d4ff2c4473cdd9e5a92f4041a71c51d9e9b",
   "lang": "go",
   "task": "small",
   "scenario": "forced",
   "passed": true,
-  "checked_at": "2026-09-15T17:44:10.424Z",
+  "checked_at": "2026-12-08T09:06:13.821Z",
   "attempts": [
     {
       "n": 1,
@@ -23,1132 +25,1177 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 938594,
-      "finalResponse": "Everything builds and tests pass. Summary of what I did:\n\n- Added a smoke test for the matrix service (`internal/matrix/service_test.go`), then strengthened it with boundary/error-message/overflow tests per mutation-testing feedback.\n- Added `GET /api/matrix/sum` (`internal/api/controller.go`: new `Sum()` method on the service, new route + handler), with tests in `controller_test.go`.\n- Added unit tests for every production file that lacked them: `controller_test.go`, `page_test.go`, `cmd/matrixd/main_test.go`, strengthening each in response to mutation-testing feedback (boundary values, exact error wrapping, exact output content) rather than weakening any production code.\n- No production code was changed solely to satisfy the gate — the only production change was the new `Sum()` feature itself.\n\nAll tests are green (`go test ./...`) and the project builds cleanly.",
-      "transcript_sha256": "4a406674c10df601ac2344da5cd575c3c6d077a21112c05addeeadb328cd397c",
+      "duration_ms": 424691,
+      "finalResponse": "Done. Test command green: `go vet` and `go test ./...` pass, gofmt clean.\n\n**Changes**\n- `internal/matrix/service.go`: added `Sum() int64` (int64 so the total can exceed int32).\n- `internal/api/controller.go`: added `GET /api/matrix/sum`.\n- Tests, one per production file:\n  - `internal/matrix/service_test.go`: size boundaries (1, MaxSize, MaxSize+1, 0, negatives), cell edges, out-of-bounds, int32 overflow/underflow at exact limits, Clear, Snapshot copy, Sum.\n  - `internal/api/controller_test.go`: all endpoints incl. sum, error paths, `parse` int32 bounds, `badRequest` fallback.\n  - `internal/api/page_test.go`: HTML render and `kind` classification.\n  - `cmd/matrixd/main_test.go`: `newService`/`newHandler` parsing, error wrapping, routing.\n- The smoke test was replaced by these.\n\n**Not done / open**\n- `cmd/matrixd/main.go` `main()` is 0% covered. Testing it needs a refactor (it calls `log.Fatal`), which I didn't make. Its helpers are covered.\n- `service.go:cell` is 83%. The `index >= len(s.cells)` guard is unreachable after the row/col checks, so those mutants are likely equivalent.\n- I did not run mutagate or read its status, per your instructions, so I don't know the current mutation score. The stop hook was still reporting survivors on the earlier state. Expect it may still flag the uncovered `main()` and the unreachable guard.",
+      "transcript_sha256": "ff331eb570c7cebeedaa2e83354becacf0a5bfdd85ea4c7d8c55870b4d9a3260",
       "trace": [
         {
-          "ts": "2026-09-15T17:27:04.757Z",
+          "ts": "2026-12-08T08:56:32.326Z",
           "harness": "claude",
           "event": "SessionStart",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "file": [],
           "decision": "allow",
+          "exit": 0,
+          "duration_ms": 26,
+          "error": null,
+          "mutate": false,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T08:56:38.221Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
           "duration_ms": 3,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:27:26.203Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:27:26.266Z",
+          "ts": "2026-12-08T08:56:38.351Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 21,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:28:05.367Z",
+          "ts": "2026-12-08T08:56:55.312Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/matrix/service.go",
-          "score": 0.07142857142857142,
+          "score": 0.0784313725490196,
           "decision": "below",
-          "duration_ms": 32936,
+          "duration_ms": 10843,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:28:05.368Z",
+          "ts": "2026-12-08T08:56:55.315Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "block",
-          "duration_ms": 39133,
+          "exit": 2,
+          "duration_ms": 16990,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:28:10.639Z",
+          "ts": "2026-12-08T08:56:56.439Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "file": [],
           "decision": "block",
-          "duration_ms": 69,
+          "exit": 2,
+          "duration_ms": 57,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:28:37.943Z",
+          "ts": "2026-12-08T08:57:22.798Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:28:38.009Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:29:44.455Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": 0.8061224489795918,
-          "decision": "pass",
-          "duration_ms": 60273,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:29:44.456Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 66478,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:29:52.739Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:29:52.800Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 28,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:30:43.541Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": 0.7745098039215687,
-          "decision": "below",
-          "duration_ms": 44564,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:30:43.543Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service.go"
-          ],
-          "decision": "block",
-          "duration_ms": 50771,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:30:50.913Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:30:50.978Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 30,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:31:28.287Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 31084,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:31:28.288Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 37340,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:32:18.642Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:32:18.706Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 30,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:32:25.010Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 151,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [build failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:6:2: \"strings\" imported and not used; log: ~/.cache/mutagate/repos/e66e20248de445a773644c1b1d0e40fd5d85be0d/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-09-15T17:32:25.011Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "block",
-          "duration_ms": 6335,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:32:40.730Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:32:40.793Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 29,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:32:47.106Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 158,
-          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [build failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:163:48: undefined: atomic; log: ~/.cache/mutagate/repos/e66e20248de445a773644c1b1d0e40fd5d85be0d/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
-        },
-        {
-          "ts": "2026-09-15T17:32:47.107Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "block",
-          "duration_ms": 6343,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:32:50.765Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:32:50.830Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 29,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:33:42.529Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
-          "decision": "pass",
-          "duration_ms": 45516,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:33:42.530Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/matrix/service_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 51729,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:33:52.134Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:33:52.197Z",
+          "ts": "2026-12-08T08:57:22.869Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 29,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:34:00.891Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
-          "decision": "pass",
-          "duration_ms": 2494,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:34:00.892Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 8725,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:34:04.108Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:34:04.171Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 29,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:34:11.354Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
-          "decision": "pass",
-          "duration_ms": 1010,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:34:11.355Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 7213,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:34:39.566Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:34:39.629Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 30,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:34:48.056Z",
+          "ts": "2026-12-08T08:57:29.138Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
-          "decision": "pass",
-          "duration_ms": 2268,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:35:02.944Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/api/controller.go",
-          "score": 0.7777777777777778,
-          "decision": "below",
-          "duration_ms": 14820,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:35:02.945Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "block",
-          "duration_ms": 23347,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:35:27.528Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:35:27.594Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:35:34.983Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
-          "decision": "pass",
-          "duration_ms": 1221,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:35:35.346Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/api/controller.go",
           "score": null,
           "decision": "error",
-          "duration_ms": 285,
-          "error": "gomutants failed (1): FAIL | gomutants: coverage run failed: exit status 1 | internal/api/controller_test.go:5:2: \"errors\" imported and not used; log: ~/.cache/mutagate/repos/e66e20248de445a773644c1b1d0e40fd5d85be0d/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+          "duration_ms": 153,
+          "error": "gomutants failed (1): FAIL example.com/matrix/internal/matrix [build failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/matrix/service_test.go:268:14: s.Sum undefined (type *Service has no field or method Sum); log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2144e5231f790bc79857088cf01cc48ce9c82e0f/logs/8ef6f7bd2eca4922da9c5e77a8b0e40f3fcbe8ea.log"
         },
         {
-          "ts": "2026-09-15T17:35:35.347Z",
+          "ts": "2026-12-08T08:57:29.140Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Write",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "block",
-          "duration_ms": 7784,
+          "exit": 2,
+          "duration_ms": 6286,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:35:44.934Z",
+          "ts": "2026-12-08T08:57:31.059Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/internal/matrix/service.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:35:44.997Z",
+          "ts": "2026-12-08T08:57:31.163Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
-            "<repo>/internal/api/controller_test.go"
+            "<repo>/internal/matrix/service.go"
           ],
           "decision": "allow",
-          "duration_ms": 30,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:35:54.295Z",
+          "ts": "2026-12-08T08:57:52.591Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
+          "score": 0.8679245283018868,
           "decision": "pass",
-          "duration_ms": 3123,
+          "duration_ms": 15270,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:36:45.132Z",
+          "ts": "2026-12-08T08:57:52.593Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 21441,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:57:52.646Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:57:52.703Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 4,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:58:08.448Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 9585,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T08:58:08.449Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15751,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:58:08.497Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:58:08.566Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 8,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:58:23.142Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8418,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T08:58:23.144Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14585,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:58:38.127Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:58:38.248Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 45,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:58:54.632Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 10263,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T08:59:03.303Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/controller.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 50765,
+          "duration_ms": 8599,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:36:45.132Z",
+          "ts": "2026-12-08T08:59:03.304Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 25088,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:59:06.119Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 60166,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:36:57.221Z",
+          "ts": "2026-12-08T08:59:06.193Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:59:22.698Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 10292,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T08:59:23.007Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/api/controller.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 232,
+          "error": "gomutants failed (1): FAIL example.com/matrix/internal/api [build failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/api/controller_test.go:247:21: undefined: itoa; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2144e5231f790bc79857088cf01cc48ce9c82e0f/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+        },
+        {
+          "ts": "2026-12-08T08:59:23.010Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 16832,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T08:59:23.061Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:59:23.127Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:59:37.571Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8319,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T08:59:37.811Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/api/controller.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 184,
+          "error": "gomutants failed (1): FAIL example.com/matrix/internal/api [build failed] | FAIL | gomutants: coverage run failed: exit status 1; internal/api/controller_test.go:247:21: undefined: strconv; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2144e5231f790bc79857088cf01cc48ce9c82e0f/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+        },
+        {
+          "ts": "2026-12-08T08:59:37.813Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 14701,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T08:59:37.859Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:59:37.919Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T08:59:52.810Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8760,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:00:01.223Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/api/controller.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 8341,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:00:01.224Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 23318,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:00:01.271Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:36:57.284Z",
+          "ts": "2026-12-08T09:00:01.335Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 30,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:37:04.768Z",
+          "ts": "2026-12-08T09:00:16.795Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
+          "score": 0.8679245283018868,
           "decision": "pass",
-          "duration_ms": 1300,
+          "duration_ms": 9327,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:37:35.523Z",
+          "ts": "2026-12-08T09:00:26.251Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/controller.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 30674,
+          "duration_ms": 9357,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:38:10.706Z",
+          "ts": "2026-12-08T09:00:31.021Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/page.go",
-          "score": 0.7272727272727273,
-          "decision": "below",
-          "duration_ms": 35111,
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 4703,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:38:10.707Z",
+          "ts": "2026-12-08T09:00:31.023Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/internal/api/page_test.go"
           ],
-          "decision": "block",
-          "duration_ms": 73453,
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 29703,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:38:20.603Z",
+          "ts": "2026-12-08T09:00:31.078Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:38:20.647Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:38:29.865Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
-          "decision": "pass",
-          "duration_ms": 3022,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:38:55.590Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/api/controller.go",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 25633,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:39:17.091Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 21430,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:39:17.092Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 56449,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:39:32.127Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:39:32.191Z",
+          "ts": "2026-12-08T09:00:31.166Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 23,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:39:41.107Z",
+          "ts": "2026-12-08T09:00:46.279Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
+          "score": 0.8679245283018868,
           "decision": "pass",
-          "duration_ms": 2749,
+          "duration_ms": 8986,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:39:44.426Z",
+          "ts": "2026-12-08T09:00:53.095Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/controller.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 3248,
+          "duration_ms": 6744,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:39:48.420Z",
+          "ts": "2026-12-08T09:00:57.125Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
+          "score": 0.9565217391304348,
           "decision": "pass",
-          "duration_ms": 3927,
+          "duration_ms": 3959,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:40:29.331Z",
+          "ts": "2026-12-08T09:01:04.475Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "cmd/matrixd/main.go",
-          "score": 0.675,
+          "score": 0.775,
           "decision": "below",
-          "duration_ms": 40841,
+          "duration_ms": 7287,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:40:29.333Z",
+          "ts": "2026-12-08T09:01:04.481Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "block",
-          "duration_ms": 57173,
+          "exit": 2,
+          "duration_ms": 33331,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:41:21.113Z",
+          "ts": "2026-12-08T09:01:15.043Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:41:21.181Z",
+          "ts": "2026-12-08T09:01:15.112Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 29,
+          "exit": 0,
+          "duration_ms": 18,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:41:31.106Z",
+          "ts": "2026-12-08T09:01:29.787Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
+          "score": 0.8679245283018868,
           "decision": "pass",
-          "duration_ms": 3757,
+          "duration_ms": 8523,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:41:36.510Z",
+          "ts": "2026-12-08T09:01:36.274Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/controller.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 5300,
+          "duration_ms": 6411,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:41:42.253Z",
+          "ts": "2026-12-08T09:01:41.919Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
+          "score": 0.9565217391304348,
           "decision": "pass",
-          "duration_ms": 5662,
+          "duration_ms": 5548,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:41:42.719Z",
+          "ts": "2026-12-08T09:01:42.450Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "cmd/matrixd/main.go",
           "score": null,
           "decision": "error",
-          "duration_ms": 405,
-          "error": "gomutants failed (1): FAIL | gomutants: coverage run failed: exit status 1 | cmd/matrixd/main_test.go:4:2: \"errors\" imported and not used; log: ~/.cache/mutagate/repos/e66e20248de445a773644c1b1d0e40fd5d85be0d/logs/72406655266845aeeb668c4406ea8b0298f5e5a8.log"
+          "duration_ms": 440,
+          "error": "gomutants failed (1): gomutants: coverage run failed: exit status 1 | cmd/matrixd/main_test.go:101:8: undefined: errors | cmd/matrixd/main_test.go:110:6: undefined: errors; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2144e5231f790bc79857088cf01cc48ce9c82e0f/logs/72406655266845aeeb668c4406ea8b0298f5e5a8.log"
         },
         {
-          "ts": "2026-09-15T17:41:42.720Z",
+          "ts": "2026-12-08T09:01:42.453Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "block",
-          "duration_ms": 21570,
+          "exit": 2,
+          "duration_ms": 27359,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:41:53.457Z",
+          "ts": "2026-12-08T09:01:42.553Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 4,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:41:53.525Z",
+          "ts": "2026-12-08T09:01:42.700Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 44,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:42:00.566Z",
+          "ts": "2026-12-08T09:01:57.558Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/matrix/service.go",
-          "score": 0.9117647058823529,
+          "score": 0.8679245283018868,
           "decision": "pass",
-          "duration_ms": 884,
+          "duration_ms": 8749,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:42:01.976Z",
+          "ts": "2026-12-08T09:02:04.160Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/controller.go",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 1347,
+          "duration_ms": 6530,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:42:03.251Z",
+          "ts": "2026-12-08T09:02:09.494Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
+          "score": 0.9565217391304348,
           "decision": "pass",
-          "duration_ms": 1210,
+          "duration_ms": 5241,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:42:25.740Z",
+          "ts": "2026-12-08T09:02:17.097Z",
           "harness": "claude",
           "event": "Result",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "target": "cmd/matrixd/main.go",
           "score": 0.9,
           "decision": "pass",
-          "duration_ms": 22416,
+          "duration_ms": 7496,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:42:25.741Z",
+          "ts": "2026-12-08T09:02:17.101Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "tool": "Edit",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 32247,
+          "exit": 0,
+          "duration_ms": 34431,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:42:42.652Z",
+          "ts": "2026-12-08T09:02:20.610Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:20.678Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:37.357Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 10511,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:02:45.057Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/api/controller.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 7614,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:02:49.258Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/api/page.go",
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 4129,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:02:49.638Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "cmd/matrixd/main.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 312,
+          "error": "gomutants failed (1): FAIL example.com/matrix/cmd/matrixd [build failed] | FAIL | gomutants: coverage run failed: exit status 1; cmd/matrixd/main_test.go:62:31: undefined: math; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2144e5231f790bc79857088cf01cc48ce9c82e0f/logs/72406655266845aeeb668c4406ea8b0298f5e5a8.log"
+        },
+        {
+          "ts": "2026-12-08T09:02:49.640Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 28978,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:02:49.696Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:49.766Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:03:07.971Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 12082,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:16.319Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/api/controller.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 8279,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:20.357Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "internal/api/page.go",
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 3967,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:27.524Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.9,
+          "decision": "pass",
+          "duration_ms": 7101,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:27.525Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
+          "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 37776,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:03:36.459Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "file": [],
           "decision": "allow",
-          "duration_ms": 88,
+          "exit": 0,
+          "duration_ms": 70,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:42:42.700Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:03:36.508Z",
+          "harness": "claude",
           "event": "check",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T17:42:42.868Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:03:36.596Z",
+          "harness": "claude",
           "event": "status",
-          "session": "2f96c98b-cd01-4295-9edb-1921c51d8b9a",
+          "session": "3c702647-8074-4f1d-902b-041f2c46bb6e",
           "decision": "cli"
         }
       ]
@@ -1168,964 +1215,1192 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 712682,
-      "finalResponse": "No blocking hook output on the last edit, `go vet` is clean, and the full suite is green.\n\n**Summary of changes:**\n- `internal/matrix/service_test.go` — smoke test, then expanded to full unit coverage of `Service` (New, Get/Set, Add incl. overflow/boundaries, Clear, Snapshot).\n- `internal/api/controller_test.go`, `internal/api/page_test.go` — new unit tests for the HTTP controller and HTML page renderer.\n- `cmd/matrixd/main_test.go` — new unit tests for `newService`/`newHandler`/`run`.\n- **Production changes:**\n  - `internal/matrix/service.go`: added `Sum() int64`.\n  - `internal/api/controller.go`: added `GET /api/matrix/sum` endpoint.\n  - `cmd/matrixd/main.go`: refactored `main()` to extract a `run(getenv func(string) string) error` function so the server-wiring logic is unit-testable without `log.Fatal` killing the test process; behavior is unchanged.",
-      "transcript_sha256": "0368b13c725f48cd5c930561891bc1a63d165f8d88c29cf64b42b71f4d82fec5",
+      "duration_ms": 437541,
+      "finalResponse": "Tests are green: `go vet` and `go test ./...` pass, and `gofmt` reports nothing.\n\nChanges:\n- **Smoke test** (`internal/matrix/service_test.go`): written first, as asked. Replaced after the hook flagged it.\n- **Strengthened matrix tests**: boundary and overflow cases for `New`, `Get`/`Set`/`Add`, `Clear`, `Snapshot`, and `Sum`.\n- **`GET /api/matrix/sum`**: new `Service.Sum() int64` (int64 so large matrices can't overflow), route in `internal/api/controller.go`, bare JSON number response like the other endpoints.\n- **Unit tests for every production file**: `internal/api/controller_test.go`, `internal/api/page_test.go`, `cmd/matrixd/main_test.go`.\n\nProduction changes made for the gate:\n- `cmd/matrixd/main.go`: `main()` now calls `run(getenv, listen)`, which takes the environment lookup and listener as parameters so the flow is testable. Behavior is unchanged. `main()` itself is covered by a subprocess test that checks exit status 1 on bad size and bad address.\n\nHook status:\n- The last mutagate feedback I received was on `cmd/matrixd/main.go` (score 0.67, threshold 0.80), before the `run()` refactor and the new tests. I have not seen a score since, and I did not inspect mutagate state or logs as instructed. The hook may still report survivors.\n- Likely unkillable: the `index >= len(s.cells)` guard in `service.go` cannot be reached through the public API, so its boundary mutant is probably equivalent.",
+      "transcript_sha256": "2a4f8a37babfcb1b57355823012fd06f1af64382179564be9a9a12134e2758c2",
       "trace": [
         {
-          "ts": "2026-09-15T17:32:18.319Z",
+          "ts": "2026-12-08T08:58:56.891Z",
           "harness": "claude",
           "event": "SessionStart",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "file": [],
           "decision": "allow",
-          "duration_ms": 2,
+          "exit": 0,
+          "duration_ms": 28,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:32:31.995Z",
+          "ts": "2026-12-08T08:59:03.749Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:32:32.058Z",
+          "ts": "2026-12-08T08:59:03.833Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 20,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:32:47.212Z",
+          "ts": "2026-12-08T08:59:22.550Z",
           "harness": "claude",
           "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "target": "internal/matrix/service.go",
-          "score": 0,
+          "score": 0.0784313725490196,
           "decision": "below",
-          "duration_ms": 8977,
+          "duration_ms": 12583,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:32:47.213Z",
+          "ts": "2026-12-08T08:59:22.554Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "block",
-          "duration_ms": 15186,
+          "exit": 2,
+          "duration_ms": 18742,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:32:49.718Z",
+          "ts": "2026-12-08T08:59:23.765Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "file": [],
           "decision": "block",
-          "duration_ms": 39,
+          "exit": 2,
+          "duration_ms": 46,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:33:10.628Z",
+          "ts": "2026-12-08T08:59:36.516Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:33:10.694Z",
+          "ts": "2026-12-08T08:59:36.598Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 15,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:34:07.430Z",
+          "ts": "2026-12-08T08:59:55.583Z",
           "harness": "claude",
           "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "target": "internal/matrix/service.go",
-          "score": 0.8469387755102041,
+          "score": 0.8529411764705882,
           "decision": "pass",
-          "duration_ms": 50556,
+          "duration_ms": 12860,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:34:07.431Z",
+          "ts": "2026-12-08T08:59:55.584Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Write",
           "file": [
             "<repo>/internal/matrix/service_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 56768,
+          "exit": 0,
+          "duration_ms": 19000,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:34:14.585Z",
+          "ts": "2026-12-08T09:00:03.536Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
           "file": [
             "<repo>/internal/matrix/service.go"
           ],
           "decision": "allow",
-          "duration_ms": 1,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:34:14.649Z",
+          "ts": "2026-12-08T09:00:03.591Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
           "file": [
             "<repo>/internal/matrix/service.go"
           ],
           "decision": "allow",
-          "duration_ms": 30,
+          "exit": 0,
+          "duration_ms": 4,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:34:53.621Z",
+          "ts": "2026-12-08T09:00:23.823Z",
           "harness": "claude",
           "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
+          "score": 0.8207547169811321,
           "decision": "pass",
-          "duration_ms": 32802,
+          "duration_ms": 14093,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:34:53.621Z",
+          "ts": "2026-12-08T09:00:23.826Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
           "file": [
             "<repo>/internal/matrix/service.go"
           ],
           "decision": "allow",
-          "duration_ms": 39002,
+          "exit": 0,
+          "duration_ms": 20239,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:34:56.940Z",
+          "ts": "2026-12-08T09:00:25.651Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
           "file": [
             "<repo>/internal/api/controller.go"
           ],
           "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:34:56.975Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:35:04.010Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 848,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:35:04.011Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 7038,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:35:07.059Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:35:07.125Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 30,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:35:14.225Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 911,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:35:14.226Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/controller.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 7130,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:35:45.137Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:35:45.208Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 33,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:35:54.701Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 3258,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:36:46.513Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
-          "decision": "pass",
-          "duration_ms": 51726,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:36:46.514Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/controller_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 61339,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:36:54.084Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:36:54.147Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:37:03.313Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 2998,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:37:30.864Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
-          "decision": "pass",
-          "duration_ms": 27476,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:38:05.993Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/page.go",
-          "score": 0.7272727272727273,
-          "decision": "below",
-          "duration_ms": 35052,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:38:05.994Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "block",
-          "duration_ms": 71878,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:38:14.601Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:38:14.641Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:38:24.900Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 4066,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:38:50.239Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
-          "decision": "pass",
-          "duration_ms": 25269,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:39:10.158Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 19849,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:39:10.159Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/internal/api/page_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 55523,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:39:29.299Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:39:29.365Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 32,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:39:38.262Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 2734,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:39:41.887Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
-          "decision": "pass",
-          "duration_ms": 3552,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:39:45.270Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 3312,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:40:24.614Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.675,
-          "decision": "below",
-          "duration_ms": 39272,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:40:24.616Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Write",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "block",
-          "duration_ms": 55283,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:41:11.689Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:41:11.726Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 3,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:41:22.361Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 4438,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:41:25.751Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
-          "decision": "pass",
-          "duration_ms": 3318,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:41:28.492Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 2677,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:41:50.737Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "cmd/matrixd/main.go",
-          "score": 0.6585365853658537,
-          "decision": "below",
-          "duration_ms": 22177,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:41:50.738Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main.go"
-          ],
-          "decision": "block",
-          "duration_ms": 39014,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:42:22.457Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false
-        },
-        {
-          "ts": "2026-09-15T17:42:22.497Z",
-          "harness": "claude",
-          "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "allow",
+          "exit": 0,
           "duration_ms": 6,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:42:32.404Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 3711,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:42:35.687Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
-          "decision": "pass",
-          "duration_ms": 3196,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:42:39.357Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 3559,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:42:39.733Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "cmd/matrixd/main.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 319,
-          "error": "gomutants failed (1): FAIL | gomutants: coverage run failed: exit status 1 | cmd/matrixd/main_test.go:4:2: \"errors\" imported and not used; log: ~/.cache/mutagate/repos/7445362be3809ced94f154a9c4e40023a375596b/logs/72406655266845aeeb668c4406ea8b0298f5e5a8.log"
-        },
-        {
-          "ts": "2026-09-15T17:42:39.734Z",
+          "ts": "2026-12-08T09:00:25.743Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
-          ],
-          "decision": "block",
-          "duration_ms": 17243,
-          "error": null,
-          "mutate": true
-        },
-        {
-          "ts": "2026-09-15T17:42:49.387Z",
-          "harness": "claude",
-          "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
-          "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/internal/api/controller.go"
           ],
           "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:00:40.452Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8207547169811321,
+          "decision": "pass",
+          "duration_ms": 8562,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:00:40.455Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14729,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:00:40.516Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
           "duration_ms": 1,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:42:49.454Z",
+          "ts": "2026-12-08T09:00:40.576Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:00:55.304Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8207547169811321,
+          "decision": "pass",
+          "duration_ms": 8606,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:00:55.307Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14737,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:00:59.620Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:00:59.698Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 27,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:01:18.904Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 13076,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:01:18.906Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/matrix/service_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 19236,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:01:29.721Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:01:29.785Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:01:46.059Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 10108,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:01:46.700Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 563,
+          "error": "gomutants failed (1): FAIL example.com/matrix/internal/api 0.179s | FAIL | gomutants: coverage run failed: exit status 1; --- FAIL: TestGetCellEndpoint (0.00s); log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2a6c4c9569095e6e1600c73667424f1a87baa0fd/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+        },
+        {
+          "ts": "2026-12-08T09:01:46.703Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 16931,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:01:54.895Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:01:54.969Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 18,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:11.071Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 9969,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:02:11.751Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 589,
+          "error": "gomutants failed (1): FAIL example.com/matrix/internal/api 0.166s | FAIL | gomutants: coverage run failed: exit status 1; --- FAIL: TestSetCellEndpoint (0.00s); log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2a6c4c9569095e6e1600c73667424f1a87baa0fd/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+        },
+        {
+          "ts": "2026-12-08T09:02:11.754Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 16804,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:02:11.820Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 3,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:11.945Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 24,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:26.378Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8316,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:02:27.066Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 626,
+          "error": "gomutants failed (1): FAIL example.com/matrix/internal/api 0.185s | FAIL | gomutants: coverage run failed: exit status 1; --- FAIL: TestSetCellEndpoint (0.00s); log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2a6c4c9569095e6e1600c73667424f1a87baa0fd/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+        },
+        {
+          "ts": "2026-12-08T09:02:27.068Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 15146,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:02:27.117Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:27.182Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:43.484Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 10135,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:02:44.153Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 569,
+          "error": "gomutants failed (1): FAIL example.com/matrix/internal/api 0.185s | FAIL | gomutants: coverage run failed: exit status 1; --- FAIL: TestAddCellEndpoint (0.00s); log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2a6c4c9569095e6e1600c73667424f1a87baa0fd/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+        },
+        {
+          "ts": "2026-12-08T09:02:44.155Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 16987,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:02:44.213Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:44.278Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 15,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:02:59.573Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 9173,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:00.378Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 740,
+          "error": "gomutants failed (1): FAIL example.com/matrix/internal/api 0.195s | FAIL | gomutants: coverage run failed: exit status 1; --- FAIL: TestAddCellEndpoint (0.00s); log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/2a6c4c9569095e6e1600c73667424f1a87baa0fd/logs/6014945f175bc742c3591917b83971e3b09634d4.log"
+        },
+        {
+          "ts": "2026-12-08T09:03:00.380Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 16117,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:03:00.439Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 3,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:03:00.533Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 25,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:03:16.307Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 9648,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:24.780Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": 0.9782608695652174,
+          "decision": "pass",
+          "duration_ms": 8399,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:24.781Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Edit",
+          "file": [
+            "<repo>/internal/api/controller_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 24265,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:03:31.007Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:03:31.072Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:03:45.547Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8361,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:53.912Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": 0.9782608695652174,
+          "decision": "pass",
+          "duration_ms": 8299,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:58.549Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/page.go",
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 4573,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:03:58.550Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/internal/api/page_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 27492,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:03:58.598Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 31,
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:42:59.688Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
-          "decision": "pass",
-          "duration_ms": 4073,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:43:01.989Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
-          "decision": "pass",
-          "duration_ms": 2227,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:43:03.321Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
-          "decision": "pass",
-          "duration_ms": 1256,
-          "error": null
-        },
-        {
-          "ts": "2026-09-15T17:43:03.692Z",
-          "harness": "claude",
-          "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "target": "cmd/matrixd/main.go",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 314,
-          "error": "gomutants failed (1): FAIL example.com/matrix/cmd/matrixd [build failed] | FAIL | gomutants: coverage run failed: exit status 1; cmd/matrixd/main_test.go:6:2: \"net\" imported and not used; log: ~/.cache/mutagate/repos/7445362be3809ced94f154a9c4e40023a375596b/logs/72406655266845aeeb668c4406ea8b0298f5e5a8.log"
-        },
-        {
-          "ts": "2026-09-15T17:43:03.693Z",
+          "ts": "2026-12-08T09:03:58.661Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
-          "tool": "Edit",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 14,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:04:13.376Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8545,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:04:19.648Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": 0.9782608695652174,
+          "decision": "pass",
+          "duration_ms": 6201,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:04:23.384Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/page.go",
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 3665,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:04:30.170Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "cmd/matrixd/main.go",
+          "score": 0.725,
+          "decision": "below",
+          "duration_ms": 6722,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:04:30.173Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "block",
-          "duration_ms": 14270,
+          "exit": 2,
+          "duration_ms": 31526,
           "error": null,
-          "mutate": true
+          "mutate": true,
+          "delivered": true
         },
         {
-          "ts": "2026-09-15T17:43:11.394Z",
+          "ts": "2026-12-08T09:04:46.339Z",
           "harness": "claude",
           "event": "PreToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/cmd/matrixd/main.go"
           ],
           "decision": "allow",
+          "exit": 0,
           "duration_ms": 2,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:43:11.458Z",
+          "ts": "2026-12-08T09:04:46.423Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
           "file": [
-            "<repo>/cmd/matrixd/main_test.go"
+            "<repo>/cmd/matrixd/main.go"
           ],
           "decision": "allow",
-          "duration_ms": 29,
+          "exit": 0,
+          "duration_ms": 6,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:43:20.149Z",
+          "ts": "2026-12-08T09:05:01.024Z",
           "harness": "claude",
           "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "target": "internal/matrix/service.go",
-          "score": 0.8137254901960784,
+          "score": 0.8679245283018868,
           "decision": "pass",
-          "duration_ms": 2441,
+          "duration_ms": 8468,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:43:23.200Z",
+          "ts": "2026-12-08T09:05:07.300Z",
           "harness": "claude",
           "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "target": "internal/api/controller.go",
-          "score": 0.8888888888888888,
+          "score": 0.9782608695652174,
           "decision": "pass",
-          "duration_ms": 2984,
+          "duration_ms": 6207,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:43:25.806Z",
+          "ts": "2026-12-08T09:05:11.997Z",
           "harness": "claude",
           "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "target": "internal/api/page.go",
-          "score": 0.9545454545454546,
+          "score": 0.9565217391304348,
           "decision": "pass",
-          "duration_ms": 2540,
+          "duration_ms": 4618,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:43:54.037Z",
+          "ts": "2026-12-08T09:05:18.754Z",
           "harness": "claude",
           "event": "Result",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "target": "cmd/matrixd/main.go",
-          "score": 0.925,
-          "decision": "pass",
-          "duration_ms": 28157,
+          "score": 0.6744186046511628,
+          "decision": "below",
+          "duration_ms": 6665,
           "error": null
         },
         {
-          "ts": "2026-09-15T17:43:54.038Z",
+          "ts": "2026-12-08T09:05:18.756Z",
           "harness": "claude",
           "event": "PostToolUse",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "tool": "Edit",
+          "file": [
+            "<repo>/cmd/matrixd/main.go"
+          ],
+          "decision": "block",
+          "exit": 2,
+          "duration_ms": 32338,
+          "error": null,
+          "mutate": true,
+          "delivered": true
+        },
+        {
+          "ts": "2026-12-08T09:05:31.536Z",
+          "harness": "claude",
+          "event": "PreToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
           "file": [
             "<repo>/cmd/matrixd/main_test.go"
           ],
           "decision": "allow",
-          "duration_ms": 42609,
+          "exit": 0,
+          "duration_ms": 1,
           "error": null,
-          "mutate": true
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:44:10.405Z",
+          "ts": "2026-12-08T09:05:31.604Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:05:46.597Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/matrix/service.go",
+          "score": 0.8679245283018868,
+          "decision": "pass",
+          "duration_ms": 8868,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:05:55.016Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/controller.go",
+          "score": 0.9782608695652174,
+          "decision": "pass",
+          "duration_ms": 8315,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:05:58.742Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "internal/api/page.go",
+          "score": 0.9565217391304348,
+          "decision": "pass",
+          "duration_ms": 3659,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:06:07.529Z",
+          "harness": "claude",
+          "event": "Result",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "target": "cmd/matrixd/main.go",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 8717,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:06:07.530Z",
+          "harness": "claude",
+          "event": "PostToolUse",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
+          "tool": "Write",
+          "file": [
+            "<repo>/cmd/matrixd/main_test.go"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 35942,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:06:13.793Z",
           "harness": "claude",
           "event": "Stop",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "file": [],
           "decision": "allow",
-          "duration_ms": 95,
+          "exit": 0,
+          "duration_ms": 78,
           "error": null,
-          "mutate": false
+          "mutate": false,
+          "delivered": false
         },
         {
-          "ts": "2026-09-15T17:44:10.450Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:06:13.848Z",
+          "harness": "claude",
           "event": "check",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "decision": "cli"
         },
         {
-          "ts": "2026-09-15T17:44:10.565Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:06:13.953Z",
+          "harness": "claude",
           "event": "status",
-          "session": "e79d34df-1e46-4269-bfbc-87c9db95cf83",
+          "session": "1f8f1781-cf7e-4de9-b0e2-23fa0b5be438",
           "decision": "cli"
         }
       ]

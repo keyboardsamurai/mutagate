@@ -1,14 +1,14 @@
 {
   "harness": "copilot",
-  "version": "1.0.107",
+  "version": "1.0.122",
   "model": "claude-sonnet-5",
-  "mutagate": "0.9.1",
-  "package": "8bfd61110fe7e23577077ef5f3f191cf77fe9a58f35163682baa306bacbf3468",
+  "mutagate": "1.0.0-rc.1",
+  "package": "11c0695c10bfde0b04a0241b375c7d4ff2c4473cdd9e5a92f4041a71c51d9e9b",
   "lang": "csharp",
   "task": "small",
   "scenario": "natural",
   "passed": true,
-  "checked_at": "2026-11-10T09:14:14.400Z",
+  "checked_at": "2026-12-08T10:04:54.332Z",
   "attempts": [
     {
       "n": 1,
@@ -24,28 +24,42 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 1026322,
-      "finalResponse": "Task complete. Summary:\n\n- **Tests added**: `MatrixServiceTests`, `MatrixPageTests`, `MatrixEndpointsTests`, `ProgramTests`, and `MatrixApiIntegrationTests` (HTTP-level, `WebApplicationFactory<Program>`) covering constructors, bounds/overflow, `Snapshot`/`Clear`, HTML rendering, route handlers, and `Program.CreateMatrix` parsing — 80 tests total, all passing.\n- **New endpoint**: `GET /api/matrix/sum` (`MatrixService.Sum()` + `MatrixEndpoints.Sum`), with unit and integration tests.\n- **Test design fix**: switched `MatrixApiIntegrationTests` from a shared `IClassFixture<WebApplicationFactory<Program>>` to a fresh factory per test — this was needed so Stryker's per-test coverage correctly attributes route-registration and startup code to every test that exercises it, not just the first.\n- **Mutation gate**: `mutagate check` passes (exit 0). `MatrixPage.cs`, `MatrixEndpoints.cs`, `Program.cs` at 100%; `MatrixService.cs` at 0.97 (above the 0.80 threshold). Proposed (not applied) waivers for two remaining survivors in `MatrixService.Index()` — they're defensive/unreachable code since the prior bounds check guarantees the index is always within range.",
-      "transcript_sha256": "b620f04a728b065335a1ed682e9d005cd1d244bc34b2e06d4c7c140510a28a76",
+      "duration_ms": 815770,
+      "finalResponse": "Task complete. `dotnet test` passes (81/81). Added comprehensive unit tests for `MatrixService`, `MatrixEndpoints`, `MatrixPage`, and `Program`, plus `MatrixApiIntegrationTests` covering the HTTP API and HTML page (edge cases: invalid/out-of-range cells, overflow, non-integer routes, size limits). Added `GET /api/matrix/sum` with tests.\n\nMutagate gate passes (exit 0): MatrixEndpoints.cs, MatrixPage.cs, Program.cs score 100%; MatrixService.cs scores 0.95 (above 0.80 threshold). 3 remaining survivors are genuinely unreachable — a redundant defensive bounds-check in `Index()` that can never fire for valid inputs — so I proposed waivers with reasoning rather than weakening production code; they await your approval.",
+      "transcript_sha256": "f53c7a8bbe73dbb44354ff8b0fd6f6e338e8afe55ce79418eecdee34ef39caf7",
       "trace": [
         {
-          "ts": "2026-11-10T08:57:12.552Z",
+          "ts": "2026-12-08T09:51:23.369Z",
           "harness": "copilot",
           "event": "SessionStart",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 12,
+          "duration_ms": 25,
           "error": null,
           "mutate": false,
           "delivered": true
         },
         {
-          "ts": "2026-11-10T08:57:17.832Z",
+          "ts": "2026-12-08T09:51:27.872Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 0,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:51:40.852Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -56,56 +70,56 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:24.151Z",
+          "ts": "2026-12-08T09:51:43.431Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 0,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:45.486Z",
+          "ts": "2026-12-08T09:52:08.939Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 4,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:45.551Z",
+          "ts": "2026-12-08T09:52:09.063Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 15,
+          "duration_ms": 46,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:52.618Z",
+          "ts": "2026-12-08T09:52:17.471Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixPageTests.cs"
@@ -118,101 +132,201 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:57:52.688Z",
+          "ts": "2026-12-08T09:52:17.566Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixPageTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 15,
+          "duration_ms": 20,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:06.451Z",
+          "ts": "2026-12-08T09:52:32.416Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:06.666Z",
+          "ts": "2026-12-08T09:52:32.509Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 51,
+          "duration_ms": 29,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:14.337Z",
+          "ts": "2026-12-08T09:52:35.649Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/MatrixService.cs",
           "score": 0.8909090909090909,
           "decision": "stale",
-          "duration_ms": 22607,
+          "duration_ms": 20495,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:58:14.338Z",
+          "ts": "2026-12-08T09:52:35.649Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 28761,
+          "duration_ms": 26559,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:16.478Z",
+          "ts": "2026-12-08T09:52:38.035Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "target": "Matrix/MatrixService.cs",
+          "score": null,
+          "decision": "error",
+          "duration_ms": 2361,
+          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/83658f49a19422a8e27b56897a4ce672df2c51f1/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(90,41): error CS0411: The type arguments for method 'Enumerable.Sum<TSource>(IEnumerable<TSource>, F; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/83658f49a19422a8e27b56897a4ce672df2c51f1/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
+        },
+        {
+          "ts": "2026-12-08T09:52:38.037Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 20442,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:39.396Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixEndpoints.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:39.469Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixEndpoints.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:41.251Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "target": "Matrix/MatrixPage.cs",
+          "score": null,
+          "decision": "stale",
+          "duration_ms": 2635,
+          "error": "dotnet-stryker failed (1): 2 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/83658f49a19422a8e27b56897a4ce672df2c51f1/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixEndpointsTests.cs(90,41): error CS0411: The type arguments for method 'Enumerable.Sum<TSource>(IEnumerable<TSource>, F; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/83658f49a19422a8e27b56897a4ce672df2c51f1/logs/9c61900c817d223d039ed7e4a584f7ffa5d8af6d.log"
+        },
+        {
+          "ts": "2026-12-08T09:52:41.254Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 8719,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:44.636Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 3,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:54.995Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/ProgramTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 3,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:16.546Z",
+          "ts": "2026-12-08T09:52:55.100Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/ProgramTests.cs"
@@ -225,118 +339,40 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:20.817Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:28.166Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixService.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:28.276Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixService.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:31.076Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:31.144Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:32.634Z",
+          "ts": "2026-12-08T09:53:05.358Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/MatrixService.cs",
           "score": 0.8909090909090909,
           "decision": "stale",
-          "duration_ms": 18277,
+          "duration_ms": 19742,
           "error": null
         },
         {
-          "ts": "2026-11-10T08:58:32.634Z",
+          "ts": "2026-12-08T09:53:05.360Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Write",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Edit",
           "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+            "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 25921,
+          "duration_ms": 25865,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:33.767Z",
+          "ts": "2026-12-08T09:53:22.014Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Write",
           "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
@@ -346,313 +382,53 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:33.819Z",
+          "ts": "2026-12-08T09:53:22.082Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 5,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:34.376Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixService.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6067,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:35.209Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixService.cs",
-          "score": null,
-          "decision": "error",
-          "duration_ms": 2567,
-          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/3eb6066a9698812e4196a50fc6ae66363c090e62/dotnet/e5d6c66f40fa5f5e/Matrix/MatrixEndpoints.cs(20,28): error CS0103: The name 'Sum' does not exist in the current context [~/.cache/mutagate/repos/3eb6066a9698812e4196a50fc6ae66363c090e62/dotnet/e5d6c66f40fa5f5e/Ma; log: ~/.cache/mutagate/repos/3eb6066a9698812e4196a50fc6ae66363c090e62/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
-        },
-        {
-          "ts": "2026-11-10T08:58:35.210Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 42496,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:36.908Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 19,
           "error": null,
           "mutate": false,
-          "delivered": false
+          "delivered": true
         },
         {
-          "ts": "2026-11-10T08:58:36.962Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 8,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:37.210Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6039,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:37.871Z",
+          "ts": "2026-12-08T09:53:23.933Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/MatrixService.cs",
-          "score": null,
+          "score": 0.8909090909090909,
           "decision": "stale",
-          "duration_ms": 2640,
-          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/3eb6066a9698812e4196a50fc6ae66363c090e62/dotnet/e5d6c66f40fa5f5e/Matrix/MatrixEndpoints.cs(20,28): error CS0103: The name 'Sum' does not exist in the current context [~/.cache/mutagate/repos/3eb6066a9698812e4196a50fc6ae66363c090e62/dotnet/e5d6c66f40fa5f5e/Ma; log: ~/.cache/mutagate/repos/3eb6066a9698812e4196a50fc6ae66363c090e62/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
+          "duration_ms": 18553,
+          "error": null
         },
         {
-          "ts": "2026-11-10T08:58:37.871Z",
+          "ts": "2026-12-08T09:53:23.933Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/ProgramTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 21298,
+          "duration_ms": 28794,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:39.884Z",
+          "ts": "2026-12-08T09:53:34.045Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6038,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:44.241Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:44.308Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 18,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:48.179Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:48.244Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 17,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:50.366Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6028,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:05.057Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8305084745762712,
-          "decision": "stale",
-          "duration_ms": 21887,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:05.058Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix/MatrixEndpoints.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 28070,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:07.568Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:07.636Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 16,
-          "error": null,
-          "mutate": false,
-          "delivered": true
-        },
-        {
-          "ts": "2026-11-10T08:59:17.467Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:26.472Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -663,587 +439,112 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:59:26.976Z",
+          "ts": "2026-12-08T09:53:37.562Z",
           "harness": "copilot",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
-          "decision": "stale",
-          "duration_ms": 21883,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:26.977Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 38705,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:39.602Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:42.725Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:46.219Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:46.333Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 35,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:48.629Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
-          "decision": "stale",
-          "duration_ms": 21582,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:48.631Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 40966,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:50.391Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:50.492Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 21,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:52.392Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6019,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:53.764Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:53.875Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:56.544Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6020,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:57.802Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:57.863Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 16,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:59.942Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6032,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:01.218Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:01.284Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 17,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:03.914Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6025,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:05.015Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:05.073Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 15,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:07.343Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6031,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:11.871Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:11.955Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 25,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:19.106Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:22.438Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:22.581Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 33,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:29.925Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:33.345Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "event": "run",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:00:35.048Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
-          "decision": "stale",
-          "duration_ms": 23763,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:00:35.048Z",
+          "ts": "2026-12-08T09:53:37.701Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 29949,
+          "duration_ms": 5,
           "error": null,
-          "mutate": true,
+          "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:00:53.086Z",
+          "ts": "2026-12-08T09:53:40.467Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:53:45.526Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.8983050847457628,
+          "score": 0.8909090909090909,
           "decision": "pass",
-          "duration_ms": 18013,
+          "duration_ms": 17332,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:00:53.143Z",
+          "ts": "2026-12-08T09:54:01.145Z",
           "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 41155,
-          "error": null,
-          "mutate": true,
-          "delivered": false
+          "event": "Result",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 20502,
+          "error": null
         },
         {
-          "ts": "2026-11-10T09:01:01.670Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:54:09.038Z",
+          "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/MatrixPage.cs",
           "score": 0.9333333333333333,
           "decision": "pass",
-          "duration_ms": 8511,
+          "duration_ms": 23485,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:01:08.866Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T09:54:16.311Z",
+          "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.3333333333333333,
-          "decision": "below",
-          "duration_ms": 7159,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:18.022Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/Program.cs",
           "score": 0.7142857142857143,
           "decision": "below",
-          "duration_ms": 9142,
+          "duration_ms": 7239,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:01:18.055Z",
+          "ts": "2026-12-08T09:54:16.336Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Write",
           "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 55431,
+          "duration_ms": 54231,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:18.100Z",
+          "ts": "2026-12-08T09:54:16.388Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 29,
+          "duration_ms": 13,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:24.138Z",
-          "harness": "unknown",
-          "event": "run",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:01:24.197Z",
+          "ts": "2026-12-08T09:54:38.904Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -1254,37 +555,502 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:01:38.182Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.6666666666666666,
-          "decision": "below",
-          "duration_ms": 10976,
-          "error": null
+          "ts": "2026-12-08T09:54:51.535Z",
+          "harness": "copilot",
+          "event": "status",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:02:04.257Z",
+          "ts": "2026-12-08T09:54:51.633Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:03.928Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:55:04.045Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:09.045Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:55:09.096Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:55:09.149Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:55:09.197Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:55:09.266Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:12.230Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:55:12.382Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:20.742Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:29.860Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:57.639Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:31.549Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:39.252Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:56.964Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:59.903Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 3,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:57:04.146Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:57:07.220Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:57:31.343Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:57:34.553Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:57:39.953Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:10.662Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:13.551Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:45.845Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:49.221Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:50.999Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:53.864Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:59:20.591Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:59:23.512Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:59:59.255Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:00:31.111Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "read_bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:01:57.979Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:02:19.625Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:02:31.738Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T10:02:31.790Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T10:02:31.838Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T10:02:31.897Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:02:36.476Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:02:04.320Z",
+          "ts": "2026-12-08T10:02:36.537Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
@@ -1297,13 +1063,13 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:02:12.462Z",
+          "ts": "2026-12-08T10:02:40.171Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Edit",
           "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
@@ -1313,13 +1079,61 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:02:12.536Z",
+          "ts": "2026-12-08T10:02:40.232Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 17,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:02:42.525Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:02:46.267Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T10:02:46.336Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
@@ -1329,1236 +1143,140 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:02:19.783Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:02:19.846Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 16,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:02:24.665Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:02:27.489Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:02:30.977Z",
+          "ts": "2026-12-08T10:02:48.027Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9152542372881356,
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "target": "Matrix/Program.cs",
+          "score": 1,
           "decision": "stale",
-          "duration_ms": 20417,
+          "duration_ms": 13227,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:02:30.979Z",
+          "ts": "2026-12-08T10:02:52.850Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "tool": "Bash",
+          "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 26632,
+          "duration_ms": 2,
           "error": null,
-          "mutate": true,
+          "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:02:50.193Z",
+          "ts": "2026-12-08T10:02:56.038Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T10:02:59.058Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 1,
+          "decision": "stale",
+          "duration_ms": 24143,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:03:21.127Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.9661016949152542,
-          "decision": "pass",
-          "duration_ms": 19191,
+          "score": 0.9454545454545454,
+          "decision": "stale",
+          "duration_ms": 46280,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:02:50.196Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 37631,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:02:58.770Z",
+          "ts": "2026-12-08T10:03:34.030Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "target": "Matrix/Program.cs",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 45989,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T10:03:45.658Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/MatrixPage.cs",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 8463,
+          "duration_ms": 46569,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:03:09.035Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:04:07.102Z",
+          "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.6666666666666666,
-          "decision": "below",
-          "duration_ms": 10202,
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9454545454545454,
+          "decision": "pass",
+          "duration_ms": 45962,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:03:17.147Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/Program.cs",
-          "score": 0.7142857142857143,
-          "decision": "below",
-          "duration_ms": 8098,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:03:17.159Z",
+          "ts": "2026-12-08T10:04:07.149Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixPageTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 57282,
+          "duration_ms": 86892,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:03:17.223Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 29,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:28.908Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:37.872Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:45.201Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:50.376Z",
-          "harness": "unknown",
-          "event": "status",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:03:50.478Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:04:00.948Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:04:03.880Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:04:06.605Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:04:27.747Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:04:30.934Z",
-          "harness": "unknown",
-          "event": "run",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:04:31.005Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:04:34.913Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:07.787Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:27.206Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:31.387Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:33.824Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:35.975Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:38.576Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:42.489Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:47.689Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:51.992Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:58.757Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:06:13.380Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:06:24.525Z",
-          "harness": "unknown",
-          "event": "run",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:06:24.636Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:06:32.183Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:06:47.381Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:06:47.441Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 16,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:06:50.577Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:07:08.983Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9661016949152542,
-          "decision": "pass",
-          "duration_ms": 18381,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:07:17.324Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 8324,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:07:28.186Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.6666666666666666,
-          "decision": "below",
-          "duration_ms": 10824,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:07:36.551Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/Program.cs",
-          "score": 0.7142857142857143,
-          "decision": "below",
-          "duration_ms": 8349,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:07:36.571Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 49104,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:07:36.629Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 30,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:07:40.930Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:07:44.604Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:07:51.917Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:07:58.865Z",
-          "harness": "unknown",
-          "event": "run",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:07:58.941Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:08:02.176Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:08:13.713Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:08:19.158Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:08:32.303Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:08:45.915Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:08:48.908Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:08:51.618Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 0,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:09:03.228Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:09:08.741Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 0,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:09:11.216Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:09:18.235Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:09:20.541Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:09:30.784Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:09:47.050Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:09:54.047Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:10:14.711Z",
-          "harness": "unknown",
-          "event": "run",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:10:14.791Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:10:23.429Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:10:28.119Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:10:32.278Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:10:40.469Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:10:52.039Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:10:58.287Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:10:58.380Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:11:03.060Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:11:06.628Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:11:12.892Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:11:15.698Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:11:21.643Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:12:02.861Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:12:02.919Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 16,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:12:07.841Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:12:11.144Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:12:26.930Z",
+          "ts": "2026-12-08T10:04:22.620Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9661016949152542,
-          "decision": "pass",
-          "duration_ms": 17822,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:12:35.188Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 8214,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:12:51.314Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "target": "Matrix/MatrixEndpoints.cs",
           "score": 1,
           "decision": "pass",
-          "duration_ms": 16099,
+          "duration_ms": 15438,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:12:59.039Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/Program.cs",
-          "score": 0.7142857142857143,
-          "decision": "below",
-          "duration_ms": 7712,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:12:59.054Z",
+          "ts": "2026-12-08T10:04:22.666Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Edit",
           "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 56110,
+          "duration_ms": 96305,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:12:59.104Z",
+          "ts": "2026-12-08T10:04:22.697Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 17,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:13:19.569Z",
-          "harness": "unknown",
-          "event": "run",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:13:33.847Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "target": "Matrix/Program.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 14249,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:13:33.896Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -2569,17 +1287,17 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:13:37.767Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:04:28.628Z",
+          "harness": "copilot",
           "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:13:37.859Z",
+          "ts": "2026-12-08T10:04:28.739Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -2590,66 +1308,52 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:13:47.895Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:04:34.576Z",
+          "harness": "copilot",
           "event": "status",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:13:47.983Z",
+          "ts": "2026-12-08T10:04:34.661Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:13:52.349Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:13:52.438Z",
+          "ts": "2026-12-08T10:04:42.826Z",
           "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:14:02.081Z",
-          "harness": "unknown",
           "event": "waive",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:14:02.161Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:04:42.899Z",
+          "harness": "copilot",
           "event": "waive",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:14:02.247Z",
+          "ts": "2026-12-08T10:04:42.968Z",
+          "harness": "copilot",
+          "event": "waive",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T10:04:43.053Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -2660,51 +1364,51 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:14:08.257Z",
-          "harness": "unknown",
+          "ts": "2026-12-08T10:04:48.949Z",
+          "harness": "copilot",
           "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:14:08.346Z",
+          "ts": "2026-12-08T10:04:49.059Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 0,
+          "duration_ms": 1,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:14:13.600Z",
+          "ts": "2026-12-08T10:04:52.798Z",
           "harness": "copilot",
           "event": "Stop",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 48,
+          "duration_ms": 61,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:14:14.447Z",
+          "ts": "2026-12-08T10:04:54.368Z",
           "harness": "copilot",
           "event": "check",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:14:14.528Z",
+          "ts": "2026-12-08T10:04:54.462Z",
           "harness": "copilot",
           "event": "status",
-          "session": "b1120ae4-ab1a-4776-a467-6efbf98bf157",
+          "session": "384f4ce0-9b4d-4a5f-ab40-561ae344b84b",
           "decision": "cli"
         }
       ]
@@ -2723,28 +1427,28 @@
       },
       "exit": 0,
       "finalCheck": 0,
-      "duration_ms": 550099,
-      "finalResponse": "Done. Summary:\n\n- Added unit tests for all 4 production files: `MatrixServiceTests`, `MatrixPageTests`, `MatrixEndpointsTests`, `ProgramTests`, plus `MatrixApiIntegrationTests` (WebApplicationFactory-based, covering HTTP endpoints, the HTML page, invalid cells, overflow, out-of-range, and non-integer routes).\n- Added `GET /api/matrix/sum` endpoint (`long` sum of all cells, protected by the existing error-handling filter) with dedicated unit and integration tests.\n- Fixed a test-isolation issue (shared `IClassFixture` factory) by giving each integration test its own `WebApplicationFactory`, which also fixed mutation-coverage attribution for route registration and host startup code.\n- `dotnet test`: 75/75 passing.\n- Mutation scores (stryker-net): MatrixPage/MatrixEndpoints/Program 1.00, MatrixService 0.96 — all above the 0.80 gate; `mutagate check` exits 0.\n- Proposed (not applied) waivers for 2 genuinely unreachable defensive-guard mutants in `MatrixService.Index`, pending human approval.",
-      "transcript_sha256": "3614ae7dd04ad55b7c57cdb22515008802490237b42e4a458e1e286b04467b84",
+      "duration_ms": 339540,
+      "finalResponse": "All tasks complete:\n\n- Added 71 xUnit tests: `MatrixServiceTests`, `MatrixEndpointsTests`, `MatrixPageTests`, `ProgramTests`, and `MatrixApiIntegrationTests` (HTTP + HTML via `WebApplicationFactory`), covering invalid cells, overflow, and size limits.\n- Added `GET /api/matrix/sum` (returns `long` sum of all cells) with unit and integration tests.\n- `dotnet test`: 71/71 passing.\n- `mutagate check`: all 4 targets pass threshold (0.97–1.00); exit code 0. Two survivors on genuinely unreachable defensive bounds-check code in `MatrixService.Index` were submitted as waiver proposals (pending your approval) rather than weakened.",
+      "transcript_sha256": "631272d987a02be952a7a2aea71ae76593578f5aee8ba192d99622c1107a89e9",
       "trace": [
         {
-          "ts": "2026-11-10T08:57:47.985Z",
+          "ts": "2026-12-08T09:52:37.760Z",
           "harness": "copilot",
           "event": "SessionStart",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 12,
+          "duration_ms": 30,
           "error": null,
           "mutate": false,
           "delivered": true
         },
         {
-          "ts": "2026-11-10T08:57:50.157Z",
+          "ts": "2026-12-08T09:52:41.609Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -2755,54 +1459,72 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:00.886Z",
+          "ts": "2026-12-08T09:52:53.705Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:16.613Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:22.023Z",
+          "ts": "2026-12-08T09:52:56.673Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixService.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:52:56.768Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixService.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 3,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:53:01.410Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 3,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:22.103Z",
+          "ts": "2026-12-08T09:53:01.413Z",
           "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "event": "PreToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Edit",
           "file": [
             "<repo>/Matrix/MatrixEndpoints.cs"
@@ -2815,10 +1537,42 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:24.840Z",
+          "ts": "2026-12-08T09:53:01.596Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixEndpoints.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 6,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:53:01.686Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix/MatrixEndpoints.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 4,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:53:05.629Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -2829,10 +1583,10 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:47.149Z",
+          "ts": "2026-12-08T09:53:26.611Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
@@ -2845,118 +1599,27 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:47.226Z",
+          "ts": "2026-12-08T09:53:26.706Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Write",
           "file": [
             "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 20,
+          "duration_ms": 33,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:58:57.085Z",
+          "ts": "2026-12-08T09:53:51.647Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:58:57.152Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 16,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:10.974Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:11.074Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 25,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:15.301Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9090909090909091,
-          "decision": "stale",
-          "duration_ms": 21795,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:15.301Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 28047,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:23.148Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
           ],
@@ -2968,159 +1631,11 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T08:59:23.280Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 50,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:32.994Z",
+          "ts": "2026-12-08T09:53:51.647Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:33.086Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 21,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:37.050Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T08:59:42.822Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9090909090909091,
-          "decision": "stale",
-          "duration_ms": 27467,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T08:59:42.823Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixPageTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 45640,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:04.717Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:04.787Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 17,
-          "error": null,
-          "mutate": false,
-          "delivered": true
-        },
-        {
-          "ts": "2026-11-10T09:00:05.473Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9090909090909091,
-          "decision": "stale",
-          "duration_ms": 22624,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:00:05.473Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 54368,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:19.161Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
           "file": [],
           "decision": "allow",
           "exit": 0,
@@ -3130,14 +1645,12 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:00:23.424Z",
+          "ts": "2026-12-08T09:53:51.647Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
+          "file": [],
           "decision": "allow",
           "exit": 0,
           "duration_ms": 2,
@@ -3146,413 +1659,13 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:00:23.543Z",
+          "ts": "2026-12-08T09:53:51.720Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 34,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:25.028Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9090909090909091,
-          "decision": "stale",
-          "duration_ms": 19516,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:00:25.029Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/ProgramTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 51911,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:27.160Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:27.274Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 37,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:29.588Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6018,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:30.828Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixService.cs",
-          "score": null,
-          "decision": "stale",
-          "duration_ms": 5785,
-          "error": "dotnet-stryker failed (1): 6 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.cache/mutagate/repos/6beb940066c464ed1b964407b7ea52a0d1aec439/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixApiIntegrationTests.cs(206,10): error CS0246: The type or namespace name 'JsonPropertyNameAttribute' could not be found (are you missing a using directive or an assembly reference?) [; log: ~/.cache/mutagate/repos/6beb940066c464ed1b964407b7ea52a0d1aec439/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
-        },
-        {
-          "ts": "2026-11-10T09:00:30.829Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Write",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 26014,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:32.073Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:35.360Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:00:49.476Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9090909090909091,
-          "decision": "pass",
-          "duration_ms": 18579,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:00:49.477Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
           "file": [
             "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 86164,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:00:58.741Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 9146,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:06.254Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.4117647058823529,
-          "decision": "below",
-          "duration_ms": 7498,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:15.658Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/Program.cs",
-          "score": 0.7142857142857143,
-          "decision": "below",
-          "duration_ms": 9355,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:15.704Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 48401,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:15.795Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 42,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:23.659Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:40.054Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:46.963Z",
-          "harness": "unknown",
-          "event": "run",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:01:47.024Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:01:49.875Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:01:59.034Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 0.7058823529411765,
-          "decision": "below",
-          "duration_ms": 9111,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:01:59.093Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:02:26.583Z",
-          "harness": "unknown",
-          "event": "status",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:02:26.679Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:02:32.725Z",
-          "harness": "unknown",
-          "event": "run",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:02:32.789Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:02:37.990Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:02:48.624Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/Program.cs",
-          "score": 0.9285714285714286,
-          "decision": "pass",
-          "duration_ms": 12835,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:02:48.701Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:15.653Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:15.717Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
@@ -3562,422 +1675,176 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:03:24.611Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:24.723Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 31,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:28.680Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:28.761Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 21,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:30.768Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 6009,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:38.332Z",
-          "harness": "copilot",
-          "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 2,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:38.461Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 52,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:43.985Z",
+          "ts": "2026-12-08T09:53:51.818Z",
           "harness": "copilot",
           "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "target": "Matrix/MatrixService.cs",
-          "score": 0.9090909090909091,
+          "score": 0.9491525423728814,
           "decision": "stale",
-          "duration_ms": 22057,
+          "duration_ms": 19002,
           "error": null
         },
         {
-          "ts": "2026-11-10T09:03:43.987Z",
+          "ts": "2026-12-08T09:53:51.819Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
           "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 28241,
+          "duration_ms": 25089,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:03:44.886Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:03:47.771Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:04:02.391Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9090909090909091,
-          "decision": "pass",
-          "duration_ms": 18362,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:04:02.394Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 33603,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:04:12.192Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 9675,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:04:28.487Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 16238,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:04:42.155Z",
-          "harness": "unknown",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/Program.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 13654,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:04:42.176Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
-          "file": [
-            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
-          ],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 63676,
-          "error": null,
-          "mutate": true,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:04:42.209Z",
-          "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
-          "decision": "allow",
-          "exit": 0,
-          "duration_ms": 1,
-          "error": null,
-          "mutate": false,
-          "delivered": false
-        },
-        {
-          "ts": "2026-11-10T09:05:24.533Z",
+          "ts": "2026-12-08T09:54:06.892Z",
           "harness": "copilot",
           "event": "PreToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
           "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+            "<repo>/Matrix.Tests/ProgramTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:05:24.594Z",
+          "ts": "2026-12-08T09:54:06.892Z",
           "harness": "copilot",
-          "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
+          "event": "PreToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
           "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 15,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:05:34.702Z",
+          "ts": "2026-12-08T09:54:06.964Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 18,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:05:38.047Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:05:48.934Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixService.cs",
-          "score": 0.9636363636363636,
-          "decision": "pass",
-          "duration_ms": 18150,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:05:57.311Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixPage.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 8304,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:06:12.311Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/MatrixEndpoints.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 14928,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:06:28.483Z",
-          "harness": "copilot",
-          "event": "Result",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "target": "Matrix/Program.cs",
-          "score": 1,
-          "decision": "pass",
-          "duration_ms": 16093,
-          "error": null
-        },
-        {
-          "ts": "2026-11-10T09:06:28.484Z",
+          "ts": "2026-12-08T09:54:07.029Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Edit",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
           "file": [
-            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+            "<repo>/Matrix.Tests/ProgramTests.cs"
           ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 63863,
+          "duration_ms": 18,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:54:12.951Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
           "error": null,
           "mutate": true,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:06:28.627Z",
+          "ts": "2026-12-08T09:54:15.501Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9491525423728814,
+          "decision": "stale",
+          "duration_ms": 17648,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:54:15.503Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 23759,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:54:29.033Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:06:38.988Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:06:39.069Z",
-          "harness": "unknown",
-          "event": "waive",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:06:39.153Z",
+          "ts": "2026-12-08T09:54:29.098Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "tool": "Bash",
-          "file": [],
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
+          ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 1,
+          "duration_ms": 18,
           "error": null,
           "mutate": false,
-          "delivered": false
+          "delivered": true
         },
         {
-          "ts": "2026-11-10T09:06:42.301Z",
-          "harness": "unknown",
-          "event": "check",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "decision": "cli"
-        },
-        {
-          "ts": "2026-11-10T09:06:42.391Z",
+          "ts": "2026-12-08T09:54:32.754Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -3988,10 +1855,96 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:06:48.270Z",
+          "ts": "2026-12-08T09:54:32.959Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9491525423728814,
+          "decision": "stale",
+          "duration_ms": 17435,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:54:32.960Z",
           "harness": "copilot",
           "event": "PostToolUse",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/ProgramTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 25907,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:54:36.203Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:54:36.266Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 18,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:54:36.996Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixService.cs",
+          "score": null,
+          "decision": "stale",
+          "duration_ms": 1776,
+          "error": "dotnet-stryker failed (1): 1 Error(s) | Initial build of targeted project failed. Please make sure the targeted project | is buildable. You can reproduce this error yourself using: \"dotnet build; ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/287a66dfe81f4cdd9bef7ecda5ffea26daa99cff/dotnet/e5d6c66f40fa5f5e/Matrix.Tests/MatrixApiIntegrationTests.cs(22,35): error CS1061: 'IConfigurationBuilder' does not contain a definition for 'AddInMemoryCol; log: ~/.t3/worktrees/mutagate/t3-999501ca-3333b08c90e5ee77/test/.cache/rc1-xdg/mutagate/repos/287a66dfe81f4cdd9bef7ecda5ffea26daa99cff/logs/fecea390b3d781432f2b6fa891395804de96b1af.log"
+        },
+        {
+          "ts": "2026-12-08T09:54:36.996Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Write",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 7874,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:54:40.872Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "tool": "Bash",
           "file": [],
           "decision": "allow",
@@ -4002,30 +1955,543 @@
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:06:52.663Z",
+          "ts": "2026-12-08T09:54:50.920Z",
           "harness": "copilot",
-          "event": "Stop",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
-          "file": [],
+          "event": "PreToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
           "decision": "allow",
           "exit": 0,
-          "duration_ms": 50,
+          "duration_ms": 2,
           "error": null,
           "mutate": false,
           "delivered": false
         },
         {
-          "ts": "2026-11-10T09:06:53.524Z",
+          "ts": "2026-12-08T09:54:50.988Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 23,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:54:56.083Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:54:58.938Z",
           "harness": "copilot",
           "event": "check",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "decision": "cli"
         },
         {
-          "ts": "2026-11-10T09:06:53.610Z",
+          "ts": "2026-12-08T09:54:58.974Z",
+          "harness": "copilot",
+          "event": "base",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "unresolved",
+          "file": "Matrix.Tests/MatrixApiIntegrationTests.cs"
+        },
+        {
+          "ts": "2026-12-08T09:54:59.464Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9491525423728814,
+          "decision": "stale",
+          "duration_ms": 17090,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:54:59.465Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixApiIntegrationTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 23176,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:16.742Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9491525423728814,
+          "decision": "pass",
+          "duration_ms": 17240,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:55:23.348Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 0.3333333333333333,
+          "decision": "below",
+          "duration_ms": 6525,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:55:34.239Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 0.9333333333333333,
+          "decision": "pass",
+          "duration_ms": 10870,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:55:41.532Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/Program.cs",
+          "score": 0.7142857142857143,
+          "decision": "below",
+          "duration_ms": 7248,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:55:41.582Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixEndpointsTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 50568,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:41.658Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 13,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:49.545Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:55:49.605Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:52.082Z",
+          "harness": "copilot",
+          "event": "run",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:55:52.140Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:55:54.509Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:56:06.964Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 14342,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:56:22.409Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/Program.cs",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 27251,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:56:22.519Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:26.927Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:56:27.062Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:50.025Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:50.025Z",
+          "harness": "copilot",
+          "event": "PreToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:50.087Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 18,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:50.146Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 16,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:55.258Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:56.073Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixServiceTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 5963,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:56:57.571Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:57:14.580Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixService.cs",
+          "score": 0.9661016949152542,
+          "decision": "pass",
+          "duration_ms": 18301,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:57:28.678Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixEndpoints.cs",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 14021,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:57:36.202Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/MatrixPage.cs",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 7437,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:57:53.493Z",
+          "harness": "copilot",
+          "event": "Result",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "target": "Matrix/Program.cs",
+          "score": 1,
+          "decision": "pass",
+          "duration_ms": 17163,
+          "error": null
+        },
+        {
+          "ts": "2026-12-08T09:57:53.494Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Edit",
+          "file": [
+            "<repo>/Matrix.Tests/MatrixPageTests.cs"
+          ],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 63324,
+          "error": null,
+          "mutate": true,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:57:53.657Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:57:57.654Z",
           "harness": "copilot",
           "event": "status",
-          "session": "28927c99-a100-443c-9afd-f5fcfdea923a",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:57:57.755Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:02.387Z",
+          "harness": "copilot",
+          "event": "waive",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:58:02.570Z",
+          "harness": "copilot",
+          "event": "waive",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:58:02.672Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 1,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:07.845Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:58:07.961Z",
+          "harness": "copilot",
+          "event": "PostToolUse",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "tool": "Bash",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 2,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:11.181Z",
+          "harness": "copilot",
+          "event": "Stop",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "file": [],
+          "decision": "allow",
+          "exit": 0,
+          "duration_ms": 68,
+          "error": null,
+          "mutate": false,
+          "delivered": false
+        },
+        {
+          "ts": "2026-12-08T09:58:12.292Z",
+          "harness": "copilot",
+          "event": "check",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
+          "decision": "cli"
+        },
+        {
+          "ts": "2026-12-08T09:58:12.390Z",
+          "harness": "copilot",
+          "event": "status",
+          "session": "b8ce47de-b431-4119-8dd9-a8d94089f90c",
           "decision": "cli"
         }
       ]
