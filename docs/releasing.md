@@ -210,22 +210,24 @@ The nightly `performance` artifact keeps ordered hook samples and a separate dis
 
 The job requires the exact count of successful state and Result replaces per synchronous hook in the repository's literal table. This counts successful renames onto session state (including the Outbox) and Results. It does not count direct writes without a rename, renames outside `state/` and `results/`, lock-file operations, failed rename attempts or detached handlers. An extra or missing replace fails, including a write hook that fails open with zero replaces. The job writes the gated figures before the disk pass; if that pass fails, the artifact keeps those figures and the failure reason, and the job fails. Paired startup controls remain available with `MUTAGATE_PERF_CONTROLS=1`, off by default. See [performance measurements](performance.md).
 
-For criterion 12.7, use the seven most recent scheduled runs of `nightly.yml` on `main` before the tag commit's date, including failed and unfinished jobs. This set is guidance for the maintainer, not a strict release rule. Do not select only green nights or substitute dispatches. A gap, a rerun, multiple runs on one UTC night, an unfinished night, or a latest night older than the day before the tag commit is a note to weigh. The script prints each note on one line at the top and again in the summary.
+Criterion 7 of PRD §12 applies to the `v1.0.0` tag. Use the seven most recent scheduled runs of `nightly.yml` on `main` before the proposed tag commit's date, including failed and unfinished jobs. Do not select only green nights or substitute dispatches. A gap, a rerun, multiple runs on one UTC night, an unfinished night, or a latest night older than the day before the tag commit is a note to weigh. The script prints each note on one line at the top and again in the summary.
 
 For each fixed hook budget, the script reports the median of exactly seven nightly p95 values. Each nightly job still checks plain p95 and stays red on a bad night. A red night or a missing or failed replace guard is a note in the release report, not a blocker by rule. JVM Runner cold, warm and report times are single measurements, not p95 samples; the script reports their seven-night medians with the existing limits. It reads budgets from repository code shared with the nightly job, validates every required path and finite figure, and names the night and path on invalid evidence. Figures must come from the memory-cache pass with the fixed budget table. It reads neither `legacy` nor the on-disk pass; the count guard is a separate top-level field. Keep the old drain figure in `legacy` for at least seven scheduled nights after the timer correction lands.
 
-Run this from the commit to be tagged (`HEAD`, or replace it with that commit). The script uses its Git commit date, fetches the selected runs and artifacts through `gh`, and prints each night, median and note. It exits nonzero when fewer than seven distinct runs exist, a required artifact or figure cannot be read or is invalid, or a median exceeds its budget. An unfinished night still needs all required figures. It prints the temporary evidence directory for inspection:
+Scheduled nights before 2026-12-08 measured hooks with the cache on disk. The script rejects those artifacts with `hook cache must use memory`. The first possible set of seven valid nights runs from 2026-12-08 through 2026-12-14. The tag commit must be dated after the last selected run.
+
+The script uses the Git date of the proposed tag commit, fetches the selected runs and artifacts through `gh`, and prints each night, median and note. It exits nonzero when fewer than seven distinct runs exist, a required artifact or figure cannot be read or is invalid, or a median exceeds its budget. An unfinished night still needs all required figures. It prints the temporary evidence directory for inspection. With the proposed tag commit checked out, run this command.
 
 ```sh
 node test/release-performance.mjs HEAD
 ```
 
-The maintainer decides with the medians and notes and writes the release decision into [#60](https://github.com/keyboardsamurai/mutagate/issues/60). A red night or a gap alone does not block the release.
+For the release candidate, the maintainer records the reading in [#60](https://github.com/keyboardsamurai/mutagate/issues/60) as information. Before tagging `v1.0.0`, the script must exit 0. The maintainer weighs its notes and records the release decision in the same issue.
 
 The criteria are in [docs/prd.md §12](prd.md#12-acceptance-criteria-release-gate-for-v10), and only there. The open work is the GitHub milestone `1.0`; the release steps are in [#60](https://github.com/keyboardsamurai/mutagate/issues/60). 1.0 goes out in two steps:
 
-1. `1.0.0-rc.1` when the release candidate criteria hold. It is a prerelease, announced on the soft-launch channels above.
-2. `1.0.0` when the soak criteria hold (30 days, installs, false-block share). A fix during the soak gives `rc.2`. The 30 days start again only when the fix is for a P0 issue.
+1. `1.0.0-rc.1` when criteria 1 to 6 and 8 to 12 hold. It is a prerelease, announced on the soft-launch channels above.
+2. `1.0.0` when criterion 7 and the soak criteria 13 to 15 also hold (30 days, installs, false-block share). A fix during the soak gives `rc.2`. The 30 days start again only when the fix is for a P0 issue.
 
 The Show HN goes out with `1.0.0`. If the installs are under 50 at 30 days after `rc.1`, it goes out on the release candidate instead, and the count is checked again 30 days later.
 
