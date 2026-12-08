@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "verification": "Harness pins selected from npm on 2026-12-08; release qualification is in progress.",
+  "verification": "The five harness pins were live-qualified on macOS on 2026-12-08 against mutagate 1.0.0-rc.1: 60/60 small-task cells passed (114/120 attempts; two attempts per cell). Models, provenance and limits are in docs/validation.md.",
   "packages": {
     "@anthropic-ai/claude-code": "2.1.337",
     "@openai/codex": "0.174.0",

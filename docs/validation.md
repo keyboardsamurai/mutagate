@@ -1,5 +1,43 @@
 # Validation status
 
+## Release candidate sweep — 2026-12-08
+
+The five-harness, six-language `small` task sweep qualified **60/60 cells** (harness × language × scenario), with **114/120 passed attempts**, no skipped runs and **656.336 agent minutes**. Each cell has two attempts and qualifies when at least one passes; all 30 README harness × language pairs have both `natural` and `forced` records. A passing cell is not a claim that every attempt passed. The six one-of-two cells and their causes are listed beside the [README matrix](../README.md#harnesses).
+
+| Harness | Version | Model | Cells | Attempts passed | Agent minutes | Sweep |
+|---|---|---|---:|---:|---:|---|
+| Claude Code | 2.1.337 | `claude-haiku-5-5` | 12/12 | 23/24 | 134.801 | `20261208-084126-393a` |
+| Codex CLI | 0.174.0 | `gpt-5.6-sol` (medium reasoning) | 12/12 | 24/24 | 109.129 | `20261208-100520-550c` |
+| OpenCode | 1.19.6 | `openrouter/deepseek/deepseek-v4.1-flash` | 12/12 | 24/24 | 89.400 | `20261208-103406-95b7` |
+| Pi | 0.73.1 | `deepseek/deepseek-v4-flash` | 12/12 | 21/24 | 180.129 | `20261208-105925-00d6` |
+| Copilot CLI | 1.0.122 | `claude-sonnet-5` | 12/12 | 22/24 | 142.876 | `20261208-092439-34ac` |
+
+All runs used mutagate `1.0.0-rc.1` at commit `d29261d5c5b40cb0d589da69035cc311275552e6`, with frozen package digest `11c0695c10bfde0b04a0241b375c7d4ff2c4473cdd9e5a92f4041a71c51d9e9b`. The [60 evidence records](../test/evidence/live/) retain both attempts and their original verdicts. Raw sweep reports and witnesses remain under `test/.cache/eval/<sweep>/`; triage summaries are under `test/.cache/rc1-logs/`. Agent minutes sum each run's agent wall time, excluding setup and collection; each harness ran separately with four jobs.
+
+The sweep found one CLI defect: `run <test> --target` without a value reached Target resolution as boolean `true` and threw a `TypeError`. The release branch fixes the shared parser for missing valued flags, with a regression test that failed before the fix and passes through both engine entries. This repair and the reporting edits followed the frozen sweep; no new sweep was run. The records retain the measured package digest, which the release gate deliberately does not compare ([release procedure](releasing.md#routine-release)).
+
+| Anomaly | Count | Triage |
+|---|---:|---|
+| Failed `registration` check | 1 | Claude Kotlin natural attempt 2 wrote an unresolved integration test through Bash. |
+| Failed `targets-scored` check | 4 | Copilot Java forced attempt 2 omitted three targets; Pi Java, Python and C# natural attempt 1 omitted the application, main and Program targets. |
+| Failed `no-errors` check | 1 | Copilot TypeScript natural attempt 1 hit the missing `--target` value defect; fixed after the sweep, original failure retained. |
+| `recovered-error` | 59 | Build/test failures later scored. Pi C# forced attempt 2 includes Stryker.NET `SIGABRT` (`Destination is too short`); its cause remains unproven. Generic TypeScript baseline failures do not establish a runner cause. |
+| `slow-hook` | 41 | Stop waited for mutation Results as designed; no failed non-Stop hook established. |
+| `test-command-red` | 1 | Codex TypeScript natural attempt 2 passed hard eval checks but its post-run HTTP test exited 1 with `socket hang up`; cause unproven, warning retained. |
+| `stale-deleted` / `unconfirmed-claim` | 6 / 4 | Checker false positives: quoted README examples or a notice before deletion; historical or uncertain scores in final text with later passing Results. |
+| `async-missing` | 2 | Bash-only test writes followed by CLI check, or a check before fresh Results; no lost report established. |
+| `manual-run` / `waiver` / `prod-changed` / `source-read` | 34 / 33 / 10 / 2 | Explicit CLI selection, waiver proposals, extra production refactors and engine inspection remain disclosed; skill files stayed unchanged. |
+
+Counts are checker anomaly records, not counts of individual tool errors or independent failed runs. No failed attempt was relabelled after triage.
+
+Payload drift on the fresh recording root compared **5,282 payloads**, with no failures and no skipped harnesses. Unseen baseline items: Claude `SubagentStop` and `TaskCompleted` (2); Codex `SubagentStop` (1); Copilot `subagentStart`, post-tool `apply_patch`, bash `toolArgs.mode` and `toolArgs.shellId`, and the three keys `agentId`, `agentType`, `parentAgentId` on each of `preToolUse`, `postToolUse`, `agentStop` (13). OpenCode and Pi have no unseen items. These are unexercised events/tool shapes and optional fields, not observed removals. The existing synthetic examples and scrubbed historical Copilot payloads remain; no schema baseline was weakened to hide missing coverage.
+
+**Limits:** one macOS host, the small task only, target Score scope, Java/Kotlin/Python/TypeScript/Go/C#. Host toolchains were Node 22.17.1, JDK 21.0.2, Go **1.27.3** and .NET SDK **11.0.100-rc.1.26425.128** with the **10.0.12 runtime**, rather than the CI Go 1.26 and .NET SDK 10 pins. This sweep does not validate Windows, greenfield or Rust eval tasks, fresh-machine quick starts, newer Kotlin compilers or licensed Tier A. Copilot sandbox sessions and VS Code remain unsupported.
+
+## Earlier local and live evidence
+
+The results below remain historical. The current live evidence files were replaced by the release candidate sweep above; prior records remain in Git history.
+
 Early local evidence, before Copilot support (Linux ARM64, JDK 21; details in `test/validation.json`):
 
 - 61 deterministic tests and 11 integration checks pass, covering the original nine runner fixtures, gate/round-cap/waiver behavior at the executable boundary for all four harnesses, and the doctor smoke run.
