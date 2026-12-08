@@ -19,7 +19,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs test/adapters/*.test.mjs",
-    "test:integration": "node --test test/integration/*.test.mjs",
+    "test:integration": "node --test --test-concurrency=1 test/integration/*.test.mjs",
     "test:performance": "node test/performance.mjs",
     "test:live": "node test/eval/run.mjs",
     "eval": "node test/eval/run.mjs",

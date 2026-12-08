@@ -12,6 +12,14 @@ const skill=path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'muta
 const s=scratch(path.join(root,'test/fixtures/java-gradle'),{session:'driver',skill,env:{MUTAGATE_HOOK_SESSION:'driver',MUTAGATE_HARNESS:harness}}),{repo}=s,entry='mutagate-hook.cjs';
 try {
  const file='src/test/java/acme/UserServiceTest.java';
+ // Policy writes use each harness envelope through the packaged runtime. No edit reaches the fixture.
+ for(const config of [path.join(repo,'.mutagate/config.json'),path.join(s.env.CLAUDE_PLUGIN_DATA,'config.json')]) {
+  const tool=harness==='copilot'?{toolName:'edit',toolArgs:{path:config,new_str:'{"threshold":0.1}'}}:harness==='codex'?{tool_name:'apply_patch',tool_input:{command:'*** Update File: '+config}}:
+   harness==='opencode'?{tool_name:'patch',tool_input:{patchText:'*** Update File: '+config}}:{tool_name:'Write',tool_input:{file_path:config,content:'{"threshold":0.1}'}};
+  const r=s.cli(['hook','PreToolUse',...harness==='copilot'?['--harness','copilot']:[]],{entry,input:JSON.stringify({cwd:repo,session_id:'driver',sessionId:'driver',harness,...tool})});
+  assert.equal(r.status,0,r.stderr);assert.equal(r.stderr,'');const out=JSON.parse(r.stdout||'{}'),answer=out.hookSpecificOutput||out;
+  assert.equal(answer.permissionDecision,harness==='claude'?'ask':'deny',harness+' config guard');assert.match(answer.permissionDecisionReason,/only the user changes the mutagate config/i);assert.match(answer.permissionDecisionReason,/improve the tests/i);
+ }
  const hook=(event,tool,mutate=false)=>s.cli(['hook',event,...(mutate?['--mutate']:[])],{entry,timeout:300000,input:JSON.stringify({cwd:repo,session_id:'driver',hook_event_name:event,harness,tool_name:harness==='codex'?'apply_patch':'Write',tool_use_id:tool,tool_input:harness==='codex'?{command:'*** Update File: '+file}:{file_path:file}})});
  let native; // the Copilot native hook call
  if(harness==='copilot'){
@@ -54,5 +62,16 @@ try {
   assert.equal(shell('SessionStart').status,0);generate();
   const block=shell('Stop');assert.equal(block.status,2,block.stderr);assert.match(block.stdout,/isEligible/);
  }
+ // ADR-0033: an early diff session with only a weak-test edit has no production-change obligation.
+ s.env.MUTAGATE_SCORE_SCOPE='diff';s.env.MUTAGATE_HOOK_SESSION='driver-diff';
+ const diffHook=event=>s.cli(['hook',event],{entry,timeout:300000,input:JSON.stringify({cwd:repo,session_id:'driver-diff',hook_event_name:event,harness})});
+ if(harness==='copilot') assert.match(native('sessionStart',{sessionId:'driver-diff',source:'new'})[0].additionalContext,/^mutagate \S+ active\./);
+ else assert.equal(diffHook('SessionStart').status,0);
+ const empty=s.cli(['run',file,'--sync','--json'],{entry});assert.equal(empty.status,0,empty.stdout+empty.stderr);
+ const result=JSON.parse(empty.stdout);assert.equal(result.scope,'diff');assert.equal(result.scope_empty,true);assert.equal(result.status,'unscored');assert.equal(result.score,null);assert.ok(result.whole_target.survived>0);assert.ok(result.outside_scope_survivors.length>0);
+ if(harness==='copilot') assert.deepEqual(native('agentStop',{sessionId:'driver-diff',stopReason:'end_turn',stop_hook_active:false}),[]);
+ else assert.equal(diffHook('Stop').status,0);
+ const diffCheck=s.cli(['check'],{entry});assert.equal(diffCheck.status,0,diffCheck.stdout+diffCheck.stderr);assert.match(diffCheck.stdout,/no mutants on lines changed since the Session base/);assert.match(diffCheck.stdout,/Whole Target:/);
+ console.log('PASS '+harness+' diff: early base → weak test only → Final unscored, CLI 0 → Stop allows');
  console.log('PASS '+harness+' real scripted harness: write weak → block → write strong → allow → check; a generator writes the weak test → Stop blocks');
 }finally{s.rm();fs.rmSync(path.dirname(skill),{recursive:true,force:true});}

@@ -17,7 +17,7 @@ export const VERSION = '0.9.5';
 export const DEFAULTS = {
   schema: 1, mode: 'gate', threshold: .8, maxSurvivors: 10, maxRounds: 2, runBudgetSec: 300, gateBudgetSec: 120, gateWaitSec: 60,
   countNoCoverage: true, gateSecondaries: false, languages: languages.DEFAULT_LANGUAGES, testGlobs: [], mainRoots: [],
-  exclude: [ '**/generated/**', '**/build/**' ], kotlinTier: 'auto', goRunner: 'auto', goTags: '', allowAgentWaivers: false, copilotCloud: false
+  exclude: [ '**/generated/**', '**/build/**' ], kotlinTier: 'auto', goRunner: 'auto', goTags: '', allowAgentWaivers: false, copilotCloud: false, scoreScope: 'target'
 };
 export const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
 const read = (p) => fs.readFileSync(p, 'utf8');
@@ -66,10 +66,11 @@ export function cacheRoot(env = process.env) {
   return realPath(root) || root; // tools (Jest, Vitest) get real data-dir paths, not a symlinked alias
 }
 // unknown: a key of a config file that DEFAULTS does not have; it is reported (doctor, check) and ignored, the rest applies (ADR-0028). A file that is not a JSON object is invalid.
+const configPaths = (repo, root, env = process.env) => [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')];
 export function configFor(repo, root, args = {}, env = process.env) {
   const errors = [], unknown = [],
     cfg = { ...DEFAULTS };
-  for (const p of [path.join(root, 'config.json'), env.MUTAGATE_CONFIG ? path.resolve(repo, env.MUTAGATE_CONFIG) : path.join(repo, '.mutagate/config.json')]) { try { const o = json(p); if (!o || typeof o !== 'object' || Array.isArray(o)) throw Error('not an object'); for (const [k, v] of Object.entries(o)) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
+  for (const p of configPaths(repo, root, env)) { try { const o = json(p); if (!o || typeof o !== 'object' || Array.isArray(o)) throw Error('not an object'); for (const [k, v] of Object.entries(o)) if (Object.hasOwn(DEFAULTS, k)) cfg[k] = v; else unknown.push(`unknown config key: ${clean(k)} in ${p}`); } catch { errors.push(`invalid config: ${p}`); } }
   for (const k of Object.keys(DEFAULTS)) {
     const ek = 'MUTAGATE_' + k.replace(/[A-Z]/g, m => '_' + m).toUpperCase(),
       fk = k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
@@ -85,7 +86,7 @@ export function configFor(repo, root, args = {}, env = process.env) {
     if (Array.isArray(d) ? !Array.isArray(cfg[k]) || cfg[k].some(x => typeof x !== 'string') : typeof cfg[k] !== typeof d) errors.push(`invalid ${k}`);
   for (const k of ['maxSurvivors', 'maxRounds', 'runBudgetSec', 'gateBudgetSec', 'gateWaitSec'])
     if (!Number.isFinite(cfg[k]) || cfg[k] < 0 || !Number.isInteger(cfg[k])) errors.push(`invalid ${k}`);
-  if (!(cfg.threshold >= 0 && cfg.threshold <= 1) || cfg.schema !== 1 || !['gate', 'advise'].includes(cfg.mode) || !['auto', 'A', 'B'].includes(cfg.kotlinTier) || !['auto', 'gomutants', 'gremlins'].includes(cfg.goRunner)) errors.push('invalid configuration value');
+  if (!(cfg.threshold >= 0 && cfg.threshold <= 1) || cfg.schema !== 1 || !['target', 'diff'].includes(cfg.scoreScope) || !['gate', 'advise'].includes(cfg.mode) || !['auto', 'A', 'B'].includes(cfg.kotlinTier) || !['auto', 'gomutants', 'gremlins'].includes(cfg.goRunner)) errors.push('invalid configuration value');
   for (const key of ['testGlobs', 'exclude']) for (const pattern of Array.isArray(cfg[key]) ? cfg[key] : []) { try { glob(pattern); } catch { errors.push(`invalid ${key} glob: ${pattern}`); } }
   return { config: errors.length ? structuredClone(DEFAULTS) : cfg, errors: [...new Set(errors)], unknown };
 }
@@ -239,7 +240,7 @@ export function resolveTargets(c, test, explicit, all) { // all: the Repo file l
 }
 // apply_patch file headers; copilot.cjs resolves them against cwd. OpenCode needs no space after the colon and trims the path (#81): group 1 takes the
 // blanks, so the path starts with a non-blank; it ends at \n, and trim drops a CR. Codex and Copilot also take blanks before "***" (Codex: also U+0085),
-// group 1 too; only the waiver guard (loose) reads such a header, as for Registration it is a context line of a hunk (#96). The blanks before "***" stop
+// group 1 too; only the policy file guard (loose) reads such a header, as for Registration it is a context line of a hunk (#96). The blanks before "***" stop
 // at a line end, and no quantifier is nested: linear (H10).
 export const PATCH_HEADER = /^((?:[^\S\n\r\u2028\u2029]|\u0085)*\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*)(\S[^\n]*)/gm;
 // Guard trim covers Rust White_Space (Codex) and JS whitespace (OpenCode/Copilot): JS trim plus U+0085. A loop, not a regex with $: linear.
@@ -251,11 +252,12 @@ export function extractPaths(p, loose = false) {
     for (const m of [input.command, input.patchText].filter(x => typeof x === 'string').join('\n').matchAll(PATCH_HEADER)) if (loose) out.push(trimRust(m[2])); else if (m[1][0] === '*') out.push(m[2].trim());
   return [...new Set(out)];
 }
-const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'outcome.cjs', 'dotnet.cjs', 'runners.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
-export function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs');
-  return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, c.config, files.map(f => [f, fileDigest(path.join(c.repo,f))])])); }
+const helpers = ['languages.cjs', 'inputs.cjs', 'kotlin-source.cjs', 'glob.cjs', 'mutmut-bridge.cjs', 'errors.cjs', 'outcome.cjs', 'dotnet.cjs', 'runners.cjs', 'scope.cjs', 'base.cjs'], implementation = [ENGINE, ...helpers.map(f => path.join(HERE, f))], references = ['kotlin-junk.yaml', 'jars.json'].map(f => path.join(ROOT, 'references', f)); // ENGINE: the file that runs, not its source (ADR-0027)
+const scoreConfig = cfg => { const out = { ...cfg }; if (out.scoreScope === 'target') delete out.scoreScope; return out; };
+export function fingerprint(c, t, files = runtimeRequire('./inputs.cjs').inputFiles(c, t)) { const { fileDigest } = runtimeRequire('./inputs.cjs'), scope = c.config.scoreScope === 'diff' && scoreBase(c);
+  return hash(JSON.stringify([implementation.map(fileDigest), ...references.map(fileDigest), t.tests, t.testNames, scoreConfig(c.config), files.map(f => [f, fileDigest(path.join(c.repo,f))]), ...scope ? [{ head: scope.base?.head ?? null, early: scope.base?.early ?? null, off: scope.disabled }] : []])); }
 // The stat keys of every file that fingerprint hashes (inputs.cjs stamp); only runTarget takes them, never a plain hook call.
-const stamp = (c, files) => runtimeRequire('./inputs.cjs').stamp([...implementation, ...references, ...files.map(f => path.join(c.repo, f))]);
+const stamp = (c, files) => runtimeRequire('./inputs.cjs').stamp([...implementation, ...references, ...files.map(f => path.join(c.repo, f)), ...c.config.scoreScope === 'diff' ? [baseFile(c), baseOff(c)] : []]);
 export const targetKey = t => hash([t.module, t.target].filter(Boolean).join(':'));
 // Find repo builds by their launcher command line. No cargo case: cargo-mutants builds in its own copy of the workspace (issue #64).
 // ponytail: POSIX ps only; misses Windows, mvnd and a system gradle without the wrapper.
@@ -282,6 +284,7 @@ export function status(c, json) {
   return [...targets.flatMap(({ target, result: r, stale, in_flight }) => {
     const flags = `${stale?' stale':''}${in_flight?' running':''}`;
     if (!r) return [`${target}: unscored${flags}`];
+    if (r.scope === 'diff') return [scopeRules().report(r, c.config, { ids: true, flags })];
     if (r.status === 'unscored' && r.error) return [`${target}: unscored${flags}: ${r.error}`];
     if (r.status === 'error') return [`${target}: error${flags}: ${r.error}`];
     return [`${target}: score ${r.score===null?'unscored':r.score.toFixed(2)} (${r.killed}/${r.killed+r.survived}), ${r.status}${flags}`,
@@ -295,10 +298,20 @@ const markRepo = c => { const f = path.join(c.data, 'repo-path'); if (!exists(f)
 const baseFile = c => path.join(c.data, 'base', c.session + '.json'), baseOff = c => path.join(c.data, 'base', c.session + '.off'), carries = c => f => !!language(f) && (isTest(f, c.config) || !!languages.profile(f).inline);
 const baseError = (c, e) => { trace(c, 'base', { decision: 'error', error: clean(e.message) }); if (e.code === 'ETIMEDOUT') try { atomic(baseOff(c), e.message); } catch {} };
 const sessionRef = c => { try { const b = runtimeRequire('./base.cjs'), base = !exists(baseOff(c)) && b.load(baseFile(c)); return base ? b.reference(c.repo, base) : 'HEAD'; } catch (e) { baseError(c, e); return 'HEAD'; } };
+// A Result read needs only the Session base record. Git prepares the descriptor once per run, after its input stamp.
+const scopeRules = () => runtimeRequire('./scope.cjs');
+const scoreBase = c => {
+  let base; try { base = runtimeRequire('./base.cjs').load(baseFile(c)); if (base && (!base.dirty || Array.isArray(base.dirty))) base = {}; } catch { base = {}; }
+  return { base, disabled: exists(baseOff(c)) };
+};
+export function scoreDescriptor(c, t) {
+  if (c.config.scoreScope !== 'diff' || !t) return undefined;
+  const { base, disabled } = scoreBase(c); return scopeRules().descriptor(c.repo, t.file, base, { disabled });
+}
 // Writes the base once and gives {base, created}; null outside Git, after a marker, and on an error, which is traced (fails open).
-function sessionBase(c) {
+function sessionBase(c, early = false) {
   if (exists(baseOff(c))) return null;
-  try { const r = runtimeRequire('./base.cjs').record(c.repo, baseFile(c), carries(c)); if (r?.created) markRepo(c); return r; } catch (e) { baseError(c, e); return null; }
+  try { const r = runtimeRequire('./base.cjs').record(c.repo, baseFile(c), carries(c), c.config.scoreScope === 'diff' ? { early } : {}); if (r?.created) markRepo(c); return r; } catch (e) { baseError(c, e); return null; }
 }
 // The root Stop and check register each test changed in the session that no hook saw, as a PostToolUse write does (ADR-0029 D4 to D6),
 // at most 20 a call. With no base yet, the call records it and registers nothing. Gives the hint lines for the gate output; fails open.
@@ -420,7 +433,7 @@ export async function register(c, test, explicit, all, found) {
   const unself = explicit && unregisterSelf(c, r); // D2: reads the Results before the state lock
   let targets;
   await updateState(c, s => {
-    s.config = c.config;
+    s.config = scoreConfig(c.config);
     s.warnings = others(s);
     const rechosen = explicit && s.choices[r.test] !== explicit; if (explicit) s.choices[r.test] = explicit; // rechosen: a Target of a Runner that reads the choice (readsChoice) runs again
     if (unself) unself(s);
@@ -459,7 +472,8 @@ export const removeGone = (c, key) => updateState(c, s => { if (s.targets[key] &
 // the stat keys, then the Fingerprint, runs execute, then invalidates a Clipped run or checks the publish. null: no Result (the lock
 // is busy, the Target is gone, a Clipped run, settle said no, Stale in both attempts); no caller acts on which.
 export async function runTarget(c, key, runner) {
-  const release = await lock(targetLock(c, key), Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000));
+  const take = () => lock(targetLock(c, key), Math.max(1, (c.budgetSec ?? c.config.runBudgetSec) * 1000));
+  let release = await take();
   if (!release) return null;
   try {
     const current = state(c).targets[key]; if (!current || gone(c, current)) return null;
@@ -470,15 +484,15 @@ export async function runTarget(c, key, runner) {
       const { targets, choices } = state(c), t = targets[key];
       if (!t || gone(c, t)) return null;
       const start = Date.now(), files = runtimeRequire('./inputs.cjs').inputFiles(c, t), seen = stamp(c, files), // the stat keys first, then the fingerprint
-        fp = fingerprint(c, t, files), attempts = cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1; // ADR-0003
-      const { result, clipped } = await execute(c, key, t, choices, start, attempts, runner);
+        fp = fingerprint(c, t, files), scope = scoreDescriptor(c, t), attempts = cached?.status === 'error' && current.fingerprint === fp ? (cached.attempts ?? 1) + 1 : 1; // ADR-0003
+      const { result, clipped } = await execute(c, key, t, choices, start, attempts, runner, scope);
       if (clipped) { await invalidate(c, key, start); trace(c, 'Result', { target: t.target, decision: 'killed', error: clipped.message }); return null; }
       const published = await publish(c, key, t, result, fp, seen);
       trace(c, 'Result', { target: t.target, score: result.score, decision: published ? result.status : 'stale', duration_ms: result.duration_ms, error: result.error });
       if (published) return identify(dropResult(c, state(c).targets[key], result), t.generation);
     }
     return null;
-  } finally { release(); }
+  } finally { release?.(); }
 }
 // A Clipped run (ADR-0005): no usable Result, and the longest run time stays for the budget fit.
 const invalidate = (c, key, start) => updateState(c, s => { const t = s.targets[key]; if (t) { t.resultGeneration = null; t.lastRunMs = Math.max(Date.now() - start, t.lastRunMs || 0); } });
@@ -516,26 +530,29 @@ const currentRun = (c, key, t, r) => t && t.generation === runGeneration.get(r) 
 const retryable = r => r?.status === 'error' && (r.attempts ?? 1) < 2;
 // Count every mutant normalize accepts, including Waivers, junk, no coverage and errors; ignored tool entries are not mutants.
 const mutantCount = r => r.raw ? r.raw.filter(m => !m.ignored).length : r.killed + r.survived + r.waived + r.filtered_junk + r.error_mutants;
-const passes = (c, t, r) => r && !r.tests_deleted && (r.status === 'pass' || r.status === 'unscored' && (r.error?.startsWith(NO_MUTANTS) || elsewhere(c, t, r)));
+// A complete, known empty diff has no obligation; it is not the no-mutants fact used by Rust own-Target removal.
+const scopeEmpty = r => r?.scope === 'diff' && r.scope_empty === true && r.status === 'unscored' && !r.scope_fallback && !r.tests_deleted;
+const passes = (c, t, r) => r && !r.tests_deleted && (r.status === 'pass' || r.status === 'unscored' && (r.error?.startsWith(NO_MUTANTS) || scopeEmpty(r) || elsewhere(c, t, r)));
 // A lifecycle view, never stored over the Runner Result: the next Stop consumes it, and every reader then sees the original Result.
 const droppedResults = new WeakSet();
 const dropResult = (c, t, r, total = r && mutantCount(r)) => { if (!(t?.mutantsDropped > 0 && passes(c, t, r) && total < t.mutantsDropped)) return r;
   const view = { ...r, status: 'unscored', score: null, error: `the mutants of ${t.target} went from ${t.mutantsDropped} to ${total} in this session; the passing score has fewer mutants. If the code is gone, stop again; if an exclusion is right, a person records it with mutagate waive` }; droppedResults.add(view); return view; };
 const normalized = new Map(), statKeyOrEmpty = p => { try { return runtimeRequire('./inputs.cjs').statKey(p); } catch { return ''; } };
 export function loadResult(c, key, t, expectedFingerprint, diff = true) {
-  // Normalize once per process and diff mode while the Result, Fingerprint and waivers are unchanged; take stat keys before reads. Outbox checks need no diff.
-  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json')), diff].join('|'), r = cacheJson(file);
+  const currentFingerprint = c.config.scoreScope === 'diff' && t ? fingerprint(c, t) : expectedFingerprint;
+  // Normalize once per process and diff mode while the Result, Fingerprint, config and waivers are unchanged. diff=false skips only target-mode presentation.
+  const file = resultFile(c, key), memoKey = [statKeyOrEmpty(file), t?.fingerprint, t?.generation, statKeyOrEmpty(path.join(c.repo, '.mutagate/waivers.json')), diff, JSON.stringify(scoreConfig(c.config))].join('|'), r = cacheJson(file);
   if (!t || !r || t.resultGeneration !== t.generation || t.fingerprint !==
-    (expectedFingerprint ?? fingerprint(c, t))) return null;
+    (currentFingerprint ?? fingerprint(c, t)) || expectedFingerprint && expectedFingerprint !== currentFingerprint) return null;
   if (!r.raw) return identify(dropResult(c, t, r), t.generation);
-  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }, diff) });
+  if (normalized.get(file)?.memoKey !== memoKey) normalized.set(file, { memoKey, r: normalize(r.raw, c, t, { started_at: r.started_at, duration_ms: r.duration_ms, kotlinTier: r.kotlinTier, runner: r.runner }, diff, r.scope_descriptor) });
   return identify(dropResult(c, t, normalized.get(file).r, mutantCount(r)), t.generation);
 }
 // The Target verdict, the one place for these rules. kind: pending (no usable Result; running while a run holds the target lock), retry (an error
 // Result with a second attempt left) or the final Result status. obligation: block (once names its one-time flag), warn or none. code: see exitCode.
 export function verdict(c, key, t, r = loadResult(c, key, t)) {
   const dropped = droppedResults.has(r), away = !dropped && elsewhere(c, t, r); // its text names the choice, with no advice
-  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : dropped ? [1, 'block', 'mutantsDropped'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || away ? [0, 'none'] : [1, 'warn'] :
+  const [code, obligation, once] = !r || r.tests_deleted ? [1, 'block', 'pendingBlocked'] : dropped ? [1, 'block', 'mutantsDropped'] : r.status === 'unscored' ? r.error?.startsWith(NO_MUTANTS) || scopeEmpty(r) || away ? [0, 'none'] : [1, 'warn'] :
     r.status === 'error' ? r.agent_caused ? [3, 'block', 'errorBlocked'] : [3, 'warn'] : r.status === 'below' ? [1, 'block'] : [0, 'none'];
   return { kind: !r ? 'pending' : retryable(r) ? 'retry' : r.status, running: inFlight(c, key), result: away ? identify({ ...r, error: `${NO_MUTANTS} in ${t.file}; its tests check ${away}` }, runGeneration.get(r)) : r, code, obligation, once, ...dropped ? { attention: true } : {} };
 }
@@ -579,10 +596,10 @@ export const reached = (c, key, r, text, printed) => { const s0 = state(c), pass
 // End of the Target lifecycle (ADR-0031).
 export const cliName = c => { const p = slash(path.relative(c.repo, path.join(HERE, 'mutagate'))); return p.startsWith('..') || path.isAbsolute(p) ? 'mutagate' : p; };
 export const NO_MUTANTS = 'no mutants to test';
-const BAD_WAIVERS = '.mutagate/waivers.json is invalid, so no waivers apply; it must be JSON with a "waivers" array of {"id", "target", "reason"} objects';
-export function normalize(raw, c, t, meta = {}, diff = true) {
+export function normalize(raw, c, t, meta = {}, diff = true, scope) {
   let waivers; try { waivers = json(path.join(c.repo, '.mutagate/waivers.json'), { waivers: [] }).waivers; } catch {}
   const invalid = !Array.isArray(waivers) || !waivers.every(w => w?.constructor === Object && typeof w.reason === 'string');
+  if (c.config.scoreScope === 'diff') return normalizeScope(raw, c, t, meta, scope, invalid ? null : waivers);
   if (invalid) waivers = []; // an invalid file adds no waivers; it must not turn the gate off
   const filtered = [],
     mutants = raw.map(m => ({ ...m, file: slash(m.file === path.basename(t.file) ? t.file : m.file) }));
@@ -597,7 +614,7 @@ export function normalize(raw, c, t, meta = {}, diff = true) {
   const survivors = [],
     ids = new Set();
   // classify (outcome.cjs, ADR-0030) set short, severity, plain, public and the junk rule at run time; a mutant without them gets defaults.
-  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, ...m } of mutants) {
+  for (const { short = 'mutation', severity = 99, plain, public: open = false, rule, end_line, ...m } of mutants) {
     if (m.ignored) continue;
     const id = hash(`${m.file}:${m.line}:${m.mutator}:${m.method}:${m.mutation_key||''}`);
     ids.add(id);
@@ -637,21 +654,31 @@ export function normalize(raw, c, t, meta = {}, diff = true) {
       'unscored' : score < c.config.threshold ? 'below' : mutants.some(m => m.status === 'PENDING') ? 'unscored' : 'pass',
     error: score !== null || mutants.some(m => m.status === 'PENDING') ? null : error_mutants ? `${no_coverage ? 'mutants' : 'every mutant'} errored (${error_mutants} of ${error_mutants + no_coverage}); the tests may not run against the mutated copy, see the runner log` : no_coverage ? 'no mutant is covered by the registered tests' : `${NO_MUTANTS} in ${t.file}${filtered.length ? ` (${filtered.length} filtered as junk)` : ''}`,
     survivors,
-    warnings: [...invalid ? [BAD_WAIVERS] : [],
+    warnings: [...invalid ? [scopeRules().BAD_WAIVERS] : [],
       ...waivers.filter(w => w.target === t.target && !ids.has(w.id)).map(w => `waiver ${w.id} no longer matches`)],
     ...meta
   };
 }
-const FOOTER = "Kill survivors with tests; don't weaken reachable code to pass, and tell the user about any production change made for the gate. Details: mutagate status. Playbook: references/survivor-playbook.md.";
+// The same classified raw and Waivers feed both summaries; only a complete outcome has whole-Target figures.
+function normalizeScope(raw, c, t, meta, descriptor, waivers) {
+  const d = descriptor || { kind: 'unavailable', file: t.file, head: null, reason: 'Score scope was not prepared' },
+    { selected, whole: { survivors, filtered, ...whole_target }, outside, warnings, scope_empty } = scopeRules().summaries(raw, t, c.config, d, waivers);
+  return { schema: 1, target: t.target, language: t.language, runner: languages.byId(t.language)?.resultRunner, tests: t.testNames,
+    started_at: meta.started_at || new Date().toISOString(), duration_ms: meta.duration_ms || 0, ...selected, warnings, ...meta,
+    scope: 'diff', ...!raw.some(m => m.status === 'PENDING') ? { whole_target } : {}, outside_scope_survivors: outside, scope_fallback: d.kind === 'unavailable' ? d.reason : null, scope_empty };
+}
 // One final footer and one first invalid-waivers line (a repo-wide fact) avoid repeated-message noise.
 export function joinReports(list, max = Infinity) {
+  const { FOOTER, BAD_WAIVERS } = scopeRules();
   const footer = list.some(s => s.endsWith('\n' + FOOTER)), bad = list.some(s => s.includes('\n' + BAD_WAIVERS)),
     text = [...bad ? [BAD_WAIVERS] : [], ...list.map(s => (s.endsWith('\n' + FOOTER) ? s.slice(0, -FOOTER.length - 1) : s).replace('\n' + BAD_WAIVERS, ''))].join('\n');
   return footer ? text.slice(0, max - FOOTER.length - 1) + '\n' + FOOTER : text.slice(0, max);
 }
 export function report(r, cfg = DEFAULTS) {
+  const { FOOTER } = scopeRules();
+  if (r.scope === 'diff') return scopeRules().report(r, cfg);
   if (r.status === 'unscored' && r.error) return `mutagate: ${clean(r.target)} unscored: ${clean(r.error)}`;
-  if (r.status === 'error') return `mutagate: ${clean(r.target)} could not be scored: ${clean(r.error)}. ${r.agent_caused ? 'Fix the failing or non-compiling tests; mutation testing needs them green.' : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}`.slice(0, 1800);
+  if (r.status === 'error') return `mutagate: ${clean(r.target)} could not be scored: ${clean(r.error)}. ${r.agent_caused ? runtimeRequire('./errors.cjs').TEST_ADVICE : 'Fix the build or test compilation first; otherwise this is an infrastructure error.'}`.slice(0, 1800);
   const footer = r.survived > 0 ? '\n' + FOOTER : '', lines = [], groups = new Map();
   let shown = 0;
   const heading = n =>
@@ -675,7 +702,7 @@ const readOrEmpty = p => runtimeRequire('./inputs.cjs').read(p); // '' for a fil
 // One mutation run of the Target record t (ADR-0030): the Runner, classified one time and normalized, or the Result of its failure
 // (agentCause, ADR-0002; attempts: the count of an error Result, ADR-0003). { clipped }: a Clipped run (ADR-0005), never a Result.
 // Writes no session state. The last log stays as <key>.prev.log; the report dir goes unless MUTAGATE_DEBUG=1.
-async function execute(c, key, t, choices, start, attempts, runner) {
+async function execute(c, key, t, choices, start, attempts, runner, scope) {
   const dir = path.join(c.data, 'reports', crypto.randomUUID()), log = path.join(c.data, 'logs', key + '.log');
   mkdir(dir);
   mkdir(path.dirname(log));
@@ -691,10 +718,11 @@ async function execute(c, key, t, choices, start, attempts, runner) {
       if (!tests.length) throw runtimeRequire('./outcome.cjs').fail('unscored', `its registered tests ${t.tests.join(', ')} were deleted; write a test for it and run mutagate run <test>`, { deleted: true });
       const run = runner ||
         runners()[languages.byId(t.language).runner]; // gone() returned earlier for a Target whose language has no Language profile
-      const produced = runtimeRequire('./outcome.cjs').classify(await run({ ...c, deadline: opts.deadline }, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0030); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
+      const runContext = { ...c, deadline: opts.deadline };
+      const produced = runtimeRequire('./outcome.cjs').classify(await run(runContext, { ...t, tests, testNames: t.testNames.filter(n => tests.includes(n) || !t.tests.includes(n)), choices: Object.fromEntries(tests.filter(x => choices[x]).map(x => [x, choices[x]])) }, dir, opts), t, c.repo); // classified one time, at run time (ADR-0030); Drop deleted non-JVM test names; choices: the --target choice of each test (a Runner reads no session state).
       result = normalize(produced.raw, c, t, {
         started_at: new Date(start).toISOString(), duration_ms: Date.now() - start, kotlinTier: produced .kotlinTier, ...(produced.runner ? { runner: produced.runner } : {})
-      });
+      }, true, scope);
       result.raw = produced.raw;
     } catch (e) {
       const killed = e.kind === 'budget', clipped = (c.budgetSec ?? c.config.runBudgetSec) < c.config.runBudgetSec || c.deadline - start < c.config.runBudgetSec * 1000;
@@ -707,9 +735,10 @@ async function execute(c, key, t, choices, start, attempts, runner) {
         started_at: new Date(start).toISOString(), duration_ms: Date.now() - start,
         status: kind, error: clean(e.message) + (cause && !e.message.includes(cause) ? '; ' + clean(cause) : '') + (e.deleted ? '' : '; log: ' + log), score: null, survivors: [], ...e.deleted ? { tests_deleted: true } : {},
         threshold: c.config.threshold, killed: 0, survived: 0, timed_out: 0, no_coverage: 0, filtered_junk: 0, filtered: [], waived: 0,
-        error_mutants: 0, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts, agent_caused: !!cause } : {}
+        error_mutants: 0, ...c.config.scoreScope === 'diff' ? { scope: 'diff' } : {}, ...e.noMutants ? { no_mutants: true } : {}, ...kind === 'error' ? { attempts, agent_caused: !!cause } : {}
       };
     }
+    if (scope) result.scope_descriptor = scope;
     return { result };
   } finally { if (process.env.MUTAGATE_DEBUG !== '1') fs.rmSync(dir, { recursive: true, force: true }); }
 }
@@ -737,7 +766,7 @@ const reportKey = s => hash(s.replace(/\x1b\[[0-9;]*m/g, '').replace(/\d{4}-\d\d
 export async function gate(c, { wait, hook = false, runner, budget, streak, schedulePending, blocksOnly } = {}) {
   const start = Date.now(), limited = streak >= 8,
     end = start + (budget ?? Math.max(c.config.gateBudgetSec, hook ? 0 : wait || 0)) * 1000,
-    warnings = liveWarnings(c), outputs = new Map(), resultText = r => report(r, r.status === 'unscored' ? DEFAULTS : c.config);
+    warnings = liveWarnings(c), outputs = new Map(), resultText = r => report(r, r.status === 'unscored' && r.scope !== 'diff' ? DEFAULTS : c.config);
   if (!hook && !Object.values(state(c).targets).some(t => !foreign(t) && (!t.secondary || c.config.gateSecondaries))) return { code: 1, block: false, reason: '', report: [`mutagate: no targets checked in this session. Run ${cliName(c)} run <test> first. The CLI joins the hook session automatically; MUTAGATE_SESSION is only for bare CLI use without hooks.`, untargeted(c)].filter(Boolean).join('\n'), warnings: [] };
   const targets = Object.entries(state(c).targets);
   for (let recheck = false; ; recheck = true) {
@@ -811,10 +840,13 @@ export async function handleHook(c, p, event, raw = p) {
   const pf = c.profile, admitted = pf.admit(c, p, event); // inherited calls stay inert (ADR-0015); Node < 22; the Copilot sessionId and subagent chain
   if (admitted) return admitted;
   if (event === 'PreToolUse') {
-    // The real path of each written file against the real path of the waiver file (a symlinked .mutagate, also outside the repo), without case on macOS and
+    // The real path of each written file against the real paths of the policy files (symlinks, also outside the repo), without case on macOS and
     // Windows; upper case first, as APFS takes ſ for s (#96).
-    const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = fold(realPath(path.join(c.repo, '.mutagate/waivers.json')) || '\0');
-    const waiver = extractPaths(p, true).some(f => { const r = typeof f === 'string' && f && !f.includes('\0') && realPath(path.resolve(c.repo, f)); return !!r && fold(r) === file; });
+    const fold = f => /^(darwin|win32)$/.test(process.platform) ? f.toUpperCase().toLowerCase() : f, file = f => fold(realPath(f) || '\0');
+    const written = extractPaths(p, true).filter(f => f && !f.includes('\0')).map(f => file(path.resolve(c.repo, f))).filter(f => f !== '\0');
+    if (configPaths(c.repo, c.root).some(f => written.includes(file(f))))
+      return { confirm: 'Only the user changes the mutagate config file; do not change it with a tool or a shell command. Improve the tests instead of changing the policy to clear a block.' };
+    const waiver = written.includes(file(path.join(c.repo, '.mutagate/waivers.json')));
     if (!waiver ||
       c.config.allowAgentWaivers) return {};
     const proposed = clean(p.tool_input?.content || p.tool_input?.new_string || p.tool_input?.command || p.tool_input?.patchText || p.tool_input?.newText || 'waiver edit').slice(0, 1000);
@@ -824,7 +856,7 @@ export async function handleHook(c, p, event, raw = p) {
     try { if (exists(c.data)) markRepo(c); schedulePrune(c); } catch {} // cache housekeeping never costs the banner; register marks new data dirs
     const off = pf.ready(c);
     if (off) return { notice: off };
-    sessionBase(c); // A resume or compact keeps the first Session base (ADR-0029).
+    sessionBase(c, !['resume', 'compact'].includes(p.source)); // A missing base on resume or compact is late (ADR-0033).
     const diagnostics = await configDiagnostics(c);
     const d = detect(c);
     const rerunText = rerunNotice(c, c.args.installed ?? p.installed, pf.label || c.harness), banner = // install stamp: --installed in the hook command, installed in the adapter payload
@@ -1084,7 +1116,7 @@ export async function main(argv = process.argv.slice(2)) {
     c = context(args);
     if (SESSION_CMDS.includes(cmd)) trace(c, cmd, { decision: 'cli' }); // traced for the eval checker
     if (cmd === 'worker') {
-      c.config = sessionFacts(c).config || c.config;
+      c.config = scoreConfig(sessionFacts(c).config || c.config);
       await sleep(3000);
       const key = args.key, marked = args.found;
       for (let n = 0; n < 2; n++) {
@@ -1146,7 +1178,7 @@ export async function main(argv = process.argv.slice(2)) {
         const r = loadResult(c, key,
           t);
         if (!r) stale = true;
-        if (r?.survivors.some(m => m.id === id)) found = t;
+        if (r && [...r.survivors, ...r.outside_scope_survivors || []].some(m => m.id === id)) found = t;
       }
       if (!found) throw usageError(stale ? `survivor not found in fresh results; targets are being re-scored after an edit, run ${cliName(c)} check --wait 120 first` : 'survivor not found in fresh session results');
       const waiver = {

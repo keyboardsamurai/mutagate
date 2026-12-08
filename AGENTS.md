@@ -41,7 +41,7 @@ npm run test:performance                          # hook p95 <= 80 ms; 15k-file 
 npm run test:installer
 npm run generate:runtime                          # regenerate scripts/mutagate-hook.cjs
 npm run generate:hooks                            # regenerate scripts/hooks.json
-node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 360 KB)
+node test/package.mjs /tmp/new-dir                # build skill package (fails at >= 380 KB)
 npm run eval -- --harness claude --lang java --scenario forced   # live agent runs (Node 22, credentials)
 node .claude/skills/verify-stop-gate/check.mjs    # TLA+ model check of the Stop gate and result freshness (Java 11+, tla2tools.jar); run it after a change to the Target lifecycle section (ADR-0031), gate, rootGate, discover, base.cjs, schedule, the worker command, the --mutate handler, or Copilot agentStop, queue or drain; `--anchors` checks only the anchors
 node .claude/skills/verify-cache-lock/check.mjs   # TLA+ model check of the cache lock and updateState, with syscall replays on the real code (same needs); run it after a change to lock, breakLock, create, owner, dead, abandoned, abandonedBreak, atomic or updateState; `--anchors` checks only the anchors
@@ -86,7 +86,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
     lazily and injects the engine helpers; tests reach runner symbols
     through `m.runners().x`.
   - `runTarget` calls `execute`, which passes each Runner outcome through `classify` (ADR-0030);
-    `normalize` turns it into the Result, and `report` into survivor text.
+    `normalize` turns it into the Result (`scope.cjs` selects diff mutants; ADR-0033), and `report` into survivor text.
   - Target lifecycle (ADR-0031): one section owns the session state;
     `blankState` and `newTarget` declare it, only its transitions and `copilot.cjs`
     (outbox, `stopStreak`) write it, `situation` gives `verdict` and run facts to `gate`,
@@ -155,7 +155,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   `--harness copilot` hook calls, session commands in the Copilot root agent
   shell, an inherited SessionStart without a native hook file, `doctor` and
   `install`. `prune.cjs`: the cache prune that the internal `prune` command runs
-  (ADR-0024). `base.cjs` records the Session base at SessionStart and lists changed files (`record`, `changed`, ADR-0029). `install.cjs`, `doctor.cjs`, `prune.cjs`, `base.cjs`, `copilot.cjs` and
+  (ADR-0024). `scope.cjs`: `descriptor`, `membership`, `summaries`, `report` and shared report text (ADR-0033). `base.cjs` records the Session base at SessionStart and lists changed files (`record`, `changed`, ADR-0029). `install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs` and
   `harness.cjs` are not hashed into `fingerprint`; every other helper affects
   results and is in its list.
 - `references/` ships with the skill: `jars.json` (SHA-256-pinned PIT jars),
@@ -191,7 +191,7 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
   code (`cache-jars.mjs`) and tests can `require` it.
 - Every `scripts/*.cjs` that affects results is in the `fingerprint` helper list
   (`helpers`; the engine itself is `ENGINE`, the file that runs);
-  helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`, `base.cjs`) are listed as exceptions in
+  helpers that do not (`install.cjs`, `doctor.cjs`, `prune.cjs`, `copilot.cjs`, `harness.cjs`) are listed as exceptions in
   `test/protocol.test.mjs`.
 - The stable surface (ADR-0028) is pinned in literal lists in `test/surface.test.mjs`:
   config keys and defaults, commands and flags, exit codes, the result schema and
@@ -207,13 +207,13 @@ JDK 21 with Gradle 8.14.3, Go 1.26 with gomutants, .NET 10 with dotnet-stryker
 - The `## Architecture` section of this file stays under 1,100 words
   (`test/protocol.test.mjs`): a code map with ADR pointers, no ADR text.
 - The packaged skill (`SKILL.md`, `README.md`, `LICENSE`, `scripts/` without
-  `mutagate.mjs`, `references/`) must stay under 360 KB.
+  `mutagate.mjs`, `references/`) must stay under 380 KB.
 - Every ✅ in the README harness × language matrix needs passing `natural`
   and `forced` records in `test/evidence/live/` (`test/eval.test.mjs`).
 - Hooks fail open: exceptions and malformed payloads exit 0. Hook exit 2 is only
   for deliberate blocks and Claude async survivor delivery; a native Copilot hook
   call exits 0 always. CLI `run --sync` and
-  `check` exit 0 on pass (including final unscored with no mutants to test),
+  `check` exit 0 on pass (including final unscored with no mutants to test or a complete, known empty diff Score scope, ADR-0033),
   1 when below threshold or otherwise unscored, 2 on usage errors,
   3 on error results and infrastructure errors, and 128+signo after a signal
   once a tool was started. Usage errors (errors with

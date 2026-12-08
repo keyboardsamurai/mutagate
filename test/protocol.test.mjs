@@ -67,7 +67,8 @@ for(const executable of ['mutagate.mjs','mutagate-hook.cjs'])test(executable+' C
 });
 test('every result-affecting helper is hashed into fingerprint',()=>{
  const list=JSON.parse(fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').match(/const helpers = (\[[^\]]*\])/)[1].replaceAll("'",'"'));
- for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')&&!['install.cjs','doctor.cjs','prune.cjs','copilot.cjs','harness.cjs','base.cjs','mutagate-hook.cjs'].includes(f)))assert.ok(list.includes(f),f);
+ assert.ok(list.includes('scope.cjs'), 'Score scope affects Results (ADR-0033)');
+ for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')&&!['install.cjs','doctor.cjs','prune.cjs','copilot.cjs','harness.cjs','mutagate-hook.cjs'].includes(f)))assert.ok(list.includes(f),f);
 });
 test('size limits and Kotlin labeled-corpus precision',()=>{
  assert.ok(fs.readFileSync(path.join(root,'scripts/mutagate.mjs'),'utf8').split('\n').length<1400);

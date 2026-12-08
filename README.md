@@ -146,6 +146,8 @@ Pinned versions, uninstall, `--agent auto`, user-wide install and Windows: [docs
 3. **The agent tries to finish.** mutagate checks every target of the session. If a score is below the threshold (0.80), it blocks and sends a short report: the score, then up to 10 survivor lines with file, line, method and what changed. Survivors on lines changed since the last commit come first, marked `(changed in this diff)`. With Claude Code, a low score can also reach the agent as soon as the background run finishes.
 4. **The agent improves the tests** and tries again. After 2 blocks for a low score per target (`maxRounds`), mutagate warns and lets the agent finish. Set a higher `maxRounds` to keep blocking until the score passes.
 
+When Survivors in code the session did not change cause a block, a person can choose `scoreScope: "diff"` for future sessions.
+
 What blocks and what does not:
 
 | Situation | What mutagate does |
@@ -161,7 +163,7 @@ Outside Git, or with more than 1,000 changed test files at session start, mutaga
 
 Some survivors are **equivalent mutants**: the change makes no difference any test could see, so no test can kill them. Waive those ([Waivers](#waivers)). For Kotlin, a filter drops mutants in code the compiler generated ([Kotlin](#kotlin)).
 
-When a below-threshold Result is followed by a pass or “no mutants to test” with fewer total mutants, also with error Results between them, the gate blocks once for that target in the session. This applies to every runner and to both exclusions and code deletion. The report names both counts: after a code deletion, stop again; for an exclusion, have a person record the reason with `mutagate waive`. Until that Stop, `check` and `run --sync` exit 1 and `status` shows the reason as unscored. The block uses no round; the next Stop applies the Result normally. An opt-out before the first Result, waivers, and more kills with an equal or higher total do not trigger it. `mode: advise` warns instead.
+When a below-threshold Result is followed by a pass, “no mutants to test” or an empty diff scope with fewer total mutants, also with error Results between them, the gate blocks once for that target in the session. This applies to every runner and to both exclusions and code deletion. The report names both counts: after a code deletion, stop again; for an exclusion, have a person record the reason with `mutagate waive`. Until that Stop, `check` and `run --sync` exit 1 and `status` shows the reason as unscored. The block uses no round; the next Stop applies the Result normally. An opt-out before the first Result, waivers, and more kills with an equal or higher total do not trigger it. `mode: advise` warns instead.
 
 ## Eval results
 
@@ -196,9 +198,21 @@ uv add --dev mutmut pytest && uv sync                              # Python with
 npm i -D @stryker-mutator/core@9 @stryker-mutator/jest-runner@9    # TS/JS with Jest (Vitest: @stryker-mutator/vitest-runner@9)
 ```
 
+### Existing repositories
+
+In the [12-repository sample](https://github.com/keyboardsamurai/mutagate/blob/main/docs/validation.md#existing-repository-sample), default name matching produced scores for Java with Maven, Go, and Python tests named after their modules. Java with Gradle is covered by the fixtures. Behavior-named tests often need an explicit Target: **34 of 40 Python files** in the sample had no Target. The message is, for example:
+
+```text
+mutagate: target unresolved for tests/test_types/test_convert_type.py. Candidates: none. Select with mutagate run tests/test_types/test_convert_type.py --target <target>.
+```
+
+For that Click test, use `mutagate run tests/test_types/test_convert_type.py --target src/click/types.py`. The choice lasts for the Session; there is no persistent target map. Each choice scores one file, so a behavior test that covers several modules needs deliberate Target choices.
+
+On the sampled Kotlin, TypeScript and C# library repositories, the mutation tool did not reach mutation execution: unresolved tests or Runner/build failures prevented a score. See the [failure families and sample limits](https://github.com/keyboardsamurai/mutagate/blob/main/docs/validation.md#existing-repository-sample).
+
 ### Harnesses
 
-| Harness | Connected through | When the score is too low | If the agent tries to edit the waiver file |
+| Harness | Connected through | When the score is too low | If the agent tries to edit a waiver or mutagate config file |
 |---|---|---|---|
 | [Claude Code](https://claude.com/claude-code) | hooks in `.claude/settings.json` | blocks the finish | asks you |
 | [Codex CLI](https://developers.openai.com/codex) | hooks in `.codex/hooks.json` (trust them in `/hooks`) | blocks the finish | denied |
@@ -206,7 +220,9 @@ npm i -D @stryker-mutator/core@9 @stryker-mutator/jest-runner@9    # TS/JS with 
 | [Pi](https://pi.dev) | extension `.pi/extensions/mutagate.ts` | sends survivors, session continues | denied |
 | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | hooks in `.github/hooks/mutagate.json` (trusted folder) | blocks the finish | denied |
 
-Live eval results (`npm run eval`), both the `natural` and the `forced` scenario:
+Live eval results (`npm run eval`), both the `natural` and the `forced` scenario. These records come from the eval tasks, with whole-Target scores; they do not measure existing-repository coverage.
+
+These records are evidence for `scoreScope: "target"`. Diff scope is checked by real-tool integrations for all six Runner families (including Kotlin and Rust); live diff eval scenarios are [deferred to 1.1](https://github.com/keyboardsamurai/mutagate/issues/139):
 
 | Harness | Java | Kotlin | Python | TypeScript | Go | C# |
 |---|---|---|---|---|---|---|
@@ -250,6 +266,7 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `schema` | `1` | Version of the config format. Only `1` is valid. |
 | `mode` | `"gate"` | `"advise"` reports scores but never blocks. |
 | `threshold` | `0.8` | Minimum score per target, from 0 to 1. |
+| `scoreScope` | `"target"` | `target` scores the whole Target; `diff` selects mutants on lines changed against the Session base commit. |
 | `maxRounds` | `2` | Blocks for a score below the threshold per target before mutagate warns and lets the agent finish. The one-time pending and failing-tests blocks do not count. With `0`, a low score never blocks; `mode: "advise"` turns every block off. |
 | `maxSurvivors` | `10` | Survivor lines per report. Reports also stop at 1,800 characters. |
 | `countNoCoverage` | `true` | Counts mutants on lines no registered test runs. With `false`, the score covers only lines the tests reach, so it measures how well the tests check what they run. Uncovered mutants are still listed. |
@@ -257,17 +274,31 @@ Put shared settings in `.mutagate/config.json` and commit it:
 | `gateBudgetSec` | `120` | Time limit for the check when the agent tries to finish. |
 | `gateWaitSec` | `60` | How long that check waits for a run already in progress. |
 | `testGlobs` | `[]` | Globs that mark test files. A nonempty list replaces the built-in naming rules. A match is a test only if its extension has a language (`.java .kt .py .go .cs .rs .ts .tsx .js .jsx .mjs .cjs .mts .cts .vue .svelte`); mutagate ignores other matches, for example `__tests__/data.json`. |
-| `mainRoots` | `[]` | Extra Java/Kotlin source roots besides `src/main/`. For Python, extra directories that mutmut gets in its copy, for example test data outside the project. |
+| `mainRoots` | `[]` | Extra Java/Kotlin source roots besides the source-set layouts listed under [Runners](#runners). For Python, extra directories that mutmut gets in its copy, for example test data outside the project. |
 | `exclude` | `["**/generated/**", "**/build/**"]` | Files mutagate ignores completely. |
 | `languages` | all except Rust | Languages mutagate acts on: `java`, `kotlin`, `python`, `typescript`, `go`, `csharp`, and `rust` (experimental, opt-in, outside the stable surface). A list replaces the default: `["rust"]` turns on Rust alone, so add the other languages of the project to it. |
 | `gateSecondaries` | `false` | Also gates the other production files a test imports, not only its target. Not for Go or C#. |
 | `kotlinTier` | `"auto"` | `"A"` or `"B"`, see [Kotlin](#kotlin). |
 | `goRunner` | `"auto"` | `"gomutants"` or `"gremlins"`, see [Runners](#runners). |
 | `goTags` | `""` | Go build tags, comma-separated. |
-| `allowAgentWaivers` | `false` | Lets agents approve their own waivers. |
+| `allowAgentWaivers` | `false` | Lets agents approve their own waivers. Config files stay guarded. |
 | `copilotCloud` | `false` | Experimental, outside the stable surface: can change or go in a minor version. Runs mutagate in the GitHub Copilot cloud coding agent. Without it, its hook calls do nothing. |
 
 Where settings come from, strongest first: command-line flags (`--run-budget-sec 600`), environment variables (`MUTAGATE_RUN_BUDGET_SEC=600`), the project's `.mutagate/config.json` (or the file `MUTAGATE_CONFIG` names), your user config `~/.cache/mutagate/config.json`, then the defaults. If the config is invalid, mutagate warns once per session and uses only the defaults; `check` and `doctor` name the error. mutagate ignores a key that it does not know and applies the rest; `doctor` and `check` name it (`unknown config key: treshold in <file>`), and their exit codes do not change.
+
+A person sets the policy by editing these config files manually. The PreToolUse hook guards the whole project and user config files that mutagate reads, including a project file selected by `MUTAGATE_CONFIG` and the user file in a relocated cache root. Claude Code asks you for permission; Codex, OpenCode, Pi and Copilot deny the edit and tell the agent to improve the tests. The guard follows symlinks and ignores case on macOS and Windows, as the Waiver guard does. `allowAgentWaivers` does not turn config protection off. Shell writes stay outside this guard; it is not a security sandbox. `install` and `uninstall` still write harness hook config and adapters. A threshold flag or environment override on one `run` does not change the config of the next Stop: a Result made with different config is Stale there.
+
+### Score scope
+
+`scoreScope: "target"` is the default: every eligible mutant in the Target counts. With `"diff"`, the score counts mutants on current lines changed against the commit that was HEAD at the first SessionStart. Commits during the session do not move that base. Work uncommitted at SessionStart counts as changed; a file absent from the base commit has all lines in scope. A mutant whose reported span includes a changed line is in scope. Mutants whose locations are unknown stay in scope with a warning.
+
+The report lists in-scope Survivors first. `Whole Target: <score> (<killed>/<total>)` gives whole-Target figures for a complete normalized outcome, and `Outside scope (information only)` lists other Survivors. The threshold applies to the selected score. The raw mutant inventory, Waiver IDs and the one-time mutant-drop check remain whole-Target. Every Runner still mutates the whole Target, so diff scope does not make runs faster.
+
+A complete run with no eligible mutant on changed lines gives `unscored: no mutants on lines changed since the Session base commit`, with no obligation and exit 0. Thus a test-only session has no obligation in diff mode, including edits to inline Rust tests. This is not a scored pass or evidence of whole-Target test quality. A failed or incomplete run cannot become empty. Every diff Result carries `scope: "diff"`; only complete normalized outcomes carry `whole_target`. An incomplete in-scope pass becomes unscored; an in-scope below Result still blocks.
+
+When the comparison is unavailable, the report says `diff unavailable: <reason>; scoring the whole Target`. Reasons include an absent, late, disabled, invalid or unknown-provenance Session base, no Git or no base commit, a missing commit object, and an unreadable or unsuitable Target or Git diff. Start a session with the SessionStart hook to record an early base; switching an existing target-mode session to diff cannot establish its earlier provenance. A missing base at resume or compact is late. A fallback Result is not retried by itself when Git recovers; it stays until a Fingerprint input changes. Cached diff Results use the comparison stored by their run, so reading their score starts no Git process.
+
+A person sets the policy in config, with `--score-scope diff`, or with `MUTAGATE_SCORE_SCOPE=diff`. Install location still uses `install --scope project|user`. Agents improve tests for in-scope Survivors and leave the score policy to the person.
 
 ## Commands
 
@@ -289,7 +320,7 @@ Exit codes of `run --sync` and `check`:
 
 | Exit | Meaning |
 |---|---|
-| 0 | Pass, including a target with nothing to mutate. `run`, also without `--sync`: the config turns off the language of the test |
+| 0 | Pass or no obligation: a target with nothing to mutate, or a complete known empty diff scope after any mutant-drop block. `run`, also without `--sync`: the config turns off the language of the test |
 | 1 | Below the threshold, still pending, unscored, or no targets in the session. `run`, also without `--sync`: the test has no single target (no candidate, or more than one) |
 | 2 | Wrong usage |
 | 3 | A run ended in an error, or the infrastructure failed |
@@ -311,10 +342,21 @@ An equivalent mutant can never be killed, so it would hold the score down foreve
 
 All languages: your build files and mutation-tool configs are never changed, and `dist/` is never searched for targets. Go and C# runs use their own scratch config and reports and ignore any config of yours. A test that fits no target, or more than one, is not gated: mutagate lists the candidates, and the gate checks the test only after `run <test> --target <target>`.
 
+### Runner limits
+
+If the mutation tool reports failing or non-compiling tests, run the project's own test command. If that command passes, leave the tests as they are and tell the user: the mutation tool could not run them as the build does. The error still blocks once, then allows with a warning. For example, PIT does not yet pass Maven Surefire `argLine` or Gradle `test.jvmArgs` to its child JVMs; tests that need those settings can pass in the build and fail in PIT ([#126](https://github.com/keyboardsamurai/mutagate/issues/126)).
+
 **Java and Kotlin**
 
 - A target is a top-level class, interface or object. A nested class is part of the target of its outer class: `OrderBuilderTest` or `--target <package>.Order` for `Order.Builder`. Comments and strings do not count.
-- mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it.
+- Production roots include `src/main/`, `src/<set>/java/` and `src/<set>/kotlin/` when `<set>` does not contain `test` (case-insensitive only for this check), and the reviewed Ktor flat layouts `common/src/`, `jvm/src/` and `jvmAndPosix/src/`. A `<set>/java/` or `<set>/kotlin/` path below a flat root's `src/` uses the source-set rule alone. This includes custom source-set names such as `commonJvmAndroid`. Use `mainRoots` for other layouts. Test globs and generated-file exclusions still apply.
+- A source set that holds tests or benchmarks without `test` in its name (`src/it/java`, `src/jmh/java`, …) counts as production; put it in `exclude` or `testGlobs`.
+- Name matching selects a class only in the test's module: the nearest ancestor directory with `pom.xml`, `build.gradle` or `build.gradle.kts` in the repo file list, or the repo root if there is none. A name match in the test's module wins, also a weaker one (a prefix) over an exact match in another module. With no match in the test's module, a matching class in another module stays a candidate in the unresolved hint. A module with no build file of its own (a Gradle subproject that the root configures, a custom build file name) counts as part of the module above it. Use `--target` for a test that exercises another module through a dependency; that choice lasts for the session.
+- An explicit import (or Kotlin alias) of the same simple name permits a name match when it binds that target and vetoes it otherwise. With no explicit binding, a match in the test's package takes precedence over wildcard imports; otherwise a wildcard vetoes only when the production scan finds another class of that name in its package. Single Java static imports also bind their last name: a same-named static field or method can therefore veto a match; the owner's source is not inspected to distinguish it from a nested type. Static wildcard imports do not veto. Import whitespace and comments are accepted; strings and comments alone do not import. Imports and same-package classes do not select a target without a name match; `--target` still overrides the veto.
+- mutagate gets the classpath from your Gradle or Maven build (wrappers included) without editing it. PIT's tool dependencies do not enter the test classpath.
+- The test settings of the build are not passed to PIT: JVM arguments (Surefire `argLine`, Gradle `test.jvmArgs`), system properties and environment variables. Tests that require them can report a red baseline even when the build's test task passes. The same holds for a test that needs a library that only PIT's tool jars supplied.
+- A Kotlin/JVM `main` compilation with code in `src/shared/kotlin/` is tested with real PIT (weak score 0, strong score 1). Resolution alone does not add support for arbitrary Gradle compilations or Kotlin Multiplatform builds: the sampled OkHttp build still fails at Gradle Isolated Projects, with a tool error that warns and does not block.
+- On the frozen 80-file JVM sample of [#29](https://github.com/keyboardsamurai/mutagate/issues/29), the source-set rule adds 16 correct targets and no wrong additions. Together with the module rule it resolves 52 files, up from 39: three earlier selections are lost, including one valid cross-module Gson test that now needs `--target`. One wrong prefix selection is corrected to `CertificatePinner`. These are resolution gains, not new scores or changes to the frozen results.
 - If JUnit 5's `junit-platform-launcher` is not declared, mutagate resolves the version that matches your JUnit.
 - Only one Maven or Gradle compile per repo runs at a time, so mutagate's own runs never compile over each other.
 - PIT checks classpath write stamps before and after the mutation run. If a build changes them, mutagate checks the build and tries once more within the same deadline. A second change gives an infrastructure error: run it again when no build runs. An entry the stamp cannot read counts by its own file metadata, or a constant if that also fails. The write walk stops at 200,000 entries (all classpath files and directories together) or 64 levels and uses a constant for the whole stamp; past that limit a build during the run is not detected. Changes behind unreadable entries, beyond those limits, or writes that restore both the bytes and their stamp (size, mtime, ctime and inode) cannot be detected.
@@ -327,7 +369,7 @@ All languages: your build files and mutation-tool configs are never changed, and
 - mutmut runs on a copy of the project, so your working tree is never mutated. src layouts work.
 - mutmut 3 runs the tests in its own `mutants/` copy. mutagate puts the scoped inputs of the project in it (see `mainRoots` and `exclude`; not docs, reports, hidden directories or files above the project root), so a `conftest.py`, `pytest.ini` or `tox.ini` above the tests works. mutmut 3 needs the Python project at the repo root: a project in a subdirectory gives an error or an unscored result.
 - `conftest.py` and `__init__.py` are never treated as tests.
-- mutmut 3 does not mutate decorated functions (except `@staticmethod` and `@classmethod`), for example FastAPI or Flask routes. A target that has only such functions has nothing to mutate and passes.
+- mutmut 3 does not mutate decorated functions (except `@staticmethod` and `@classmethod`), for example FastAPI or Flask routes. A target with no eligible mutants, including declarations only or methods the tool cannot mutate, is Final unscored with "no mutants to test": `run --sync` and `check` exit 0 and it has no gate obligation. This is not a measured passing score. mutagate disables coverage-only generation; mutable code that the tests do not reach still has mutants and keeps its gate obligation. The one-time block after a drop in mutant count still applies.
 
 **TypeScript and JavaScript**
 

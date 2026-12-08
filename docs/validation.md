@@ -24,9 +24,75 @@ npm run eval -- --harness claude --lang java --scenario forced   # live agent ru
 npm run eval -- --report test/.cache/eval/<sweepId>   # re-render a sweep's report.md, no agent runs
 ```
 
+## Existing-repository sample
+
+The scripted pass of [#29](https://github.com/keyboardsamurai/mutagate/issues/29) completed on 7 December 2026: **240 files, 20 per repository, no swaps**. The [published evidence](../test/evidence/real-repos/README.md) contains the protocol, summary and 240 compact file records (338,034 bytes), plus separate follow-up counts and Stop replays. The frozen engine is `e114a36` (0.9.5); these are historical Results, not a claim that every later engine gives the same answer.
+
+The fixed-seed hash sample selects tracked, non-generated tests with a test declaration and a last-touch non-bot author. This is a practical proxy for people-written tests, not proof of authorship or review. Each call runs `mutagate run <test> --sync --json` with default config and no explicit Target. Source and tests stay unchanged; the TypeScript preparation adds pinned mutation tools to disposable clones. The first-Result time and whole-call time are separate in each record. Primary Targets determine the file score; Secondary Results and their cost are retained.
+
+| Repository | No Target | Below 0.80 | Pass | No score | Over budget |
+|---|---:|---:|---:|---:|---:|
+| [apache/commons-lang](https://github.com/apache/commons-lang/tree/a9f5b33e867ba524118a27e87a11fe4d97387eb8) | 1 | 3 | 5 | 11 | 1 |
+| [google/gson](https://github.com/google/gson/tree/e5ab9264f801b68c775091be52fe76fd5b5f7511) | 6 | 9 | 3 | 2 | 0 |
+| [square/okhttp](https://github.com/square/okhttp/tree/ab12bf257088b50989cfb887d59d0663c4dc9313) | 15 | 0 | 0 | 5 | 0 |
+| [ktorio/ktor](https://github.com/ktorio/ktor/tree/c385467d41d3feae2d431a5220e1fd06e680ca53) | 19 | 0 | 0 | 1 | 0 |
+| [pallets/click](https://github.com/pallets/click/tree/08b803cf32ceb2ae6a772c62d5da42757a897d44) | 19 | 0 | 0 | 1 | 0 |
+| [pallets/flask](https://github.com/pallets/flask/tree/49943b5a94413a530761350f04e896f76e8d620e) | 15 | 3 | 1 | 1 | 0 |
+| [colinhacks/zod](https://github.com/colinhacks/zod/tree/9758cb66f47e82328f80ca59974dad0707f9ed48) | 18 | 0 | 0 | 2 | 0 |
+| [date-fns/date-fns](https://github.com/date-fns/date-fns/tree/a9739fb3e5384a810e90d7376446f6d84ecc5029) | 20 | 0 | 0 | 0 | 0 |
+| [go-git/go-git](https://github.com/go-git/go-git/tree/b98e2b819a12a540317f76166bc38295f28aa63d) | 3 | 13 | 3 | 1 | 1 |
+| [gin-gonic/gin](https://github.com/gin-gonic/gin/tree/eb4d4b52e5a0cf794e915ac2a62f0b0e3c631fa8) | 2 | 10 | 6 | 2 | 1 |
+| [Humanizr/Humanizer](https://github.com/Humanizr/Humanizer/tree/4574b93883bf48e3f0f3bca73297054537317ab2) | 18 | 0 | 0 | 2 | 0 |
+| [FluentValidation/FluentValidation](https://github.com/FluentValidation/FluentValidation/tree/5903fa65863ec66dabf10646b9c09b33130a03e8) | 12 | 0 | 0 | 8 | 0 |
+| **Total (240)** | **148** | **38** | **18** | **36** | **3** |
+
+No Target, below, pass and no score partition all 240 files. No score includes resolved errors, final unscored and a call without a Result; no-mutants exit 0 is not a numeric pass. Over budget overlaps those columns. Of the 148 files without a Target, 26 fail the default test globs and 122 pass the globs but fail resolution. The 92 resolved calls produce 200 Target Results, including Secondaries.
+
+The decision figures retain their original denominators:
+
+| Decision rule | Observed fraction | Interpretation |
+|---|---:|---|
+| #30, the explicit resolved denominator in #29 | **38/92 = 41.30%** below 0.80 | Above 20%; meets the rule for 1.0. All 36 unknown scores remain in the denominator; possible range 38/92–74/92 (41.30–80.43%). |
+| #30, the all-files reading of its own comment | **38/240 = 15.83%** | Below 20%; this does not count the 148 unresolved or 36 no-score files as passes. Using only 56 numeric scores would be a third, different denominator. |
+| #32, all sampled JVM files | **41/80 = 51.25%** without a Target | Above 25%; meets the written rule. Resolved in 1.0 by the source-set rule below (ADR-0025 D2); with it 52 of the 80 files resolve, up from 39. The frozen sample figures do not change. |
+| Run budget, resolved calls / individual Target Results | **3/92 = 3.26% / 3/200 = 1.50%** | Neither exceeds 10%; no 30-minute collector cap was reached. |
+
+The binding #30 decision is diff scope in 1.0 as `scoreScope`, default `target`, specified by ADR-0033. The sample itself scores the whole Target. Q3 found that #32's literal singleton import fallback adds five selections: two correct and three wrong. Kotlin source-set roots with the module rule and an import-conflict veto add 16 correct Targets and no wrong additions, but lose three old selections (one valid cross-module test), for a net gain of 13. The maintainer decided that 1.0 ships this narrower design (ADR-0025 D2, [PR #140](https://github.com/keyboardsamurai/mutagate/pull/140)) and rejects the literal fallback of #32. It is the only resolver widening in 1.0. The gain is in resolution, not in scores: a new Target whose build the Runner cannot run gives a tool error that warns and does not block.
+
+Q3 groups every frozen file once. “New Target” means resolution only; it is not a recovered numeric score. The source and selected real-tool follow-ups are in [follow-ups.json](../test/evidence/real-repos/follow-ups.json).
+
+| Family | Files | Finding or limit |
+|---|---:|---|
+| Scored control | 56 | 20 Java, 4 Python, 32 Go numeric scores. |
+| Run budget exceeded | 3 | Commons, go-git, Gin; the longer Go probe stopped for disk space and is inconclusive. |
+| No mutants to test | 5 | Three valid Commons empty cases; two Gson module selections relate to [#116](https://github.com/keyboardsamurai/mutagate/issues/116). |
+| Commons PIT red baseline | 7 | Tool classpath shadowing; one file also needs build JVM settings ([#122](https://github.com/keyboardsamurai/mutagate/issues/122), [#126](https://github.com/keyboardsamurai/mutagate/issues/126)). |
+| JVM behavior name / no unique name | 17 | A name cannot establish one primary Target. |
+| Ambiguous name candidates | 5 | Two Gson, two Flask, one Zod; explicit Flask views selection scores. |
+| Gradle Isolated Projects | 5 | Init-script cross-project access prevents PIT startup ([#130](https://github.com/keyboardsamurai/mutagate/issues/130)). |
+| Kotlin production roots | 22 | Guarded source-set support adds 16 correct Targets; no new score. |
+| Gradle project path | 1 | Ktor maps a nested directory to a flat project name ([#131](https://github.com/keyboardsamurai/mutagate/issues/131)). |
+| Python behavior / package / nested name | 32 | Together with two ambiguous Python files: 34/40 unresolved; a qualified name rule adds only one correct Target. |
+| Pending / no test exercises Target | 3 | Click17 pending mutants; Gin17 no Result; Flask18 declaration-only module incorrectly requests green-test repair. |
+| TypeScript behavior / export / case name | 18 | No general automatic selection justified by this sample. |
+| Zod directory symlink | 2 | StrykerJS copy fails; bypass then reaches a missing Vitest plugin ([#132](https://github.com/keyboardsamurai/mutagate/issues/132)). |
+| Co-located `test.ts` | 19 | Glob plus imported sibling `index.ts` gives +19 Targets; StrykerJS then fails against the reused TS7 API ([#133](https://github.com/keyboardsamurai/mutagate/issues/133)). |
+| Go behavior / foreign package | 5 | Explicit Gin choice scores; foreign-package Go limit remains. |
+| C# behavior / class in another file | 23 | Unique Extension(s) suffix gives +3 Targets, no scores ([#134](https://github.com/keyboardsamurai/mutagate/issues/134)). |
+| Linked C# Compile inputs | 10 | Scratch copy omits source; wider roots reach signing, analyzer or generated-code failures ([#129](https://github.com/keyboardsamurai/mutagate/issues/129)). |
+| `*Tester.cs` glob | 7 | Admission alone gives 0 Targets; class-to-file lookup gives +1, no score ([#134](https://github.com/keyboardsamurai/mutagate/issues/134)). |
+
+Only three previously unresolved files gained a numeric score in the real-tool probes, all with manual `--target`: Flask views, Flask JSON tag and Gin default validator. No resolver change proved a numeric score on an otherwise unscored Kotlin, TypeScript or C# repository. The Python import fallback chooses ten new Targets, six wrong or partial; the 1.0 decision keeps automatic rules unchanged and documents explicit choice. Hint ordering, persistent mappings and bounded inference remain in [#120](https://github.com/keyboardsamurai/mutagate/issues/120) for 1.1, with hints in [#86](https://github.com/keyboardsamurai/mutagate/issues/86).
+
+The [false-block audit](../test/evidence/real-repos/false-block-audit.json) reads the Result class and `agent_caused` for all 36 no-score records and 16 Q3 probes. The four deferred Runner families (linked C# inputs, Gradle isolation, Gradle path, Zod symlink) are infrastructure errors with `agent_caused:false`; so are the downstream TS/C# probe failures. The PIT baseline family is `agent_caused:true`: on packaged `eca617f`, green Maven tests give CLI 3, first gate-mode Stop 2/block, second unchanged Stop 0. [PR #125](https://github.com/keyboardsamurai/mutagate/pull/125) removes the classpath cause, but not the missing JVM setting. A further replay confirms the same one-time block for Flask's declaration-only signals module and Click's sentinel enum: pytest passes 7 and 12 tests, the mutmut bridge returns an empty inventory, yet Stop tells the agent to “Fix the failing or non-compiling tests; mutation testing needs them green.” [PR #138](https://github.com/keyboardsamurai/mutagate/pull/138) changes this classification for 1.0: an empty mutmut 3 inventory with green tests is a final unscored Result with no block. The records of this evidence publication keep the earlier behavior.
+
+**Kotlin junk is not measured.** The 40 Kotlin files give 34 unresolved files and six resolved files with 35 error Results before mutation. No mutant or Survivor reached review; `missedJunk:null` does not mean zero missed junk. The synthetic corpus below does not establish behavior on these real repositories or their newer compiler versions.
+
+**Limits.** This pass runs `mutagate run` on existing people-written tests in library repositories with large builds. It measures default resolution and whole-Target scores for those fixed files. It does not run an agent edit/Stop workflow across the sample, establish an agent false-block rate, or qualify all repositories of a language. Java samples use Maven; Gradle success is fixture evidence. The sampled Kotlin, TypeScript and C# calls never reached mutation execution; follow-up overrides still gave no numeric score. Tool/build failures, the Kotlin junk question and the agent pass of #29 remain open. The harness matrix uses separate eval tasks; its cells do not change here.
+
 ## Architecture notes
 
-The maintained implementation is `scripts/mutagate.mjs` (core, under 1,400 lines) plus CommonJS helpers for the mutation runners, input scoping, Kotlin source analysis, globs, the mutmut version bridge, agent-caused error classification and Stryker.NET projects. Installed hooks and the CLI wrappers run `scripts/mutagate-hook.cjs`, a CommonJS build of the core generated by `node test/generate-hook-runtime.mjs` to avoid ESM startup overhead; the package ships the engine once, as this file (ADR-0027). Regenerate it after core changes; tests enforce generation equality and protocol parity. `scripts/hooks.json` is likewise generated (`node test/generate-hooks.mjs --write`) with a drift test. Everything runs on Node built-ins; the exported skill package stays under 360 KB.
+The maintained implementation is `scripts/mutagate.mjs` (core, under 1,400 lines) plus CommonJS helpers for the mutation runners, input scoping, Kotlin source analysis, globs, the mutmut version bridge, agent-caused error classification and Stryker.NET projects. Installed hooks and the CLI wrappers run `scripts/mutagate-hook.cjs`, a CommonJS build of the core generated by `node test/generate-hook-runtime.mjs` to avoid ESM startup overhead; the package ships the engine once, as this file (ADR-0027). Regenerate it after core changes; tests enforce generation equality and protocol parity. `scripts/hooks.json` is likewise generated (`node test/generate-hooks.mjs --write`) with a drift test. Everything runs on Node built-ins; the exported skill package stays under 380 KB.
 
 Deliberate deviations from the PRD, with rationale in `test/review-fixes.md`: source-aware Kotlin filtering instead of blanket method-name exclusions; PIT XML parsing instead of CSV; async `run` acknowledges scheduling instead of printing a report; survivor IDs carry extra identity to prevent same-line collisions; OpenCode uses the plural `.opencode/plugins/` directory (verified against the binary); Claude `if` filters are unnecessary because the waiver check fast-paths in the CLI; agent-caused errors block Stop once instead of always allowing (FR-5.2); the CLI session id chain adds `MUTAGATE_HOOK_SESSION` and harness session ids ahead of `MUTAGATE_SESSION`.
 

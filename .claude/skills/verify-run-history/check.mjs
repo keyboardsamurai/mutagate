@@ -7,8 +7,9 @@ import { root, scratch } from '../../../test/scratch.mjs';
 import { report } from '../verify-stop-gate/anchors.mjs';
 import { defaults, full } from './rows.mjs';
 import { mutants, mutate } from './mutants.mjs';
+import { diffRows, compareDiff } from './diff-history.mjs';
 
-const SYNC = '38e4f6a', FLOOR = 12, here = path.relative(root, import.meta.dirname);
+const SYNC = '32e2933', FLOOR = 16, here = path.relative(root, import.meta.dirname);
 const keep = process.env.KEEP === '1', win = process.platform === 'win32';
 function result(s, row, allowRaceError = false) {
   const p = s.cli(['run', row.test, ...row.args || [], '--sync', '--json']);
@@ -39,7 +40,7 @@ function compare(row, skill) {
   try {
     const s = make();
     row.beforeHistory?.(s);
-    let history, recovery;
+    let history, recovery, initial;
     function notify(file,id) {
       const p = s.cli(['hook','PostToolUse','--harness','claude'], { input: JSON.stringify({ session_id: 'history', cwd: s.repo,
         hook_event_name: 'PostToolUse', tool_name: 'Write', tool_use_id: id, tool_input: { file_path: path.join(s.repo,file), content: final.get(file) } }) });
@@ -67,7 +68,7 @@ function compare(row, skill) {
       const next = result(s,row,stage.checkRecovery);
       stage.afterRun?.(s);
       if (history?.started_at === next.started_at) throw Error('the CLI returned the previous Result without running the tool');
-      history = next; scores.push(next.score);
+      initial ||= next; history = next; scores.push(next.score);
       if (stage.checkRecovery) {
         notify(stage.notify,'after-build');
         recovery = result(s,row);
@@ -75,6 +76,8 @@ function compare(row, skill) {
       }
     }
     const clean = fresh();
+    if (row.unchanged && (!equal(compared(initial),compared(history)) || !equal(compared(initial),compared(clean))))
+      throw Error('cold, reused and clean Results differ: ' + [initial,history,clean].map(show).join(', '));
     let again;
     if (recovery) {
       again = fresh();
@@ -102,7 +105,7 @@ function main() {
   if (args.length > 1 || args.some(a => !['--mutants','--anchors','--full'].includes(a))) throw Error('use [--full | --mutants | --anchors]');
   if (args.includes('--anchors')) {
     const errors = report(root, ['SKILL.md','check.mjs'].map(f => path.join(here,f)), FLOOR);
-    console.log(command('git',['diff',SYNC,'--','scripts/runners.cjs','scripts/dotnet.cjs','scripts/languages.cjs','scripts/kotlin-source.cjs'],root).trim() || 'covered files unchanged since ' + SYNC);
+    console.log(command('git',['diff',SYNC,'--','scripts/runners.cjs','scripts/dotnet.cjs','scripts/languages.cjs','scripts/kotlin-source.cjs','scripts/mutagate.mjs','scripts/scope.cjs','scripts/base.cjs'],root).trim() || 'covered files unchanged since ' + SYNC);
     return Number(!!errors);
   }
   const start = Date.now(), filter = new RegExp(process.env.ROWS || '.'), killing = args.includes('--mutants');
@@ -135,6 +138,16 @@ function main() {
         } catch (e) { console.error('ERROR ' + label + ': ' + e.message); failed++; }
       }
     } finally { if (mutant && !keep) fs.rmSync(skill,{recursive:true,force:true}); else if (mutant) console.log('kept ' + skill); }
+  }
+  if (!killing) for (const row of diffRows.filter(r => (!r.full || args.includes('--full')) && filter.test(r.id))) {
+    count++;
+    try {
+      const skip = missing(row,root);
+      if (skip) { console.log('SKIPPED ' + row.id + ': ' + skip); skips++; continue; }
+      const r = compareDiff(row,root);
+      console.log(r.state + ' ' + row.id + ': ' + r.detail);
+      if (r.state === 'HOLDS') holds++; else failed++;
+    } catch (e) { console.error('ERROR ' + row.id + ': ' + e.message); failed++; }
   }
   if (!count) throw Error('ROWS selected no rows');
   console.log(`${count} rows: ${holds} ${killing ? 'mutant mismatches' : 'holds'}, ${gaps} known gaps, ${skips} skipped, ${failed} failed (${((Date.now()-start)/1000).toFixed(1)} s)`);

@@ -194,9 +194,10 @@ async function pit(c, t, dir, opts, retry = false) {
   const junit5 = cp.some(p => p.includes('junit-jupiter')),
     toolJars = await jars(c, junit5, tierA),
     tier = tierA ? 'A' : 'B';
+  // Keep PIT and its plugins on the launcher; their dependencies must not shadow project classes in test JVMs.
   const args = ['-cp', toolJars.join(path.delimiter), 'org.pitest.mutationtest.commandline.MutationCoverageReport', '--classPath', cp.filter(Boolean).join(
       ','), '--sourceDirs', source.join(','), '--mutableCodePaths', main.join(','), '--reportDir', dir, '--targetClasses', pitTargets(c, t),
-    '--targetTests', t.testNames.join(','), '--outputFormats', 'XML,CSV', '--mutators', 'DEFAULTS', '--timestampedReports', 'false',
+    '--includeLaunchClasspath', 'false', '--targetTests', t.testNames.join(','), '--outputFormats', 'XML,CSV', '--mutators', 'DEFAULTS', '--timestampedReports', 'false',
     '--threads', String(Math.min(4, os.availableParallelism())), '--timeoutConst', '4000', '--failWhenNoMutations',
     'false'
   ];
@@ -287,6 +288,10 @@ async function python(c, t, dir, opts) {
   const bridge = mm.bridgeSource(major, minor);
   const result = await command(exe, uv ? ['run', '--project', project, '--no-sync', 'python', '-c', bridge] : ['-c', bridge], { ...opts, cwd: work });
   const raw = JSON.parse(result.output);
+  // mutmut 3 stores all generated mutants before stats (coverage filtering is off). This diagnostic
+  // with an empty inventory means nothing to mutate; unreached mutable functions still have PENDING rows.
+  // A file that mutmut's parser could not read ("Unsupported syntax … skipping") has mutable code: it keeps the error.
+  if (major === 3 && run.code === 1 && !raw.length && /could not find any test case for any mutant/.test(out) && !/Unsupported syntax in .*skipping/.test(out)) return { raw };
   if (run.code && !raw.length) throw fail(undefined, /could not find any test case for any mutant/.test(out) ? `mutmut failed (${run.code}): no test in ${t.tests.join(', ')} exercises ${t.target}; write one that calls its code or target the module the test covers` : `mutmut failed (${run.code}) with no mutants; see the runner log`, { quoted: true });
   return { raw };
 }
@@ -394,7 +399,7 @@ function parseMutationTestingElements(report, repo) {
   return Object.entries(report.files).flatMap(([file, f]) =>
     f.mutants.map(m => ({
       file: rel(file),
-      line: m.location.start.line,
+      line: m.location.start.line, ...m.location.end ? { end_line: m.location.end.line } : {},
       method: '',
       mutator: m.mutatorName, ...(m.status === 'Ignored' ? { ignored: true } : {}),
       mutation_key: JSON.stringify([m.location, m.replacement]),
@@ -438,7 +443,7 @@ function parseCargo(outcomes, listed, repo, ws) {
   if (!Array.isArray(outcomes?.outcomes)) throw Error('invalid cargo-mutants outcomes.json');
   const rel = f => slash(path.relative(repo, path.join(ws, f))), seen = new Set();
   const mutant = (m, status) => { const text = m.name.match(/:\d+:\d+: (.*)$/s)?.[1] || m.name, op = { BinaryOperator: /^replace (\S+) with /, UnaryOperator: /^delete (\S+) in / }[m.genre]?.exec(text)?.[1];
-    return { file: rel(m.file), line: m.span.start.line, method: m.function?.function_name || '', mutator: `cargo-mutants:${m.genre}${op ? `(${op})` : ''}`, description: text,
+    return { file: rel(m.file), line: m.span.start.line, ...m.span.end ? { end_line: m.span.end.line } : {}, method: m.function?.function_name || '', mutator: `cargo-mutants:${m.genre}${op ? `(${op})` : ''}`, description: text,
       mutation_key: `${m.span.start.column}:${m.genre}:${m.replacement}`, ...m.function ? { fn_line: m.function.span.start.line } : {}, status }; };
   const raw = outcomes.outcomes.filter(o => o.scenario?.Mutant).map(o => { seen.add(o.scenario.Mutant.name); return mutant(o.scenario.Mutant, CARGO_STATUS[o.summary] || 'RUN_ERROR'); });
   return [...raw, ...(listed || []).filter(m => !seen.has(m.name)).map(m => mutant(m, 'PENDING'))];

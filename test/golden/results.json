@@ -5352,7 +5352,7 @@
    "attempts": 1,
    "agent_caused": true
   },
-  "report": "mutagate: acme.UserService could not be scored: node failed (1): error: compilation failed in src/test/java/acme/UserServiceTest.java; log: <data>/logs/3b9f852d3dcfda088e87d48bf29dab0857c75d33.log. Fix the failing or non-compiling tests; mutation testing needs them green.",
+  "report": "mutagate: acme.UserService could not be scored: node failed (1): error: compilation failed in src/test/java/acme/UserServiceTest.java; log: <data>/logs/3b9f852d3dcfda088e87d48bf29dab0857c75d33.log. Fix the failing or non-compiling tests; mutation testing needs them green. If these tests pass in the project's own test command, the mutation tool could not run them as the build does; leave the tests as they are, tell the user, and see README: Runner limits.",
   "verdict": {
    "kind": "retry",
    "code": 3,
@@ -5416,7 +5416,7 @@
    "attempts": 1,
    "agent_caused": true
   },
-  "report": "mutagate: pricing.py could not be scored: mutmut failed (1): failed to collect stats. runner returned 1; FAILED test_pricing.py::test_red - assert False; log: <data>/logs/2d3437474ad41f199b78d06d404250253cdb3f98.log. Fix the failing or non-compiling tests; mutation testing needs them green.",
+  "report": "mutagate: pricing.py could not be scored: mutmut failed (1): failed to collect stats. runner returned 1; FAILED test_pricing.py::test_red - assert False; log: <data>/logs/2d3437474ad41f199b78d06d404250253cdb3f98.log. Fix the failing or non-compiling tests; mutation testing needs them green. If these tests pass in the project's own test command, the mutation tool could not run them as the build does; leave the tests as they are, tell the user, and see README: Runner limits.",
   "verdict": {
    "kind": "retry",
    "code": 3,
@@ -5480,7 +5480,7 @@
    "attempts": 1,
    "agent_caused": true
   },
-  "report": "mutagate: pricing.py could not be scored: pytest failed (5): collected no tests from test_pricing.py; fix the test file or function names; log: <data>/logs/2d3437474ad41f199b78d06d404250253cdb3f98.log. Fix the failing or non-compiling tests; mutation testing needs them green.",
+  "report": "mutagate: pricing.py could not be scored: pytest failed (5): collected no tests from test_pricing.py; fix the test file or function names; log: <data>/logs/2d3437474ad41f199b78d06d404250253cdb3f98.log. Fix the failing or non-compiling tests; mutation testing needs them green. If these tests pass in the project's own test command, the mutation tool could not run them as the build does; leave the tests as they are, tell the user, and see README: Runner limits.",
   "verdict": {
    "kind": "retry",
    "code": 3,

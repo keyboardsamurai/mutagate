@@ -36,7 +36,7 @@ npm run generate:hooks
 npm test
 npm run test:installer
 npm run test:performance
-d="$(mktemp -d)/pkg" && node test/package.mjs "$d" && MUTAGATE_INSTALL_SOURCE="$d" npm run test:installer   # prints bytes, fails at >= 360 KB; then the install check of the publish job
+d="$(mktemp -d)/pkg" && node test/package.mjs "$d" && MUTAGATE_INSTALL_SOURCE="$d" npm run test:installer   # prints bytes, fails at >= 380 KB; then the install check of the publish job
 # 5. Commit, push, open the pull request.
 git commit -am "mutagate $V"
 git push origin HEAD
@@ -205,6 +205,22 @@ No Show HN for 0.9.0; it waits for 1.0.
 - Open a pinned Discussion for weekly metrics (stars, skills.sh installs, issue mix). mutagate has no telemetry of its own.
 
 ## 1.0 gate
+
+The nightly `performance` artifact keeps ordered hook samples and a separate disk profile. CI puts only the gated hook cache root on `/dev/shm`; the scratch repositories and Git stay on disk. Fixture Outbox and payload preparation precede the timer. The disk profile gives state-write count, p50, p99, max and count above 80 ms, with the CPU model and filesystems. Replacing the state file can stall on some disks: up to 396 ms on one CI runner class, with 33 of 12,800 writes over 80 ms and none on the other classes. A user whose cache is on such a disk pays this cost. The artifact reports it; the job does not gate it. [#135](https://github.com/keyboardsamurai/mutagate/issues/135) tracks its reduction.
+
+The job requires the exact count of successful state and Result replaces per synchronous hook in the repository's literal table. This counts successful renames onto session state (including the Outbox) and Results. It does not count direct writes without a rename, renames outside `state/` and `results/`, lock-file operations, failed rename attempts or detached handlers. An extra or missing replace fails, including a write hook that fails open with zero replaces. The job writes the gated figures before the disk pass; if that pass fails, the artifact keeps those figures and the failure reason, and the job fails. Paired startup controls remain available with `MUTAGATE_PERF_CONTROLS=1`, off by default. See [performance measurements](performance.md).
+
+For criterion 12.7, use the seven most recent scheduled runs of `nightly.yml` on `main` before the tag commit's date, including failed and unfinished jobs. This set is guidance for the maintainer, not a strict release rule. Do not select only green nights or substitute dispatches. A gap, a rerun, multiple runs on one UTC night, an unfinished night, or a latest night older than the day before the tag commit is a note to weigh. The script prints each note on one line at the top and again in the summary.
+
+For each fixed hook budget, the script reports the median of exactly seven nightly p95 values. Each nightly job still checks plain p95 and stays red on a bad night. A red night or a missing or failed replace guard is a note in the release report, not a blocker by rule. JVM Runner cold, warm and report times are single measurements, not p95 samples; the script reports their seven-night medians with the existing limits. It reads budgets from repository code shared with the nightly job, validates every required path and finite figure, and names the night and path on invalid evidence. Figures must come from the memory-cache pass with the fixed budget table. It reads neither `legacy` nor the on-disk pass; the count guard is a separate top-level field. Keep the old drain figure in `legacy` for at least seven scheduled nights after the timer correction lands.
+
+Run this from the commit to be tagged (`HEAD`, or replace it with that commit). The script uses its Git commit date, fetches the selected runs and artifacts through `gh`, and prints each night, median and note. It exits nonzero when fewer than seven distinct runs exist, a required artifact or figure cannot be read or is invalid, or a median exceeds its budget. An unfinished night still needs all required figures. It prints the temporary evidence directory for inspection:
+
+```sh
+node test/release-performance.mjs HEAD
+```
+
+The maintainer decides with the medians and notes and writes the release decision into [#60](https://github.com/keyboardsamurai/mutagate/issues/60). A red night or a gap alone does not block the release.
 
 The criteria are in [docs/prd.md §12](prd.md#12-acceptance-criteria-release-gate-for-v10), and only there. The open work is the GitHub milestone `1.0`; the release steps are in [#60](https://github.com/keyboardsamurai/mutagate/issues/60). 1.0 goes out in two steps:
 

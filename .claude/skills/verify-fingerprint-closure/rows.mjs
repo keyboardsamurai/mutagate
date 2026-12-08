@@ -62,5 +62,6 @@ export const rows = [
   { id: 'ts-workspace', fixture: 'ts-vitest', shape: linked },
   { id: 'ts-root-config', fixture: 'ts-vitest', shape: s => app(s,false) },
   { id: 'ts-tsconfig-extends', fixture: 'ts-jest', shape: s => app(s,true) },
+  { id: 'java-maven-tool-collision', fixture: 'java-maven-tool-collision', full: true },
   ...['go-module','ts-vitest','java-maven','java-gradle-multimodule','rust-workspace','python-uv','dotnet-xunit'].map((fixture,i) => ({ id: fixture, fixture, full: i >= 2 }))
 ];

@@ -6,7 +6,7 @@
 - [ADR-0004](0004-pending-and-final-unscored.md) Pending and final unscored results - accepted 2026-09-16
 - [ADR-0005](0005-gate-deadline-and-recovery-advice.md) Gate deadline and recovery advice - accepted 2026-09-16
 - [ADR-0006](0006-pytest-collected-no-tests.md) Pytest collected no tests - accepted 2026-09-16
-- [ADR-0007](0007-waive-apply-refused-in-agent-sessions.md) `waive --apply` is refused in agent sessions - accepted 2026-09-16
+- [ADR-0007](0007-waive-apply-refused-in-agent-sessions.md) `waive --apply` is refused in agent sessions - accepted 2026-09-16, changed 2026-12-07
 - [ADR-0008](0008-usage-errors-exit-2.md) Usage errors exit 2 - accepted 2026-09-16
 - [ADR-0009](0009-session-id-precedence.md) Session id precedence - accepted 2026-09-16
 - [ADR-0010](0010-out-of-scope-boundaries.md) Out-of-scope boundaries - accepted 2026-09-16
@@ -32,6 +32,7 @@
 - [ADR-0030](0030-runner-outcome.md) Runner outcome - accepted 2026-12-05
 - [ADR-0031](0031-target-lifecycle.md) Target lifecycle - accepted 2026-12-05
 - [ADR-0032](0032-no-tool-history.md) Runners keep no tool history - accepted 2026-12-05, changed 2026-12-06
+- [ADR-0033](0033-score-scope.md) Score scope - accepted 2026-12-07
 
 ## Withdrawn
 

@@ -5,6 +5,10 @@ description: Check recovery after a hook or marked Worker dies or a session lock
 
 # Verify hook atomicity
 
+Full integration verification measured at `f49ed7e`, on macOS with Node 22.17.1 and JDK 21.0.2. Coverage sync: `32e2933`; its covered code is identical to the measured revision. All 27 anchors resolve.
+
+The full matrix checks 899 cuts across 31 groups plus the named rows, with 0 failures and 0 skips (310.83 s). All 11 mutants are caught across 22 named rows (8.54 s). The stated recovery limits remain. The covered engine files are unchanged since the prior sync.
+
 After a write hook loses the first Registration of a weak test, the next root Stop can recover it. The paired rows use one candidate that still differs from the Session base and a run that fits before the gate deadline. Stop must register the Target once and return the same block as the uncut write. With less time, the gate can give a pending block first. A busy lock must not consume a block the agent never sees.
 
 In the sweep of cuts, with a usable Session base or Registration, the next uninterrupted root Stop must account for a weak test after a single cut. A pending Target gets a block or warning. After the run, Stop reports its below-threshold score.
@@ -46,12 +50,18 @@ Measured at `6129b81` on macOS with Node 22.17.1: default 154.7 s, mutants 5.7 s
 
 The drop rows add 125 cuts: 113 pass, 12 retain the known claim-before-delivery gap, with no failure or skip. M13 is caught at the replacement Result.
 
+At `1d36b96`, the diff rows add 209 cuts in six order pairs: 197 pass and 12 retain the known claim-before-delivery gap. The full default run has 899 cuts in 31 pairs plus the named rows, 0 failures and 0 skips (445.1 s). All 11 mutants are caught on every named row (9.9 s); M13 now also runs on the diff replacement.
+
+Rechecked at `95d5d3d` after the diff-scope review repairs: the sweep covers 899 cuts in 31 scenario/order pairs and the named rows, with 0 failures and 0 skips (386.9 s). All 11 mutants are caught on every named row (8.6 s). The repairs add no durable write boundary or new recovery transition.
+
+Rechecked at `e9a3b56` after stored diff descriptors: 899 cuts in 31 pairs plus the named rows, 0 failures or skips (314.4 s). All 11 mutants are caught on every named row (17.6 s). Storing the descriptor uses the existing Result write; no durable boundary changed.
+
 Allow about five minutes for the full check and a few seconds for the mutants.
 Use `--only` with a comma-separated list from the table below to replay a scenario.
 Exit 1 means an unexpected answer, an unreached fault, a surviving mutant or a broken anchor.
 The checker removes its temporary repositories, caches and patched engine copies even when a row fails.
 
-## Coverage at sync commit `6129b81`
+## Coverage at sync commit `32e2933`
 
 | Scenario | What it checks |
 | --- | --- |
@@ -69,6 +79,8 @@ The checker removes its temporary repositories, caches and patched engine copies
 | copilot-discover | Native SessionStart and agentStop use recorded payloads. A pending found Target schedules an ordinary worker. The row checks the probe, Registration, claim, worker arguments and score. |
 | copilot-register | Cut a native test write after discovery. Its event preserves the mark until its ordinary Registration clears it. The original, unmarked native worker still runs. |
 | claude-mutants-dropped, copilot-mutants-dropped | A below Result is followed by No mutants to test. Cut every write, including the early drop fact at mutagate.mjs#publish:"atomic(c.stateFile, s)" and the replacement Result. The next Stop must still claim the drop once; a claim cut retains the existing kill-after-claimBlock limit. No row has an error Result between the below Result and the drop, so no cut hits the early write of the carried total (`belowMutants`). |
+| claude-diff-empty, copilot-diff-empty | Start an early diff session, edit only the test, and cut publication of the known empty Result and the existing state writes. Recovery returns code 0 without a below obligation. |
+| claude-diff-mutants-dropped, copilot-diff-mutants-dropped | Start an early diff session with a below Result on a changed production line. Cut the drop fact before replacement and the empty diff Result publication. Recovery must retain the one-time drop block. These use the existing writes; diff adds no durable write boundary. |
 | worker-publish | With a zero gate budget, Claude Stop schedules a Worker through mutagate.mjs#schedule. Run the captured `--found` worker in a child process. Cut its Result and state writes. A Result becomes usable at the state commit. |
 | worker-clear | Cut the PostToolUse of an unrelated README before the scheduled Worker wakes. mutagate.mjs#recordWrite:"delete t.found" commits the event and mark removal together. mutagate.mjs#main:"marked && !current.discovered" checks the mark when the worker wakes. |
 | worker-during | Deliver the README write inside the child’s PIT stand-in. With the mark gone, mutagate.mjs#publish:"(!c.marked || latest.found)" leaves no Result file and mutagate.mjs#runTarget:"!await c.settle()" prevents a retry. The write handler supplies the Result. |
@@ -103,7 +115,7 @@ Each mutant changes a scratch copy of the engine. M2, M4 and M5 use the named cu
 | M9 | Keep the mark on a hooked write. | `worker-clear` | `found mark was not cleared` |
 | M10 | Keep the old mark on ordinary Registration. | `copilot-register` | `found mark was not cleared` |
 | M11 | Ignore the session’s `.off` marker. | `base-timeout` | `Stop recorded a Session base after the timeout marker` |
-| M13 | Save the drop fact and the carried below total only after replacing the Result. | `claude-mutants-dropped`, kill at `result` | `mutant drop lost its block` |
+| M13 | Save the drop fact and the carried below total only after replacing the Result. | `claude-mutants-dropped` and `claude-diff-mutants-dropped`, kill at `result` | `mutant drop lost its block` |
 | M12 | Skip discovery in the root gate. | The eight early-base cut rows and the three intermediate-hook rows at the subsequent root Stop. | `root Stop did not register the lost Target` |
 
 ## Known gaps

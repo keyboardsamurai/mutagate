@@ -1,0 +1,590 @@
+{
+  "schema": 1,
+  "engine": "e114a367abc5f69740a175067e735317507b7526",
+  "seed": "mutagate-issue-29-2026-12-06-v1",
+  "sampleSize": 20,
+  "pinnedAt": "2026-12-06T21:43:20.847414+00:00",
+  "population": "Tracked non-generated project tests with a test declaration and last-touch non-bot author. Exclude fixture/vendor/example/sample paths. Kotlin: JVM/common/shared-JVM source sets only; omit platform-only native/JS/instrumented Android tests. TS includes test.ts, tests.ts, test.tp.ts and named .test/.spec files.",
+  "ranking": "Sort SHA256(seed + NUL + owner/repo + NUL + repo-relative file), take first 20 eligible. Pilot takes prefix 5.",
+  "decisions": {
+    "scope": "Primary Targets only under gateSecondaries=false; preserve Secondary Results and their cost. Resolved but unscored/error stays in denominator, unknown score.",
+    "jvm": "All sampled Java and JVM-capable Kotlin files, including valid tests unrecognized by default globs. Collector/probe failure is unknown, not unresolved.",
+    "budgets": "Count both resolved file calls (any budget Result or CLI wall >300 s) and individual Target runs (duration >300 s or budget Result). >10% in either series requires default/advice review; unresolved calls do not dilute the run denominator. Keep both series. A 30-minute CLI cap is stricter than a per-Target cap.",
+    "provenance": "Upstream merged test source plus a non-bot Git author is the operational human-authorship proxy. No claim to prove absence of AI. Pilot PR review audit is in pilot-provenance.json.",
+    "rust": "Out of the original six-language denominator; not run."
+  },
+  "rejectedCandidates": [
+    {
+      "repo": "spf13/cobra",
+      "reason": "13 eligible tests with this population rule; replaced before any mutation outcomes were seen."
+    }
+  ],
+  "repositories": [
+    {
+      "id": "apache--commons-lang",
+      "repo": "apache/commons-lang",
+      "language": "java",
+      "sha": "a9f5b33e867ba524118a27e87a11fe4d97387eb8",
+      "archived": false,
+      "default_branch": "master",
+      "pushed_at": "2026-12-06T20:37:36Z",
+      "setup": [
+        {
+          "exe": "mvn",
+          "args": [
+            "-q",
+            "-DskipTests",
+            "test-compile"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "google--gson",
+      "repo": "google/gson",
+      "language": "java",
+      "sha": "e5ab9264f801b68c775091be52fe76fd5b5f7511",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-12-05T21:28:59Z",
+      "setup": [
+        {
+          "exe": "mvn",
+          "args": [
+            "-q",
+            "-pl",
+            "gson,extras",
+            "-am",
+            "-DskipTests",
+            "install"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "square--okhttp",
+      "repo": "square/okhttp",
+      "language": "kotlin",
+      "sha": "ab12bf257088b50989cfb887d59d0663c4dc9313",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-12-06T20:48:41Z",
+      "setup": [
+        {
+          "exe": "./gradlew",
+          "args": [
+            "--no-daemon",
+            "--console=plain",
+            "help"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ktorio--ktor",
+      "repo": "ktorio/ktor",
+      "language": "kotlin",
+      "sha": "c385467d41d3feae2d431a5220e1fd06e680ca53",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-12-04T22:17:37Z",
+      "setup": [
+        {
+          "exe": "./gradlew",
+          "args": [
+            "--no-daemon",
+            "--console=plain",
+            "help"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pallets--click",
+      "repo": "pallets/click",
+      "language": "python",
+      "sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-11-16T17:03:40Z",
+      "setup": [
+        {
+          "exe": "uv",
+          "args": [
+            "sync",
+            "--frozen",
+            "--no-default-groups",
+            "--group",
+            "tests",
+            "--python",
+            "3.12"
+          ]
+        },
+        {
+          "exe": "uv",
+          "args": [
+            "pip",
+            "install",
+            "--python",
+            "{repo}/.venv/bin/python",
+            "mutmut==3.8.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pallets--flask",
+      "repo": "pallets/flask",
+      "language": "python",
+      "sha": "49943b5a94413a530761350f04e896f76e8d620e",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-10-30T15:05:22Z",
+      "setup": [
+        {
+          "exe": "uv",
+          "args": [
+            "sync",
+            "--frozen",
+            "--no-default-groups",
+            "--group",
+            "tests",
+            "--python",
+            "3.12"
+          ]
+        },
+        {
+          "exe": "uv",
+          "args": [
+            "pip",
+            "install",
+            "--python",
+            "{repo}/.venv/bin/python",
+            "mutmut==3.8.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "colinhacks--zod",
+      "repo": "colinhacks/zod",
+      "language": "typescript",
+      "sha": "9758cb66f47e82328f80ca59974dad0707f9ed48",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-12-02T17:10:13Z",
+      "setup": [
+        {
+          "exe": "nub",
+          "args": [
+            "install",
+            "--frozen-lockfile"
+          ]
+        },
+        {
+          "exe": "nub",
+          "args": [
+            "add",
+            "@stryker-mutator/core@9.6.1",
+            "@stryker-mutator/vitest-runner@9.6.1",
+            "-Dw"
+          ]
+        }
+      ],
+      "manual": [
+        "Provision nub 0.8.3 on PATH before full run; setup records package/lock changes from adding pinned mutation tools. No source or test edits."
+      ]
+    },
+    {
+      "id": "date-fns--date-fns",
+      "repo": "date-fns/date-fns",
+      "language": "typescript",
+      "sha": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-10-26T04:11:52Z",
+      "setup": [
+        {
+          "exe": "pnpm",
+          "args": [
+            "install",
+            "--frozen-lockfile"
+          ]
+        },
+        {
+          "exe": "pnpm",
+          "args": [
+            "add",
+            "@stryker-mutator/core@9.6.1",
+            "@stryker-mutator/vitest-runner@9.6.1",
+            "-Dw"
+          ]
+        }
+      ],
+      "manual": [
+        "Provision pnpm compatible with lockfile v9 on PATH before full run; setup records package/lock changes from adding pinned mutation tools. No source or test edits."
+      ]
+    },
+    {
+      "id": "go-git--go-git",
+      "repo": "go-git/go-git",
+      "language": "go",
+      "sha": "b98e2b819a12a540317f76166bc38295f28aa63d",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-12-05T14:00:43Z",
+      "setup": [
+        {
+          "exe": "go",
+          "args": [
+            "mod",
+            "download"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gin-gonic--gin",
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "sha": "eb4d4b52e5a0cf794e915ac2a62f0b0e3c631fa8",
+      "archived": false,
+      "default_branch": "master",
+      "pushed_at": "2026-11-28T07:49:37Z",
+      "setup": [
+        {
+          "exe": "go",
+          "args": [
+            "mod",
+            "download"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Humanizr--Humanizer",
+      "repo": "Humanizr/Humanizer",
+      "language": "csharp",
+      "sha": "4574b93883bf48e3f0f3bca73297054537317ab2",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-12-04T13:13:31Z",
+      "setup": [
+        {
+          "exe": "dotnet",
+          "args": [
+            "restore",
+            "Humanizer.slnx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FluentValidation--FluentValidation",
+      "repo": "FluentValidation/FluentValidation",
+      "language": "csharp",
+      "sha": "5903fa65863ec66dabf10646b9c09b33130a03e8",
+      "archived": false,
+      "default_branch": "main",
+      "pushed_at": "2026-11-13T13:02:34Z",
+      "setup": [
+        {
+          "exe": "dotnet",
+          "args": [
+            "restore",
+            "FluentValidation.sln"
+          ]
+        }
+      ]
+    }
+  ],
+  "package": {
+    "engine": "e114a367abc5f69740a175067e735317507b7526",
+    "engineVersion": "0.9.5",
+    "sha256": "a1caa78fd1a3e647f108831e6d267cb3004e8e523f6ad239c2ed17af02818141",
+    "bytes": 332785,
+    "files": [
+      [
+        "LICENSE",
+        "ed416dbcd4bfce8334bc630ab3634217a51d81c713a103b215c962ecaad22567",
+        1070
+      ],
+      [
+        "README.md",
+        "9adb78f50be723fd92aae7b01b52dd375fe8557604962bc02a27897b06b1a4d5",
+        48179
+      ],
+      [
+        "references/jars.json",
+        "98fc7afb3a4a3c529e4156075ec31c49a0499ae42869442ef743ad74653be60f",
+        2022
+      ],
+      [
+        "references/kotlin-junk.yaml",
+        "837d1213fb98e55a7b2f38ce54a43cdf81f79ce05f0ccb4ff95880df322e38aa",
+        1507
+      ],
+      [
+        "references/result-schema.json",
+        "2e88ae281f0dff77ef8f26bdf58d13089c71932820e9468dba5af26c741437cd",
+        2806
+      ],
+      [
+        "references/survivor-playbook.md",
+        "37248db2a39251a0b8e95089db76d689ea43b31ae285128e2a9b60c513c909d7",
+        3403
+      ],
+      [
+        "references/versions.json",
+        "d5d8850a4ea6fb971a1b31058d514ba3144b23cfc20e1c3e73c5101418f2ec61",
+        1031
+      ],
+      [
+        "scripts/.gitignore",
+        "8be6f9b02c9da1bc26b9b46416011a683deea373ba1f457dc82ced21e0d7ea23",
+        11
+      ],
+      [
+        "scripts/adapters/opencode.js",
+        "86977e82ca409edfeadfb1efb4bb372ec8730d67b0752ba92fcc51fe87fcaf05",
+        5833
+      ],
+      [
+        "scripts/adapters/pi.ts",
+        "de581d2bc61d700bbe9b3a0bed3952f6467cd05119b43b75d1b1c706f3d8af59",
+        4285
+      ],
+      [
+        "scripts/base.cjs",
+        "9be3aee4b69af72ed6ab1f047d4bc5b6d76e060445b4ea973c7064757a3f7df5",
+        9061
+      ],
+      [
+        "scripts/cache-jars.mjs",
+        "240e932531bbead1d7e1bab5591b70ef934b9cfc682822d95c1e17e255526060",
+        2124
+      ],
+      [
+        "scripts/copilot.cjs",
+        "53c2a90f32d238ff7417ce5a21e3d24c01287445e943f792c15dcaef737c8677",
+        11226
+      ],
+      [
+        "scripts/doctor.cjs",
+        "9a812be1ae278bab2fed255dee6c371c3a41d1acfa6ff0408c202392ff4967c2",
+        6279
+      ],
+      [
+        "scripts/dotnet.cjs",
+        "8094a2e4939f39d244644ac33f209b64c6e04584296bb23a942db9d4cbe67633",
+        3959
+      ],
+      [
+        "scripts/errors.cjs",
+        "36f7063298d4bbb17f8bf5ba095dd493f694d8ca923da1caa569b663af908864",
+        3422
+      ],
+      [
+        "scripts/glob.cjs",
+        "490428a9d389b417044dc0c63ccb412df661ad1a05bd5bfbdb6ceb69118cf362",
+        914
+      ],
+      [
+        "scripts/harness.cjs",
+        "cf9e723115b9ed8dd0499f0e03dae0065d5bb3413b292381f899dbdddfcf18b1",
+        6052
+      ],
+      [
+        "scripts/hook",
+        "c6e6f1769028a60452ea0694ffe85a767dddb0928193d655049bab2afe46c364",
+        365
+      ],
+      [
+        "scripts/hook.cmd",
+        "fca2d30647335744c10c6e961477bd4c575d74a82dca167378a90f992fb93675",
+        190
+      ],
+      [
+        "scripts/hooks.json",
+        "2b4424682abfcffaba12d4e1091791cc6a18e11eed320f88f87208d5b9ca78e6",
+        1506
+      ],
+      [
+        "scripts/inputs.cjs",
+        "7be524b1ee370a7a493915a0c8c8558403f36d71f1acab9ed03edb1c73336e20",
+        18060
+      ],
+      [
+        "scripts/install.cjs",
+        "a1d421264dfbb6da6f2a7b5a52a3a4f073d9fe1811ecb83e98990ae0f153bf98",
+        10525
+      ],
+      [
+        "scripts/kotlin-source.cjs",
+        "61baf6f06aa952e63a540fc14bacfef30d4063858bf637cc8cf0fa3838a02147",
+        6734
+      ],
+      [
+        "scripts/languages.cjs",
+        "e9b4f8cfbe3a146fb95572c1f1d38b06e7b9b765ac8771c5d8997056c608e982",
+        27935
+      ],
+      [
+        "scripts/mutagate",
+        "5900de39bc304d577db52fb7c9cd72e6eed90506fa4a0594a64615047e05d0fc",
+        206
+      ],
+      [
+        "scripts/mutagate-hook.cjs",
+        "bf95aa7885f3394186bbdba192d91b00c0c02c064b1690c618c5d50e6bb64e6d",
+        83483
+      ],
+      [
+        "scripts/mutagate.cmd",
+        "627c05e9c66bcf5aace324e66db308db77a6a1b5548a9bed636914247bc264fc",
+        185
+      ],
+      [
+        "scripts/mutmut-bridge.cjs",
+        "82911d3ad6fa7e1cd69fb4b5532078abf403e9a31eaadbf167b8c14d36b1fc04",
+        4803
+      ],
+      [
+        "scripts/outcome.cjs",
+        "95372d23a62cc8bcf8585132af3c897fc848531819ee6eb17a87e515ce409503",
+        8666
+      ],
+      [
+        "scripts/prune.cjs",
+        "5b7c9b7ed54db7de570ea65c2b7b903b2416db54ad4c233dfa8e32179fcff338",
+        3247
+      ],
+      [
+        "scripts/runners.cjs",
+        "b4adc1184635604390c22477f9d1ab195b3f56f99b256234702752a6f564f8d6",
+        50653
+      ],
+      [
+        "SKILL.md",
+        "a8d5147974d6fffa8531b5ec4f7376535501c81204026345f560c0143faeeb44",
+        3043
+      ]
+    ]
+  },
+  "defaultConfig": {
+    "schema": 1,
+    "mode": "gate",
+    "threshold": 0.8,
+    "maxSurvivors": 10,
+    "maxRounds": 2,
+    "runBudgetSec": 300,
+    "gateBudgetSec": 120,
+    "gateWaitSec": 60,
+    "countNoCoverage": true,
+    "gateSecondaries": false,
+    "languages": [
+      "java",
+      "kotlin",
+      "python",
+      "typescript",
+      "go",
+      "csharp"
+    ],
+    "testGlobs": [],
+    "mainRoots": [],
+    "exclude": [
+      "**/generated/**",
+      "**/build/**"
+    ],
+    "kotlinTier": "auto",
+    "goRunner": "auto",
+    "goTags": "",
+    "allowAgentWaivers": false,
+    "copilotCloud": false
+  },
+  "environment": {
+    "platform": "macOS",
+    "node": "22.17.1",
+    "java": "21.0.2-open",
+    "additionalJava": [
+      "21.0.13.1+2-tem",
+      "11.0.32.1+1-tem",
+      "8.0.512.0+9-zulu"
+    ],
+    "python": "3.12 (uv project environments)",
+    "mutmut": "3.8.1",
+    "strykerJS": "9.6.1",
+    "strykerNET": "5.0.0",
+    "gomutants": "0.6.1",
+    "pnpm": "12.26.0",
+    "nub": "0.8.3",
+    "dotnetSDK": "11.0.100-rc.1.26425.128",
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.12",
+      "11.0.0-rc.1.26425.128"
+    ],
+    "android": [
+      "API 37.0",
+      "build tools 37.0.0"
+    ],
+    "go": "1.27.3 darwin/arm64",
+    "architecture": "arm64",
+    "kotlinCompiler": "2.3.21 (both sampled Kotlin builds)"
+  },
+  "command": [
+    "mutagate",
+    "run",
+    "<test>",
+    "--sync",
+    "--json"
+  ],
+  "collectorCapSec": 1800,
+  "immutableRecords": true,
+  "sourceEdits": false,
+  "setupChanges": "Only package.json and pnpm-lock.yaml in the two disposable TypeScript clones changed to install the pinned Stryker tools. Zod also needed its documented build before baseline tests. No sampled test or production file was changed.",
+  "selectionRules": {
+    "fileList": "git ls-files at the pinned commit; exclude symbolic links",
+    "excludedPathPattern": "(^|/)(?:vendor|third.party|generated|node_modules|samples?|fixtures?|testdata|resources|examples?|benchmarks?|snapshots?)(/|$) [case-insensitive]",
+    "excludedSourcePattern": "(?:auto[ -]?generated|generated (?:by|file)|DO NOT EDIT|@generated) [case-insensitive; first 2,000 source characters]",
+    "excludedKotlinPathPattern": "(?:^|/)(?:nix|posix|native|js|wasm|wasmJs|wasmWasi|ios|macos|linux|mingw|androidNative|androidTest)(?:Test|Main)?(?:/|$) [case-insensitive]",
+    "lastTouch": "git log -1 at the pin; exclude absent authors or author name/email matching bot, dependabot, renovate, github-actions or automation; identities omitted from published evidence",
+    "eligibility": "Apply all three language patterns to extension/path/source; flags are empty unless given. Patterns are the original JavaScript regular expressions.",
+    "languagePatterns": {
+      "java": {
+        "extension": "\\.java$",
+        "path": "(?:^|/)(?:test[^/]*|[^/]*tests?)(?:/|\\.)|(?:Test|Tests|IT|Spec)\\.java$",
+        "pathFlags": "i",
+        "declaration": "@(?:[\\w.]*\\.)?(?:Test|ParameterizedTest|RepeatedTest|TestFactory)\\b|\\bvoid\\s+test\\w*\\s*\\("
+      },
+      "kotlin": {
+        "extension": "\\.kt$",
+        "path": "(?:test|spec)",
+        "pathFlags": "i",
+        "declaration": "@(?:[\\w.]*\\.)?Test\\b|\\b(?:test|it|should)\\s*\\("
+      },
+      "python": {
+        "extension": "\\.py$",
+        "path": "(?:^|/)(?:test_[^/]+|[^/]+_test)\\.py$",
+        "declaration": "\\b(?:async\\s+)?def test_\\w+\\s*\\("
+      },
+      "typescript": {
+        "extension": "\\.tsx?$",
+        "path": "(?:tests?|specs?)(?:\\.tp)?\\.[cm]?tsx?$",
+        "declaration": "\\b(?:test|it)(?:\\.[\\w]+)*\\s*(?:\\(|`)"
+      },
+      "go": {
+        "extension": "\\.go$",
+        "path": "_test\\.go$",
+        "declaration": "\\bfunc Test\\w*\\s*\\("
+      },
+      "csharp": {
+        "extension": "\\.cs$",
+        "path": "(?:test|spec)",
+        "pathFlags": "i",
+        "declaration": "\\[(?:Fact|Theory|Test|TestCase|TestMethod)(?:\\s*[,\\](]|\\b)"
+      }
+    }
+  }
+}

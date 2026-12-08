@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "date": "2026-12-07",
+  "engine": "eca617f1726cc50256f382ced6010f339c7d4b94",
+  "mode": "gate",
+  "harness": "claude",
+  "originalNoScoreFiles": 36,
+  "originalResults": 87,
+  "q3Probes": 16,
+  "q3Results": 16,
+  "note": "Selected fault-family replays, not a false-block rate. All four baselines are green. First Stop blocks once; the next unchanged Stop warns. Source/test bytes were not changed. PIT settings replay on main includes classpath failures; Q2 isolates the missing JVM opening.",
+  "replays": [
+    {
+      "family": "pit-classpath",
+      "repo": "apache/commons-lang",
+      "test": "src/test/java/org/apache/commons/lang3/LongRangeTest.java",
+      "targetOverride": null,
+      "baselineCode": 0,
+      "baselineCommand": [
+        "mvn",
+        "-q",
+        "-Dtest=LongRangeTest",
+        "test"
+      ],
+      "runCode": 3,
+      "runSeconds": 6.202,
+      "results": [
+        {
+          "target": "org.apache.commons.lang3.LongRange",
+          "status": "error",
+          "agent_caused": true,
+          "score": null
+        }
+      ],
+      "stops": [
+        {
+          "code": 2,
+          "output": {
+            "decision": "block",
+            "reason": "mutagate: org.apache.commons.lang3.LongRange could not be scored: java failed (1): 12:01:20 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 1 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: <omitted>. Fix the failing or non-compiling tests; mutation testing needs them green."
+          }
+        },
+        {
+          "code": 0,
+          "output": {
+            "systemMessage": "mutagate: org.apache.commons.lang3.LongRange could not be scored: java failed (1): 12:01:20 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 1 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: <omitted>. Fix the failing or non-compiling tests; mutation testing needs them green."
+          }
+        }
+      ]
+    },
+    {
+      "family": "pit-settings",
+      "repo": "apache/commons-lang",
+      "test": "src/test/java/org/apache/commons/lang3/builder/ReflectionDiffBuilderTest.java",
+      "targetOverride": "org.apache.commons.lang3.builder.ReflectionDiffBuilder",
+      "baselineCode": 0,
+      "baselineCommand": [
+        "mvn",
+        "-q",
+        "-Dtest=ReflectionDiffBuilderTest",
+        "test"
+      ],
+      "runCode": 3,
+      "runSeconds": 6.165,
+      "results": [
+        {
+          "target": "org.apache.commons.lang3.builder.ReflectionDiffBuilder",
+          "status": "error",
+          "agent_caused": true,
+          "score": null
+        }
+      ],
+      "stops": [
+        {
+          "code": 2,
+          "output": {
+            "decision": "block",
+            "reason": "mutagate: org.apache.commons.lang3.builder.ReflectionDiffBuilder could not be scored: java failed (1): 12:01:34 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 14 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: <omitted>. Fix the failing or non-compiling tests; mutation testing needs them green."
+          }
+        },
+        {
+          "code": 0,
+          "output": {
+            "systemMessage": "mutagate: org.apache.commons.lang3.builder.ReflectionDiffBuilder could not be scored: java failed (1): 12:01:34 PM PIT >> SEVERE : Tests failing without mutation: | Exception in thread \"main\" org.pitest.help.PitHelpError: 14 tests did not pass without mutation when calculating line coverage. Mutation testing requires a green suite.; log: <omitted>. Fix the failing or non-compiling tests; mutation testing needs them green."
+          }
+        }
+      ]
+    },
+    {
+      "family": "python-declarations",
+      "repo": "pallets/flask",
+      "test": "tests/test_signals.py",
+      "targetOverride": null,
+      "baselineCode": 0,
+      "baselineCommand": [
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_signals.py"
+      ],
+      "runCode": 3,
+      "runSeconds": 0.905,
+      "results": [
+        {
+          "target": "src/flask/signals.py",
+          "status": "error",
+          "agent_caused": true,
+          "score": null
+        }
+      ],
+      "stops": [
+        {
+          "code": 2,
+          "output": {
+            "decision": "block",
+            "reason": "mutagate: src/flask/signals.py could not be scored: mutmut failed (1): no test in tests/test_signals.py exercises src/flask/signals.py; write one that calls its code or target the module the test covers; log: <omitted>. Fix the failing or non-compiling tests; mutation testing needs them green."
+          }
+        },
+        {
+          "code": 0,
+          "output": {
+            "systemMessage": "mutagate: src/flask/signals.py could not be scored: mutmut failed (1): no test in tests/test_signals.py exercises src/flask/signals.py; write one that calls its code or target the module the test covers; log: <omitted>. Fix the failing or non-compiling tests; mutation testing needs them green."
+          }
+        }
+      ],
+      "bridgeMutants": 0,
+      "baselineTests": 7
+    },
+    {
+      "family": "python-sentinel",
+      "repo": "pallets/click",
+      "test": "tests/test_utils/test_sentinel.py",
+      "targetOverride": "src/click/_utils.py",
+      "baselineCode": 0,
+      "baselineCommand": [
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_utils/test_sentinel.py"
+      ],
+      "runCode": 3,
+      "runSeconds": 0.873,
+      "results": [
+        {
+          "target": "src/click/_utils.py",
+          "status": "error",
+          "agent_caused": true,
+          "score": null
+        }
+      ],
+      "stops": [
+        {
+          "code": 2,
+          "output": {
+            "decision": "block",
+            "reason": "mutagate: src/click/_utils.py could not be scored: mutmut failed (1): no test in tests/test_utils/test_sentinel.py exercises src/click/_utils.py; write one that calls its code or target the module the test covers; log: <omitted>. Fix the failing or non-compiling tests; mutation testing needs them green."
+          }
+        },
+        {
+          "code": 0,
+          "output": {
+            "systemMessage": "mutagate: src/click/_utils.py could not be scored: mutmut failed (1): no test in tests/test_utils/test_sentinel.py exercises src/click/_utils.py; write one that calls its code or target the module the test covers; log: <omitted>. Fix the failing or non-compiling tests; mutation testing needs them green."
+          }
+        }
+      ],
+      "bridgeMutants": 0,
+      "baselineTests": 12
+    }
+  ]
+}

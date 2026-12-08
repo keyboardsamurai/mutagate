@@ -125,7 +125,20 @@ const goCallee = row('go-module', 'callee-pkg', go, [writes({
   'mod/pricing/other_test.go': null, 'mod/rates/rates.go': 'package rates\nfunc Threshold() int { return 10 }\n'
 }), writes({ 'mod/rates/rates.go': 'package rates\nfunc Threshold() int { return 5 }\n' })]);
 export const defaults = [tsHelper('ts-vitest'), javaHelper('java-maven'), buildUndo('java-maven'), goHelper, goCallee];
+const collision = 'java-maven-tool-collision';
+function compileStamp(s) {
+  const repos = path.join(s.env.CLAUDE_PLUGIN_DATA, 'repos'), repo = fs.readdirSync(repos)[0];
+  const dir = path.join(repos, repo, 'classpath');
+  return fs.statSync(path.join(dir, fs.readdirSync(dir)[0]), { bigint: true }).mtimeNs;
+}
 export const full = [
+  { id: collision + '/tool-class', fixture: collision, test: 'src/test/java/org/apache/commons/lang3/LongRangeTest.java',
+    target: 'org.apache.commons.lang3.LongRange', unchanged: true, stages: [
+      { files: {}, afterRun(s) { s.compileStamp = compileStamp(s); } },
+      { files: {}, notify: 'src/main/java/org/apache/commons/lang3/LongRange.java', afterRun(s) {
+        if (compileStamp(s) !== s.compileStamp) throw Error('the unchanged project did not reuse its compiled classpath');
+      } }
+    ] },
   tsHelper('ts-jest'),
   row('ts-vitest', 'callee', ts, [writes({ [ts]: "import { discount } from './pricing';\nimport { test, expect } from 'vitest';\ntest('discount', () => { expect(discount(0)).toBe(0); expect(discount(10)).toBe(20); });\n",
     'pricing.ts': "import { threshold } from './rates';\n" + read('ts-vitest','pricing.ts').replace('>= 10', '>= threshold()'),

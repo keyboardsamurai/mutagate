@@ -143,3 +143,7 @@ test('limit (L1): with no Session base, the first Stop records it and lets the a
   assert.equal(g.block, true);
   assert.match(g.reason, /score 0\.00/);
 });
+
+// ADR-0033: known empty, raw drop and F3 use the existing no-obligation outcome and recheck.
+import { diffStops } from '../../../test/diff-stop.mjs';
+diffStops();
