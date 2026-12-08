@@ -13,7 +13,7 @@ const runtimeRequire = createRequire(import.meta.url);
 const languages = runtimeRequire('./languages.cjs'); // Language profiles; loads on every call, no I/O at load
 const ENGINE = fileURLToPath(import.meta.url), HERE = path.dirname(ENGINE), // the file that runs: mutagate-hook.cjs in the package (ADR-0027)
   ROOT = path.dirname(HERE);
-export const VERSION = '0.9.5';
+export const VERSION = '1.0.0-rc.1';
 export const DEFAULTS = {
   schema: 1, mode: 'gate', threshold: .8, maxSurvivors: 10, maxRounds: 2, runBudgetSec: 300, gateBudgetSec: 120, gateWaitSec: 60,
   countNoCoverage: true, gateSecondaries: false, languages: languages.DEFAULT_LANGUAGES, testGlobs: [], mainRoots: [],

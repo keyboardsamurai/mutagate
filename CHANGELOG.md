@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-08
+
 ### Added
 
 - Performance artifacts keep ordered hook samples, optional paired startup controls, and a separate disk profile. CI times hooks with only the cache root in memory, excludes fixture preparation from the drain timer, and requires exact per-path state and Result replace counts. Gated figures survive a disk-profile failure. The release script fixes budgets in repository code and fails on missing or invalid required figures, fewer than seven runs, or a median above its budget. It reports seven-night medians and notes on gaps, reruns, unfinished or older nights, red jobs and missing or failed replace guards. The maintainer decides with that guidance and records the decision in #60; each nightly job keeps its plain-p95 and replace-count checks (#55).
@@ -210,7 +212,8 @@ First public release (beta).
 - Tool binaries from `go install` and NuGet are not hash-pinned by mutagate.
 - Five matrix cells passed one of two runs (see the README).
 
-[Unreleased]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.5...HEAD
+[Unreleased]: https://github.com/keyboardsamurai/mutagate/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.5...v1.0.0-rc.1
 [0.9.5]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/keyboardsamurai/mutagate/compare/v0.9.2...v0.9.3
