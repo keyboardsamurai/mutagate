@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.0.0-rc.1] - 2026-12-08
+## [1.0.0-rc.1] - 2026-12-09
 
 ### Added
 
