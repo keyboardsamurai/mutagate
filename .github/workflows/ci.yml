@@ -109,7 +109,7 @@ jobs:
           uv sync --project test/fixtures/python-uv --python 3.12 --frozen
           npm ci --prefix test/fixtures/ts-jest
           npm ci --prefix test/fixtures/ts-vitest
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-11-15
         with: { toolchain: '1.88' }
       # The first Rust fixture run installs cargo-mutants (the pin in references/versions.json) into the mutagate tools cache with cargo install; this cache keeps that build between runs.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
