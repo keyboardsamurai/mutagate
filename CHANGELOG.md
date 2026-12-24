@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Pi drops a late async report if the active session has changed before delivery ([#118](https://github.com/keyboardsamurai/mutagate/issues/118)).
+
 ## [1.0.0-rc.1] - 2026-12-09
 
 ### Added

@@ -241,6 +241,7 @@ Limits per harness:
 - OpenCode passes only its write, edit, patch and apply_patch tools to mutagate; Pi only write and edit.
 - OpenCode and Pi need a session that stays open (interactive, `opencode serve`, `pi --mode rpc`). One-shot `opencode run` and `pi -p` cannot take the follow-up message.
 - `claude -p` without streaming input waits for the background run after each test write.
+- Pi drops an async report if you switch sessions before it arrives.
 - Pi can deliver a hint after the agent deleted or renamed the test file that the hint names: Pi cannot take back a message that is in its queue.
 
 ### GitHub Copilot CLI

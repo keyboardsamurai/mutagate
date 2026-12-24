@@ -144,10 +144,11 @@ test('Pi #79 the Stop of a turn that started during a wake gate reaches the gate
   await f.stop();await f.drain();
   assert.equal(f.stops().length,2);assert.equal(f.blocks(),2);
 });
-test('Pi #79 a report from the previous session starts no Stop in the current session',async t=>{
+test('Pi #79 #118 a late report sends no context and starts no Stop after a session switch',async t=>{
   const f=await fixture(t,'pi'),held=latch();f.cleanup.push(held.release);let session='s';f.sessionId=()=>session;
   f.after=async e=>{if(e.mutate)await held.promise;};await f.write();await until(()=>f.calls.some(c=>c.mutate&&c.answer));
-  session='other';held.release();await f.drain();assert.equal(f.stops('s').length,0);assert.equal(f.stops('other').length,0);
+  session='other';await f.start(session);await f.status(session,'idle');held.release();await f.drain();
+  assert.equal(f.reports('other').length,0);assert.equal(f.stops('s').length,0);assert.equal(f.stops('other').length,0);
 });
 test('Pi #79 a wake held by an allowed Stop stays in its session after a switch',async t=>{
   const f=await fixture(t,'pi'),held=latch();f.cleanup.push(held.release);let session='s';f.sessionId=()=>session;await seed(f);
