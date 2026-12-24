@@ -47,7 +47,10 @@ export default function mutagate(pi) {
     const r = await call('PostToolUse', ctx, event.toolName, event.input);
     if (r.hookSpecificOutput?.additionalContext) inject(r.hookSpecificOutput.additionalContext);
     void call('PostToolUse', ctx, event.toolName, event.input, true).then(r => {
-      if (r.hookSpecificOutput?.additionalContext) { inject(r.hookSpecificOutput.additionalContext); if (r.wake === true && ctx.sessionManager.getSessionId() === session) return stop(ctx, true); }
+      if (r.hookSpecificOutput?.additionalContext && ctx.sessionManager.getSessionId() === session) {
+        inject(r.hookSpecificOutput.additionalContext);
+        if (r.wake === true) return stop(ctx, true);
+      }
     }).catch(() => {});
   });
   pi.on('agent_end', (_, ctx) => stop(ctx));
